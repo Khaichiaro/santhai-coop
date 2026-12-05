@@ -265,11 +265,13 @@ namespace SanthaiCoop
         }
 
         /// <summary>World point just above the avatar's head, for the name tag.</summary>
-        public Vector3 HeadPoint()
+        public Vector3 HeadPoint() => HeadPointOf(Root);
+
+        public static Vector3 HeadPointOf(GameObject root)
         {
-            var bounds = new Bounds(Root.transform.position, Vector3.zero);
+            var bounds = new Bounds(root.transform.position, Vector3.zero);
             bool first = true;
-            foreach (var sr in Root.GetComponentsInChildren<SpriteRenderer>(false))
+            foreach (var sr in root.GetComponentsInChildren<SpriteRenderer>(false))
             {
                 if (!sr.enabled || sr.sprite == null) continue;
                 if (first) { bounds = sr.bounds; first = false; }

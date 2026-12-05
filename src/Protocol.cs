@@ -17,6 +17,8 @@ namespace SanthaiCoop
         PlayerState = 10,
         /// <summary>Reliable, on change: every rig object's active flag and sprite.</summary>
         Appearance = 11,
+        /// <summary>Reliable: one chat line.</summary>
+        Chat = 12,
     }
 
     internal static class Protocol
@@ -53,7 +55,18 @@ namespace SanthaiCoop
 
         // ---------------------------------------------------------------- player-owned messages
 
-        public static bool IsPlayerOwned(MsgType type) => type == MsgType.PlayerState || type == MsgType.Appearance;
+        public static bool IsPlayerOwned(MsgType type) =>
+            type == MsgType.PlayerState || type == MsgType.Appearance || type == MsgType.Chat;
+
+        public static bool IsReliable(MsgType type) => type != MsgType.PlayerState;
+
+        public static byte[] Chat(ulong owner, string text)
+        {
+            using var w = BeginOwned(MsgType.Chat, owner, out var ms);
+            w.Write(text);
+            w.Flush();
+            return ms.ToArray();
+        }
 
         /// <summary>Starts a player-owned message; write the payload after this.</summary>
         public static BinaryWriter BeginOwned(MsgType type, ulong owner, out MemoryStream ms)

@@ -256,6 +256,23 @@ namespace SanthaiCoop
             return true;
         }
 
+        public bool TryGetAvatarHead(ulong owner, out Vector3 head)
+        {
+            head = default;
+            if (!_avatars.TryGetValue(owner, out var a) || !a.Visible) return false;
+            head = a.HeadPoint();
+            return true;
+        }
+
+        public static bool TryGetLocalHead(out Vector3 head)
+        {
+            head = default;
+            var p = LocalPlayer;
+            if (p == null) return false;
+            head = RemoteAvatar.HeadPointOf(p);
+            return true;
+        }
+
         public void ClearAll()
         {
             foreach (var a in _avatars.Values) a.Destroy();

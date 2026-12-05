@@ -11,10 +11,10 @@ namespace SanthaiCoop
     {
         public const string Guid = "com.santhaicoop.mod";
         public const string Name = "Santhai Co-op";
-        public const string Version = "0.3.0";
+        public const string Version = "0.4.1";
 
         /// <summary>Bumped whenever the network messages change; peers with a different value refuse to play together.</summary>
-        public const int ProtocolVersion = 3;
+        public const int ProtocolVersion = 4;
 
         public const int MinPlayers = 2;
         public const int MaxPlayersCap = 4;
@@ -48,6 +48,7 @@ namespace SanthaiCoop
             host.AddComponent<CoopUI>();
             host.AddComponent<PlayerSync>();
             host.AddComponent<CoopFlow>();
+            host.AddComponent<CoopChat>();
 
             new HarmonyLib.Harmony(Guid).PatchAll(typeof(Plugin).Assembly);
 

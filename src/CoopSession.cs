@@ -328,10 +328,14 @@ namespace SanthaiCoop
             string name = SteamFriends.GetFriendPersonaName(who);
 
             if ((change & EChatMemberStateChange.k_EChatMemberStateChangeEntered) != 0)
+            {
                 AddEvent($"{name} joined");
+                CoopChat.Instance?.System($"{name} เข้าร่วม");
+            }
             else
             {
                 AddEvent($"{name} left");
+                CoopChat.Instance?.System($"{name} ออกไปแล้ว");
                 PlayerSync.Instance?.OnPlayerLeft(who.m_SteamID);
             }
 
@@ -397,7 +401,7 @@ namespace SanthaiCoop
 
         private void OnPlayerOwned(CSteamID from, byte[] data)
         {
-            bool reliable = (MsgType)data[0] == MsgType.Appearance;
+            bool reliable = Protocol.IsReliable((MsgType)data[0]);
             ulong owner;
             if (IsHost)
             {
@@ -412,7 +416,8 @@ namespace SanthaiCoop
                 if (from != HostId) return;
                 owner = Protocol.ReadOwner(data);
             }
-            PlayerSync.Instance?.Receive(owner, data);
+            if ((MsgType)data[0] == MsgType.Chat) CoopChat.Instance?.Receive(owner, data);
+            else PlayerSync.Instance?.Receive(owner, data);
         }
 
         /// <summary>Sends one of our player-owned messages: host -> every client, client -> host.</summary>
