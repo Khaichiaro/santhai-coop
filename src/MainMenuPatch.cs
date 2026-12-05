@@ -2,11 +2,11 @@ using HarmonyLib;
 
 namespace SanthaiCoop
 {
-    /// <summary>Adds the Multiplayer button every time the create-character page (MainMenu / CreateCharacter) opens.</summary>
-    [HarmonyPatch(typeof(GUICharacterCreator), "OnEnable")]
-    internal static class CharacterScreenPatch
+    /// <summary>Adds the Multiplayer button to the main menu's front page when the menu scene starts.</summary>
+    [HarmonyPatch(typeof(GUIMainmenu), "OnEnable")]
+    internal static class MainMenuPatch
     {
-        private static void Postfix(GUICharacterCreator __instance)
+        private static void Postfix(GUIMainmenu __instance)
         {
             try
             {

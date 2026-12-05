@@ -6,8 +6,7 @@ using UnityEngine.UI;
 namespace SanthaiCoop
 {
     /// <summary>
-    /// Adds a "Multiplayer" button on the create-character page (MainMenu / CreateCharacter), top-left under the
-    /// game-mode toggles, styled by cloning the page's own "กลับ" button, plus a settings panel to
+    /// Adds a "Multiplayer" button on the main menu's front page, under the play button, plus a settings panel to
     /// open / close your world, invite friends and change host options.
     /// </summary>
     internal class MultiplayerMenu : MonoBehaviour
@@ -21,8 +20,8 @@ namespace SanthaiCoop
         private GameObject _panel;
 
         private Text _status, _hostButtonText, _maxPlayersText, _privacyText, _autoText, _commandsText, _players;
-        private Button _inviteButton, _goButton;
-        private Text _guestHint, _goText;
+        private Button _inviteButton;
+        private Text _guestHint;
         // Host settings rows (hidden for a friend in someone else's lobby) and the friend's own rows.
         private readonly System.Collections.Generic.List<GameObject> _hostOnly = new System.Collections.Generic.List<GameObject>();
         private readonly System.Collections.Generic.List<GameObject> _guestOnly = new System.Collections.Generic.List<GameObject>();
@@ -30,36 +29,63 @@ namespace SanthaiCoop
 
         // ------------------------------------------------------------------ injection
 
-        public static void Inject(GUICharacterCreator page)
+        /// <summary>Adds the Multiplayer button to the main menu's front page ("Welcome"), under the play button.</summary>
+        public static void Inject(GUIMainmenu menu)
         {
-            if (page == null) return;
-            Transform root = page.transform;
-            if (root.Find(ButtonName) != null) return;
+            if (menu == null || menu.Page == null) return;
+            GameObject welcome = Array.Find(menu.Page, p => p != null && p.name == "Welcome");
+            if (welcome == null) { Plugin.Log.LogWarning("Main menu has no Welcome page; Multiplayer button not added."); return; }
 
-            Transform template = root.Find("Button(Back)") ?? root.Find("Button(Accept)");
-            if (template == null)
+            // Panel buttons copy the create-character page's "กลับ" button (plain wooden button with a text label).
+            var creator = menu.GetComponentInChildren<GUICharacterCreator>(true) ?? FindObjectOfType<GUICharacterCreator>(true);
+            Transform panelTemplate = creator != null ? (creator.transform.Find("Button(Back)") ?? creator.transform.Find("Button(Accept)")) : null;
+
+            // The main-menu button copies the front page's own play button so it matches its neighbours.
+            Transform play = menu.StartButton != null && menu.StartButton.transform.IsChildOf(welcome.transform)
+                ? menu.StartButton.transform : null;
+            if (play == null)
             {
-                Plugin.Log.LogWarning("Create-character page has no Back/Accept button to copy; Multiplayer button not added.");
+                var b = welcome.GetComponentInChildren<Button>(true);
+                play = b != null ? b.transform : null;
+            }
+            if (play == null || panelTemplate == null)
+            {
+                Plugin.Log.LogWarning("Main menu: no button to copy; Multiplayer button not added.");
                 return;
             }
 
-            GameObject button = CloneButton(template.gameObject, root, "Multiplayer", out Font font);
+            Transform parent = play.parent;
+            if (parent.Find(ButtonName) != null) return;
+
+            GameObject button = CloneButton(play.gameObject, parent, "Multiplayer", out Font font);
+            // Keep the play button's icon-less look: CloneButton already dropped non-text children.
             var rt = (RectTransform)button.transform;
-            // Top-left, below "โหมดเอาจริง" (y -120) and the "ยอดมนุษย์" toggle (y -218) that can appear there.
-            rt.anchorMin = rt.anchorMax = new Vector2(0f, 1f);
-            rt.pivot = new Vector2(0f, 0.5f);
-            rt.anchoredPosition = new Vector2(55f, -305f);
-            rt.sizeDelta = new Vector2(272f, 70f);
+            var src = (RectTransform)play;
+            button.transform.SetSiblingIndex(play.GetSiblingIndex() + 1); // layout groups: right after "เริ่มเกม"
+            if (parent.GetComponent<LayoutGroup>() == null)
+            {
+                // The front page stacks เริ่มเกม / ผู้สร้าง / ออก in one centred column (80 apart): slot in under
+                // เริ่มเกม and push the buttons below it down one step.
+                const float step = 80f;
+                foreach (Transform sib in parent)
+                {
+                    if (sib == button.transform || sib == play || !(sib is RectTransform o) || o.GetComponent<Button>() == null) continue;
+                    if (o.anchorMin == src.anchorMin && Mathf.Abs(o.anchoredPosition.x - src.anchoredPosition.x) < 1f &&
+                        o.anchoredPosition.y < src.anchoredPosition.y)
+                        o.anchoredPosition -= new Vector2(0f, step);
+                }
+                rt.anchoredPosition = src.anchoredPosition - new Vector2(0f, step);
+            }
             button.SetActive(true);
 
-            CoopUI.GameFont = font;
+            CoopUI.GameFont = font ?? panelTemplate.GetComponentInChildren<Text>(true)?.font;
 
-            var menu = button.AddComponent<MultiplayerMenu>();
-            menu._template = template.gameObject;
-            menu._font = font;
-            menu._canvas = page.GetComponentInParent<Canvas>().rootCanvas;
-            button.GetComponent<Button>().onClick.AddListener(menu.TogglePanel);
-            Plugin.Log.LogInfo("Multiplayer button added to the create-character page.");
+            var mm = button.AddComponent<MultiplayerMenu>();
+            mm._template = panelTemplate.gameObject;
+            mm._font = CoopUI.GameFont;
+            mm._canvas = welcome.GetComponentInParent<Canvas>(true).rootCanvas;
+            button.GetComponent<Button>().onClick.AddListener(mm.TogglePanel);
+            Plugin.Log.LogInfo($"Multiplayer button added to the main menu (under {play.name}).");
         }
 
         /// <summary>Copies a game button (sprite, hover effect, font) and strips its game behaviour.</summary>
@@ -160,10 +186,7 @@ namespace SanthaiCoop
             _commandsText = HostOnly(AddButton(window, "", new Vector2(215, -175), new Vector2(400, 70), OnCommandsClicked)).GetComponentInChildren<Text>();
 
             // Friend in someone else's world: how to get in (own character, host's world).
-            _guestHint = GuestOnly(AddText(window, "", 30, new Vector2(0, 45), new Vector2(880, 120), TextAnchor.MiddleCenter, Color.white));
-            _goButton = GuestOnly(AddButton(window, "", new Vector2(-215, -85), new Vector2(400, 76), OnGoClicked));
-            _goText = _goButton.GetComponentInChildren<Text>();
-            GuestOnly(AddButton(window, "สร้างตัวละครใหม่", new Vector2(215, -85), new Vector2(400, 76), () => _panel.SetActive(false)));
+            _guestHint = GuestOnly(AddText(window, "", 30, new Vector2(0, -20), new Vector2(880, 200), TextAnchor.MiddleCenter, Color.white));
 
             // Players
             _players = AddText(window, "", 24, new Vector2(0, -250), new Vector2(900, 60), TextAnchor.UpperLeft, new Color(0.9f, 0.9f, 0.85f));
@@ -200,10 +223,8 @@ namespace SanthaiCoop
                 string host = s.NameOf(s.HostId);
                 bool ready = CoopFlow.CanStartCharacter(out _);
                 _guestHint.text = ready
-                    ? $"{host} อยู่ในโลกแล้ว\nเลือกตัวละครของคุณ (หรือสร้างใหม่) แล้วกด \"เริ่มเกม\" เพื่อเข้าโลกของ {host}\nของในตัวจะอยู่กับตัวละครของคุณเอง"
-                    : $"รอ {host} เข้าโลกก่อน...\nระหว่างนี้สร้างหรือเลือกตัวละครรอไว้ได้ (ยังเข้าโลกตัวเองไม่ได้จนกว่าจะออกจากโลกเพื่อน)";
-                _goText.text = $"เลือกตัวละคร → โลกของ {host}";
-                _goButton.interactable = ready;
+                    ? $"{host} อยู่ในโลกแล้ว\nกด \"เริ่มเกม\" → เลือกตัวละครของคุณ (หรือ สร้าง +) → \"เริ่มเกม\" เพื่อเข้าโลกของ {host}\nของในตัวจะอยู่กับตัวละครของคุณเอง"
+                    : $"รอ {host} เข้าโลกก่อน...\nระหว่างนี้สร้างตัวละครรอไว้ได้ แต่ยังเริ่มเกมไม่ได้\n(อยากเล่นโลกตัวเอง ให้กด \"ออกจากโลกเพื่อน\")";
             }
 
             _hostButtonText.text = !s.InLobby ? "เปิดโลก" : s.IsHost ? "ปิดโลก" : "ออกจากโลกเพื่อน";
@@ -232,14 +253,6 @@ namespace SanthaiCoop
             if (s.InLobby) s.Leave(byUser: true);
             else s.Host();
             Refresh();
-        }
-
-        /// <summary>Friend: go to the character-select page; its start button enters the host's world.</summary>
-        private void OnGoClicked()
-        {
-            _panel.SetActive(false);
-            var menu = FindObjectOfType<GUIMainmenu>();
-            if (menu != null) menu.OpenPage("Start");
         }
 
         private T HostOnly<T>(T c) where T : Component { _hostOnly.Add(c.gameObject); return c; }

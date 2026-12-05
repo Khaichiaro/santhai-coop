@@ -4,7 +4,7 @@ namespace SanthaiCoop
 {
     /// <summary>
     /// F8: read-only connection status (who is in the world, host, ping, log).
-    /// Hosting and settings live on the in-game Multiplayer button (create-character page).
+    /// Hosting and settings live on the in-game Multiplayer button (main menu, under เริ่มเกม).
     /// </summary>
     internal class CoopUI : MonoBehaviour
     {
@@ -79,7 +79,7 @@ namespace SanthaiCoop
             if (!s.SteamReady)
                 GUILayout.Label("Steam: waiting... (launch the game from Steam)", _label);
             else if (!s.InLobby)
-                GUILayout.Label(s.Busy ? "Opening world..." : "Offline. Open your world with the Multiplayer button on the create-character page (สร้าง +).", _label);
+                GUILayout.Label(s.Busy ? "Opening world..." : "Offline. Open your world with the Multiplayer button on the main menu (under เริ่มเกม).", _label);
             else
             {
                 GUILayout.Label(s.IsHost ? "Role: HOST (your world)" : $"Role: guest in {s.NameOf(s.HostId)}'s world", _title);
