@@ -11,10 +11,10 @@ namespace SanthaiCoop
     {
         public const string Guid = "com.santhaicoop.mod";
         public const string Name = "Santhai Co-op";
-        public const string Version = "0.5.1";
+        public const string Version = "0.5.2";
 
         /// <summary>Bumped whenever the network messages change; peers with a different value refuse to play together.</summary>
-        public const int ProtocolVersion = 5;
+        public const int ProtocolVersion = 6;
 
         public const int MinPlayers = 2;
         public const int MaxPlayersCap = 4;

@@ -21,7 +21,11 @@ namespace SanthaiCoop
         private GameObject _panel;
 
         private Text _status, _hostButtonText, _maxPlayersText, _privacyText, _autoText, _commandsText, _players;
-        private Button _inviteButton;
+        private Button _inviteButton, _goButton;
+        private Text _guestHint, _goText;
+        // Host settings rows (hidden for a friend in someone else's lobby) and the friend's own rows.
+        private readonly System.Collections.Generic.List<GameObject> _hostOnly = new System.Collections.Generic.List<GameObject>();
+        private readonly System.Collections.Generic.List<GameObject> _guestOnly = new System.Collections.Generic.List<GameObject>();
         private float _nextRefresh;
 
         // ------------------------------------------------------------------ injection
@@ -138,22 +142,28 @@ namespace SanthaiCoop
             _inviteButton = AddButton(window, "เชิญเพื่อน (Steam)", new Vector2(215, 150), new Vector2(400, 76), OnInviteClicked);
 
             // Row 2: max players
-            AddText(window, "ผู้เล่นสูงสุด", 32, new Vector2(-230, 65), new Vector2(420, 60), TextAnchor.MiddleLeft, Color.white);
-            AddButton(window, "-", new Vector2(110, 65), new Vector2(76, 70), () => ChangeMax(-1));
-            _maxPlayersText = AddText(window, "", 36, new Vector2(215, 65), new Vector2(120, 60), TextAnchor.MiddleCenter, Color.white);
-            AddButton(window, "+", new Vector2(320, 65), new Vector2(76, 70), () => ChangeMax(+1));
+            HostOnly(AddText(window, "ผู้เล่นสูงสุด", 32, new Vector2(-230, 65), new Vector2(420, 60), TextAnchor.MiddleLeft, Color.white));
+            HostOnly(AddButton(window, "-", new Vector2(110, 65), new Vector2(76, 70), () => ChangeMax(-1)));
+            _maxPlayersText = HostOnly(AddText(window, "", 36, new Vector2(215, 65), new Vector2(120, 60), TextAnchor.MiddleCenter, Color.white));
+            HostOnly(AddButton(window, "+", new Vector2(320, 65), new Vector2(76, 70), () => ChangeMax(+1)));
 
             // Row 3: who can join
-            AddText(window, "ใครเข้าได้", 32, new Vector2(-230, -15), new Vector2(420, 60), TextAnchor.MiddleLeft, Color.white);
-            _privacyText = AddButton(window, "", new Vector2(215, -15), new Vector2(400, 70), OnPrivacyClicked).GetComponentInChildren<Text>();
+            HostOnly(AddText(window, "ใครเข้าได้", 32, new Vector2(-230, -15), new Vector2(420, 60), TextAnchor.MiddleLeft, Color.white));
+            _privacyText = HostOnly(AddButton(window, "", new Vector2(215, -15), new Vector2(400, 70), OnPrivacyClicked)).GetComponentInChildren<Text>();
 
             // Row 4: auto open
-            AddText(window, "เปิดโลกอัตโนมัติเมื่อเข้าเกม", 32, new Vector2(-230, -95), new Vector2(420, 60), TextAnchor.MiddleLeft, Color.white);
-            _autoText = AddButton(window, "", new Vector2(215, -95), new Vector2(400, 70), OnAutoClicked).GetComponentInChildren<Text>();
+            HostOnly(AddText(window, "เปิดโลกอัตโนมัติเมื่อเข้าเกม", 32, new Vector2(-230, -95), new Vector2(420, 60), TextAnchor.MiddleLeft, Color.white));
+            _autoText = HostOnly(AddButton(window, "", new Vector2(215, -95), new Vector2(400, 70), OnAutoClicked)).GetComponentInChildren<Text>();
 
             // Row 5: allow chat commands (/tp) for friends
-            AddText(window, "อนุญาตคำสั่ง (/tp วาร์ป)", 32, new Vector2(-230, -175), new Vector2(420, 60), TextAnchor.MiddleLeft, Color.white);
-            _commandsText = AddButton(window, "", new Vector2(215, -175), new Vector2(400, 70), OnCommandsClicked).GetComponentInChildren<Text>();
+            HostOnly(AddText(window, "อนุญาตคำสั่ง (/tp วาร์ป)", 32, new Vector2(-230, -175), new Vector2(420, 60), TextAnchor.MiddleLeft, Color.white));
+            _commandsText = HostOnly(AddButton(window, "", new Vector2(215, -175), new Vector2(400, 70), OnCommandsClicked)).GetComponentInChildren<Text>();
+
+            // Friend in someone else's world: how to get in (own character, host's world).
+            _guestHint = GuestOnly(AddText(window, "", 30, new Vector2(0, 45), new Vector2(880, 120), TextAnchor.MiddleCenter, Color.white));
+            _goButton = GuestOnly(AddButton(window, "", new Vector2(-215, -85), new Vector2(400, 76), OnGoClicked));
+            _goText = _goButton.GetComponentInChildren<Text>();
+            GuestOnly(AddButton(window, "สร้างตัวละครใหม่", new Vector2(215, -85), new Vector2(400, 76), () => _panel.SetActive(false)));
 
             // Players
             _players = AddText(window, "", 24, new Vector2(0, -250), new Vector2(900, 60), TextAnchor.UpperLeft, new Color(0.9f, 0.9f, 0.85f));
@@ -181,6 +191,20 @@ namespace SanthaiCoop
             else if (!s.InLobby) _status.text = "ออฟไลน์ - ยังไม่ได้เปิดโลก";
             else if (s.IsHost) _status.text = $"เปิดโลกอยู่  ({s.PlayerCount}/{s.LobbyLimit} คน)  ·  {CoopFlow.Instance?.StatusLine(s)}";
             else _status.text = $"{CoopFlow.Instance?.StatusLine(s)}  ({s.PlayerCount}/{s.LobbyLimit} คน)";
+
+            bool guest = s.InLobby && !s.IsHost;
+            foreach (var go in _hostOnly) go.SetActive(!guest);
+            foreach (var go in _guestOnly) go.SetActive(guest);
+            if (guest)
+            {
+                string host = s.NameOf(s.HostId);
+                bool ready = CoopFlow.CanStartCharacter(out _);
+                _guestHint.text = ready
+                    ? $"{host} อยู่ในโลกแล้ว\nเลือกตัวละครของคุณ (หรือสร้างใหม่) แล้วกด \"เริ่มเกม\" เพื่อเข้าโลกของ {host}\nของในตัวจะอยู่กับตัวละครของคุณเอง"
+                    : $"รอ {host} เข้าโลกก่อน...\nระหว่างนี้สร้างหรือเลือกตัวละครรอไว้ได้ (ยังเข้าโลกตัวเองไม่ได้จนกว่าจะออกจากโลกเพื่อน)";
+                _goText.text = $"เลือกตัวละคร → โลกของ {host}";
+                _goButton.interactable = ready;
+            }
 
             _hostButtonText.text = !s.InLobby ? "เปิดโลก" : s.IsHost ? "ปิดโลก" : "ออกจากโลกเพื่อน";
             _inviteButton.interactable = s.InLobby;
@@ -210,6 +234,17 @@ namespace SanthaiCoop
             Refresh();
         }
 
+        /// <summary>Friend: go to the character-select page; its start button enters the host's world.</summary>
+        private void OnGoClicked()
+        {
+            _panel.SetActive(false);
+            var menu = FindObjectOfType<GUIMainmenu>();
+            if (menu != null) menu.OpenPage("Start");
+        }
+
+        private T HostOnly<T>(T c) where T : Component { _hostOnly.Add(c.gameObject); return c; }
+        private T GuestOnly<T>(T c) where T : Component { _guestOnly.Add(c.gameObject); return c; }
+
         private void OnInviteClicked() => CoopSession.Instance?.InviteFriends();
 
         private void ChangeMax(int delta)
@@ -228,7 +263,7 @@ namespace SanthaiCoop
             Refresh();
         }
 
-private void OnCommandsClicked()
+        private void OnCommandsClicked()
         {
             Plugin.AllowCommands.Value = !Plugin.AllowCommands.Value;
             Refresh();

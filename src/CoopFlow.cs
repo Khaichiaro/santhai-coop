@@ -50,6 +50,36 @@ namespace SanthaiCoop
             }
         }
 
+        /// <summary>
+        /// True when we are standing in the shared (host's) world: the host in any world of its own, a friend only
+        /// after entering the host's world through the join flow. Each player's own world stays private: avatars,
+        /// warps and time/rain sync only happen between players for whom this is true.
+        /// </summary>
+        public static bool InSharedWorld
+        {
+            get
+            {
+                var s = CoopSession.Instance;
+                if (s == null || !s.InLobby || !LocalInWorld) return false;
+                return s.IsHost || (Instance != null && Instance.Stage == ClientStage.InHostWorld);
+            }
+        }
+
+        /// <summary>A friend in a lobby may only start a character into the host's world (never their own).</summary>
+        public static bool CanStartCharacter(out string whyNot)
+        {
+            whyNot = null;
+            var s = CoopSession.Instance;
+            if (s == null || !s.InLobby || s.IsHost) return true;
+            var f = Instance;
+            if (f != null && f.HostInWorld && !string.IsNullOrEmpty(f.HostScene)) return true;
+            whyNot = $"รอ {s.NameOf(s.HostId)} เข้าโลกก่อน แล้วค่อยกดเริ่มเกม (หรือออกจากโลกเพื่อนในหน้า Multiplayer เพื่อเล่นโลกตัวเอง)";
+            return false;
+        }
+
+        /// <summary>Set when the start button was redirected to the host's map, so the next spawn counts as the host's world.</summary>
+        private bool _enteringHostWorld;
+
         private void Update()
         {
             if (Time.unscaledTime < _nextTick) return;
@@ -79,6 +109,7 @@ namespace SanthaiCoop
             HostJoinable = true;
             HostInWorld = false;
             HostScene = "";
+            _enteringHostWorld = false;
             _lastSceneData = _lastInWorldData = null;
         }
 
@@ -121,12 +152,7 @@ namespace SanthaiCoop
             {
                 case ClientStage.None:
                     // Accepted the invite while playing our own world: save and go back to the menu first.
-                    if (LocalInWorld)
-                    {
-                        Stage = ClientStage.LeavingOwnWorld;
-                        s.Log("Joining a friend's world: saving and returning to the main menu...");
-                        StartCoroutine(LeaveOwnWorld());
-                    }
+                    if (LocalInWorld) BeginLeaveOwnWorld(s);
                     else Stage = ClientStage.WaitingForHost;
                     break;
 
@@ -135,6 +161,8 @@ namespace SanthaiCoop
                     break;
 
                 case ClientStage.WaitingForHost:
+                    // Somehow in our own world while joined (e.g. started before the block applied): leave it.
+                    if (LocalInWorld && !_enteringHostWorld) { BeginLeaveOwnWorld(s); break; }
                     if (HostInWorld && InMenu && !Santhai.IsLoadingScene && OpenCharacterSelect())
                     {
                         Stage = ClientStage.ChooseCharacter;
@@ -143,14 +171,26 @@ namespace SanthaiCoop
                     break;
 
                 case ClientStage.ChooseCharacter:
-                    if (LocalInWorld) Stage = ClientStage.InHostWorld;
-                    else if (!HostInWorld) Stage = ClientStage.WaitingForHost;
+                    if (LocalInWorld)
+                    {
+                        if (_enteringHostWorld) { _enteringHostWorld = false; Stage = ClientStage.InHostWorld; }
+                        else BeginLeaveOwnWorld(s);
+                    }
+                    else if (!HostInWorld && !Santhai.IsLoadingScene && !_enteringHostWorld) Stage = ClientStage.WaitingForHost;
                     break;
 
                 case ClientStage.InHostWorld:
                     if (InMenu) Stage = ClientStage.WaitingForHost; // we went back to the menu: pick again when ready
                     break;
             }
+        }
+
+        private void BeginLeaveOwnWorld(CoopSession s)
+        {
+            Stage = ClientStage.LeavingOwnWorld;
+            _enteringHostWorld = false;
+            s.Log("Joining a friend's world: saving your own world and returning to the main menu...");
+            StartCoroutine(LeaveOwnWorld());
         }
 
         private IEnumerator LeaveOwnWorld()
@@ -172,6 +212,9 @@ namespace SanthaiCoop
         {
             var menu = FindObjectOfType<GUIMainmenu>();
             if (menu == null) return false;
+            // Busy creating a new character: leave them there (creating it leads to the start page anyway).
+            var creator = FindObjectOfType<GUICharacterCreator>();
+            if (creator != null && creator.isActiveAndEnabled) return true;
             menu.OpenPage("Start");
             return true;
         }
@@ -189,6 +232,8 @@ namespace SanthaiCoop
             SaveTool.SetString("StayingScene_" + pm.PlayerUID, HostScene);
             if (Santhai.sceneLoader != null) Santhai.sceneLoader.StayingScene = HostScene;
             WorldSync.Instance?.ProtectOwnTime(pm.PlayerUID);
+            _enteringHostWorld = true;
+            Stage = ClientStage.ChooseCharacter; // next tick in a world = InHostWorld
             _moveNextTo = s.HostId.m_SteamID;
             s.Log($"Entering {s.NameOf(s.HostId)}'s world ({HostScene})...");
         }
@@ -240,6 +285,7 @@ namespace SanthaiCoop
             if (!s.IsHost && (WorldSync.Instance == null || !WorldSync.Instance.CommandsAllowed))
             { whyNot = "host ยังไม่ได้เปิด \"อนุญาตคำสั่ง\" ในหน้า Multiplayer"; return false; }
             if (!LocalInWorld) { whyNot = "ต้องอยู่ในโลกก่อน"; return false; }
+            if (!InSharedWorld) { whyNot = "ต้องเข้าโลกของ host ก่อน (เลือกตัวละครแล้วกดเริ่มเกม)"; return false; }
             return true;
         }
 
@@ -251,7 +297,7 @@ namespace SanthaiCoop
             var s = CoopSession.Instance;
             if (owner == s.Me.m_SteamID) { error = "นั่นคือตัวคุณเอง"; return false; }
             if (PlayerSync.Instance == null || !PlayerSync.Instance.TryGetPlayer(owner, out string scene, out _))
-            { error = $"ยังไม่รู้ตำแหน่งของ {s.NameOf(new CSteamID(owner))} (อาจอยู่หน้าเมนู)"; return false; }
+            { error = $"ยังไม่รู้ตำแหน่งของ {s.NameOf(new CSteamID(owner))} (อาจอยู่หน้าเมนู หรืออยู่ในโลกของตัวเอง)"; return false; }
 
             if (scene == SceneManager.GetActiveScene().name)
             {
@@ -325,6 +371,26 @@ namespace SanthaiCoop
         {
             try { CoopFlow.Instance?.BeforeEnterGame(); }
             catch (System.Exception e) { Plugin.Log.LogError($"EnterGame redirect failed: {e}"); }
+        }
+    }
+
+    /// <summary>
+    /// The character-select "เริ่มเกม" button. While joined to a friend's lobby it may only take you into the
+    /// host's world: block it (with a message) until the host is in their world.
+    /// </summary>
+    [HarmonyPatch(typeof(GUICharacterStart), nameof(GUICharacterStart.StartGame))]
+    internal static class StartGameGatePatch
+    {
+        private static bool Prefix()
+        {
+            try
+            {
+                if (CoopFlow.CanStartCharacter(out string why)) return true;
+                Santhai.WarningBadge(why, "", 6f);
+                CoopChat.Instance?.System(why);
+                return false;
+            }
+            catch (System.Exception e) { Plugin.Log.LogError($"Start gate failed: {e}"); return true; }
         }
     }
 

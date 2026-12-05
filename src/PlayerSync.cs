@@ -69,9 +69,12 @@ namespace SanthaiCoop
             if ((online || echo) && Time.unscaledTime >= _nextState)
             {
                 _nextState = Time.unscaledTime + StateInterval;
-                byte[] state = BuildState(s != null ? s.Me.m_SteamID : 0);
+                ulong me = s != null ? s.Me.m_SteamID : 0;
+                // Others only see us while we stand in the shared (host's) world; our own world stays private.
+                bool shared = CoopFlow.InSharedWorld;
+                byte[] state = BuildState(me, shared);
                 if (online) s.SendOwned(state, reliable: false);
-                if (echo) Receive(EchoOwner, Copy(state, EchoOwner));
+                if (echo) Receive(EchoOwner, Copy(shared ? state : BuildState(me, true), EchoOwner));
             }
 
             if ((online || echo) && Time.unscaledTime >= _nextAppearanceCheck)
@@ -105,9 +108,9 @@ namespace SanthaiCoop
             return c;
         }
 
-        private byte[] BuildState(ulong me)
+        private byte[] BuildState(ulong me, bool includePlayer)
         {
-            var player = LocalPlayer;
+            var player = includePlayer ? LocalPlayer : null;
             using var w = Protocol.BeginOwned(MsgType.PlayerState, me, out var ms);
             w.Write(player != null);
             if (player != null)
@@ -292,7 +295,8 @@ namespace SanthaiCoop
                 if (a.Owner == EchoOwner && !echo) { (dead ??= new List<ulong>()).Add(kv.Key); continue; }
                 if (Time.unscaledTime - a.LastStateTime > AvatarTimeout && a.LastStateTime > 0) { a.Destroy(); continue; }
 
-                bool show = player != null && a.HasPlayer && a.Scene == _scene && !Santhai.IsLoadingScene;
+                bool show = player != null && a.HasPlayer && a.Scene == _scene && !Santhai.IsLoadingScene &&
+                            (a.Owner == EchoOwner || CoopFlow.InSharedWorld);
                 if (show && !a.EnsureBuilt(player)) show = false;
                 a.Tick(show, a.Owner == EchoOwner ? EchoOffset : Vector3.zero);
             }
