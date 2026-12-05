@@ -19,9 +19,39 @@ namespace SanthaiCoop
         Appearance = 11,
         /// <summary>Reliable: one chat line.</summary>
         Chat = 12,
+        /// <summary>Reliable: an item appeared on the ground (in the host's world).</summary>
+        ItemSpawn = 13,
+        /// <summary>Reliable: someone picked up a ground item.</summary>
+        ItemTaken = 14,
+        /// <summary>Reliable: a world object (tree, rock, crate...) was destroyed.</summary>
+        ObjDestroyed = 15,
+        /// <summary>Reliable: a world object was hit (so everyone sees the same hit effect).</summary>
+        ObjHit = 16,
 
         /// <summary>Host -> clients, ~1/s: game clock, rain, whether /tp is allowed.</summary>
         WorldState = 20,
+        /// <summary>Host -> clients, ~10/s, unreliable: the monsters in the host's map.</summary>
+        MonsterState = 30,
+        /// <summary>Client -> host, reliable: "I hit monster N for X HP".</summary>
+        MonsterHit = 31,
+        /// <summary>Host -> clients, reliable: monster N died, killed by player K.</summary>
+        MonsterDeath = 32,
+        /// <summary>Reliable, relayed: the map's controller says one of its monsters hit player P (for P to apply).</summary>
+        MonsterAttack = 33,
+        /// <summary>Host -> one client, reliable, chunked: that friend's character file for the host's world (or none).</summary>
+        CharOffer = 40,
+        /// <summary>Client -> host, reliable, chunked: our character file for the host's world, after a save.</summary>
+        CharUpload = 41,
+        /// <summary>Host -> clients, reliable: the host just saved; everyone saves too (their character goes to the host).</summary>
+        SaveNow = 42,
+        /// <summary>Host -> one client, reliable: every world object destroyed so far, per map.</summary>
+        ObjRecords = 43,
+        /// <summary>Host -> clients, reliable: the host went back to the main menu; leave its world now.</summary>
+        WorldClosed = 44,
+        /// <summary>Client -> host, reliable: shared purse changed by +/- N on our side (seq, delta).</summary>
+        MoneyDelta = 45,
+        /// <summary>Host -> clients, reliable: the shared purse's total (and the friend change it includes).</summary>
+        MoneyTotal = 46,
     }
 
     internal static class Protocol
@@ -59,9 +89,11 @@ namespace SanthaiCoop
         // ---------------------------------------------------------------- player-owned messages
 
         public static bool IsPlayerOwned(MsgType type) =>
-            type == MsgType.PlayerState || type == MsgType.Appearance || type == MsgType.Chat;
+            type == MsgType.PlayerState || type == MsgType.Appearance || type == MsgType.Chat ||
+            type == MsgType.ItemSpawn || type == MsgType.ItemTaken || type == MsgType.ObjDestroyed || type == MsgType.ObjHit ||
+            type == MsgType.MonsterState || type == MsgType.MonsterHit || type == MsgType.MonsterDeath || type == MsgType.MonsterAttack;
 
-        public static bool IsReliable(MsgType type) => type != MsgType.PlayerState;
+        public static bool IsReliable(MsgType type) => type != MsgType.PlayerState && type != MsgType.MonsterState;
 
         public static byte[] WorldState(long gameTime, bool raining, float rainLeft, bool allowCommands)
         {

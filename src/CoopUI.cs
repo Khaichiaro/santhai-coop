@@ -106,6 +106,8 @@ namespace SanthaiCoop
                 if (!s.IsHost)
                     GUILayout.Label(WorldSync.Instance != null && WorldSync.Instance.CommandsAllowed
                         ? "Commands: allowed (/tp, Warp button)" : "Commands: off (host can allow them)", _label);
+                if (!s.IsHost && MonsterSync.PuppetMode)
+                    GUILayout.Label($"Monsters from host shown here: {MonsterSync.Instance?.PuppetCount ?? 0}", _label);
             }
 
             GUILayout.Space(6);

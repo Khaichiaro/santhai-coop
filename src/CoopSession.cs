@@ -15,6 +15,7 @@ namespace SanthaiCoop
         public string ModVersion;
         public double RttMs = -1;
         public float LastHeard;
+        public int Received;
     }
 
     /// <summary>
@@ -84,6 +85,7 @@ namespace SanthaiCoop
             if (!InLobby) return;
 
             SteamTransport.Poll(OnMessage);
+            CheckHostGone(); // after reading this frame's messages
 
             if (Time.unscaledTime >= _nextPing)
             {
@@ -234,9 +236,36 @@ namespace SanthaiCoop
             if (InLobby) SteamFriends.ActivateGameOverlayInviteDialog(Lobby);
         }
 
+        /// <summary>Set once we are a guest in someone else's lobby (cleared on leave).</summary>
+        private bool _joinedAsGuest;
+        private float _hostCheckAfter;
+
+        /// <summary>
+        /// Guest: the host's game can close without Steam telling us for a while (and Steam may even hand us the lobby).
+        /// If the host stops answering for 10 s, treat it as gone.
+        /// </summary>
+        private void CheckHostGone()
+        {
+            if (!InLobby || IsHost || HostId == CSteamID.Nil) return;
+            // A long freeze (our own loading screen) is not the host's fault: give messages a frame to arrive.
+            if (Time.unscaledDeltaTime > 0.5f) { _hostCheckAfter = Time.unscaledTime + 2f; return; }
+            if (Time.unscaledTime < _hostCheckAfter) return;
+            if (!Peers.TryGetValue(HostId.m_SteamID, out var host) || !host.HelloReceived) return;
+            // The host's game freezes while it loads a map (can be 10 s+), and so can ours: be patient then.
+            bool loading = Santhai.IsLoadingScene || (CoopFlow.Instance != null && !CoopFlow.Instance.HostInWorld);
+            float limit = loading ? 60f : 30f;
+            float silent = Time.unscaledTime - host.LastHeard;
+            if (silent > limit)
+            {
+                Log($"No message from the host for {silent:0} s (got {host.Received} in total).");
+                Leave("host not responding");
+            }
+        }
+
         public void Leave(string reason = "left", bool byUser = false)
         {
             if (!InLobby) return;
+            _joinedAsGuest = false;
             if (byUser) _autoHostPaused = true;
             else _nextAutoHost = Time.unscaledTime + 3f; // e.g. host quit: go back to our own lobby shortly
             foreach (var peer in Peers.Values) SteamTransport.Close(peer.Id);
@@ -362,6 +391,7 @@ namespace SanthaiCoop
         {
             if (data.Length == 0 || !Peers.TryGetValue(from.m_SteamID, out var peer)) return;
             peer.LastHeard = Time.unscaledTime;
+            peer.Received++;
 
             switch ((MsgType)data[0])
             {
@@ -377,7 +407,12 @@ namespace SanthaiCoop
                             ? $"Connected to {peer.Name} (mod {ver})"
                             : $"{peer.Name} has a different mod version ({ver})");
                         SendHello(from);
-                        if (proto == Plugin.ProtocolVersion) PlayerSync.Instance?.OnPeerReady(from);
+                        if (proto == Plugin.ProtocolVersion)
+                        {
+                            PlayerSync.Instance?.OnPeerReady(from);
+                            MpWorlds.OnPeerReady(from);
+                            if (IsHost) WorldObjectSync.SendRecords(from);
+                        }
                     }
                     break;
 
@@ -393,6 +428,35 @@ namespace SanthaiCoop
                 case MsgType.WorldState:
                     if (!IsHost && from == HostId && IsReady(peer)) WorldSync.Instance?.OnWorldState(data);
                     break;
+
+                case MsgType.CharOffer:
+                    if (!IsHost && from == HostId && IsReady(peer)) MpWorlds.OnCharOffer(from.m_SteamID, data);
+                    break;
+
+                case MsgType.MoneyDelta:
+                    if (IsHost && IsReady(peer)) MoneySync.OnDelta(from.m_SteamID, data);
+                    break;
+
+                case MsgType.MoneyTotal:
+                    if (!IsHost && from == HostId && IsReady(peer)) MoneySync.OnTotal(data);
+                    break;
+
+                case MsgType.WorldClosed:
+                    if (!IsHost && from == HostId && IsReady(peer)) CoopFlow.Instance?.OnWorldClosed();
+                    break;
+
+                case MsgType.ObjRecords:
+                    if (!IsHost && from == HostId && IsReady(peer)) WorldObjectSync.ReceiveRecords(data);
+                    break;
+
+                case MsgType.SaveNow:
+                    if (!IsHost && from == HostId && IsReady(peer)) MpWorlds.OnHostSaved();
+                    break;
+
+                case MsgType.CharUpload:
+                    if (IsHost && IsReady(peer)) MpWorlds.OnCharUpload(from.m_SteamID, data);
+                    break;
+
 
                 default:
                     if (Protocol.IsPlayerOwned((MsgType)data[0]) && data.Length >= 9 && IsReady(peer))
@@ -420,8 +484,19 @@ namespace SanthaiCoop
                 if (from != HostId) return;
                 owner = Protocol.ReadOwner(data);
             }
-            if ((MsgType)data[0] == MsgType.Chat) CoopChat.Instance?.Receive(owner, data);
-            else PlayerSync.Instance?.Receive(owner, data);
+            switch ((MsgType)data[0])
+            {
+                case MsgType.Chat: CoopChat.Instance?.Receive(owner, data); break;
+                case MsgType.ItemSpawn:
+                case MsgType.ItemTaken: GroundItemSync.Receive(owner, data); break;
+                case MsgType.ObjDestroyed:
+                case MsgType.ObjHit: WorldObjectSync.Receive(owner, data); break;
+                case MsgType.MonsterState:
+                case MsgType.MonsterDeath: MonsterSync.Instance?.OnAuthorityMessage(owner, data); break;
+                case MsgType.MonsterHit: MonsterSync.Instance?.OnRemoteHit(owner, data); break;
+                case MsgType.MonsterAttack: PlayerProxies.Receive(owner, data); break;
+                default: PlayerSync.Instance?.Receive(owner, data); break;
+            }
         }
 
         /// <summary>Host -> every ready client (client -> host). Same routing as <see cref="SendOwned"/>.</summary>
@@ -432,6 +507,13 @@ namespace SanthaiCoop
         {
             foreach (var p in Peers.Values)
                 if (IsReady(p)) SteamTransport.Send(p.Id, data, data.Length, reliable);
+        }
+
+        /// <summary>Client -> host only.</summary>
+        public void SendToHost(byte[] data, bool reliable)
+        {
+            if (!IsHost && Peers.TryGetValue(HostId.m_SteamID, out var p) && IsReady(p))
+                SteamTransport.Send(p.Id, data, data.Length, reliable);
         }
 
         private void SendHello(CSteamID to)
@@ -450,7 +532,15 @@ namespace SanthaiCoop
                 if (m != Me) Members.Add(m);
             }
 
-            HostId = SteamMatchmaking.GetLobbyOwner(Lobby);
+            var owner = SteamMatchmaking.GetLobbyOwner(Lobby);
+            // We joined someone else's lobby and Steam made US the owner: the host is gone (game closed / crashed).
+            if (_joinedAsGuest && owner == Me && HostId != CSteamID.Nil && HostId != Me)
+            {
+                Leave("host closed the game");
+                return;
+            }
+            HostId = owner;
+            if (HostId != Me && HostId != CSteamID.Nil) _joinedAsGuest = true;
 
             // Who we should be linked with.
             var wanted = new HashSet<ulong>();
@@ -486,7 +576,33 @@ namespace SanthaiCoop
 
         public bool IsStale(Peer peer) => Time.unscaledTime - peer.LastHeard > PeerTimeout;
 
+        /// <summary>Character names other players are using in the world (from their PlayerState).</summary>
+        public readonly Dictionary<ulong, string> CharNames = new Dictionary<ulong, string>();
+
+        /// <summary>Steam name: used on lobby screens (Multiplayer panel, F8, banners, join/leave messages).</summary>
         public string NameOf(CSteamID id) => SteamFriends.GetFriendPersonaName(id);
+
+        /// <summary>Name inside the game (name tags, chat, warps): the character's name once known, else the Steam name.</summary>
+        public string InGameName(ulong id)
+        {
+            if (id == Me.m_SteamID)
+            {
+                string mine = LocalCharacterName();
+                if (!string.IsNullOrEmpty(mine)) return mine;
+            }
+            else if (CharNames.TryGetValue(id, out var n) && !string.IsNullOrEmpty(n)) return n;
+            return SteamFriends.GetFriendPersonaName(new CSteamID(id));
+        }
+
+        /// <summary>Our character's name while we are in a world ("" in the menu).</summary>
+        public static string LocalCharacterName()
+        {
+            var pm = Santhai.playerManager;
+            if (pm == null || pm.Player == null || string.IsNullOrEmpty(pm.PlayerUID) || !CoopFlow.LocalInWorld) return "";
+            if (_nameUid != pm.PlayerUID) { _nameUid = pm.PlayerUID; _name = SaveTool.GetString(pm.PlayerUID + "_NAME", ""); }
+            return _name;
+        }
+        private static string _nameUid, _name;
 
         public void Log(string text) => AddEvent(text);
 

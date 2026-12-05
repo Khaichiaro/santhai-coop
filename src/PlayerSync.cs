@@ -20,7 +20,7 @@ namespace SanthaiCoop
         public const ulong EchoOwner = 1;
         private static readonly Vector3 EchoOffset = new Vector3(1.6f, 0f, 0f);
 
-        private const float StateInterval = 1f / 15f;
+        private const float StateInterval = 1f / 20f;
         private const float AppearanceCheckInterval = 0.5f;
         private const float AppearanceResendInterval = 10f;
         private const float AvatarTimeout = 4f;
@@ -38,8 +38,45 @@ namespace SanthaiCoop
 
         private void Awake() => Instance = this;
 
-        private void OnEnable() => SceneManager.activeSceneChanged += OnSceneChanged;
-        private void OnDisable() => SceneManager.activeSceneChanged -= OnSceneChanged;
+        private void OnEnable()
+        {
+            SceneManager.activeSceneChanged += OnSceneChanged;
+            Camera.onPreCull += BeforeCameraRender;
+            Camera.onPostRender += AfterCameraRender;
+        }
+
+        private void OnDisable()
+        {
+            SceneManager.activeSceneChanged -= OnSceneChanged;
+            Camera.onPreCull -= BeforeCameraRender;
+            Camera.onPostRender -= AfterCameraRender;
+        }
+
+        // The bag / character panel shows our character through its own camera (CharacterCamPreview) pointed at our
+        // player; other players standing next to us would show up in it too. Hide them just for that camera.
+        private readonly List<Renderer> _hiddenForPreview = new List<Renderer>();
+
+        private static bool IsPreviewCamera(Camera c) =>
+            c != null && c != Camera.main && (c.GetComponent<CharacterCamPreview>() != null || c.GetComponentInParent<CharacterCamPreview>() != null);
+
+        private void BeforeCameraRender(Camera c)
+        {
+            if (_avatars.Count == 0 || !IsPreviewCamera(c)) return;
+            // Renderers only: switching the object off would reset its animation.
+            foreach (var a in _avatars.Values)
+            {
+                if (a.Root == null || !a.Root.activeSelf) continue;
+                foreach (var r in a.Root.GetComponentsInChildren<Renderer>())
+                    if (r.enabled) { r.enabled = false; _hiddenForPreview.Add(r); }
+            }
+        }
+
+        private void AfterCameraRender(Camera c)
+        {
+            if (_hiddenForPreview.Count == 0) return;
+            foreach (var r in _hiddenForPreview) if (r != null) r.enabled = true;
+            _hiddenForPreview.Clear();
+        }
 
         private void OnSceneChanged(Scene from, Scene to)
         {
@@ -112,6 +149,10 @@ namespace SanthaiCoop
         {
             var player = includePlayer ? LocalPlayer : null;
             using var w = Protocol.BeginOwned(MsgType.PlayerState, me, out var ms);
+            w.Write(player != null ? CoopSession.LocalCharacterName() : "");
+            w.Write(Time.timeSinceLevelLoad); // how long we've been in this map (who controls its monsters)
+            var pc = Santhai.playerManager != null ? Santhai.playerManager.Player : null;
+            w.Write(pc == null || pc.IsAlive);
             w.Write(player != null);
             if (player != null)
             {
@@ -150,9 +191,85 @@ namespace SanthaiCoop
                 {
                     w.Write(1f); w.Write((byte)0); w.Write((byte)0);
                 }
+                // The rig's pose as it really is (scripts move parts on top of the animation: aiming arms, weapon, head).
+                if (_myPoseRoot != t || _myPose == null)
+                {
+                    _myPoseRoot = t;
+                    _myPose = new List<Transform>();
+                    foreach (var path in PosePathsFor(t)) _myPose.Add(t.Find(path));
+                }
+                w.Write((ushort)_myPose.Count);
+                foreach (var part in _myPose)
+                {
+                    if (part == null) { w.Write(0f); w.Write(0f); w.Write(0f); continue; }
+                    var lp = part.localPosition;
+                    w.Write(lp.x); w.Write(lp.y); w.Write(part.localEulerAngles.z);
+                }
+                // The weapon hangs off the body and is moved to the hand by script: send it relative to the hand,
+                // so the copy keeps it in the hand through a swing instead of drifting.
+                var weapon = t.Find(WeaponPath);
+                var h1 = t.Find(WeaponHandPaths[0]);
+                var h2 = t.Find(WeaponHandPaths[1]);
+                Transform hand = null;
+                byte handIndex = 0;
+                if (weapon != null && (h1 != null || h2 != null))
+                {
+                    // Whichever hand holds it right now (the closer one).
+                    float d1 = h1 != null ? (h1.position - weapon.position).sqrMagnitude : float.MaxValue;
+                    float d2 = h2 != null ? (h2.position - weapon.position).sqrMagnitude : float.MaxValue;
+                    if (d1 <= d2) { hand = h1; handIndex = 0; } else { hand = h2; handIndex = 1; }
+                }
+                w.Write(hand != null);
+                if (hand != null)
+                {
+                    w.Write(handIndex);
+                    var rel = hand.InverseTransformPoint(weapon.position);
+                    w.Write(rel.x); w.Write(rel.y); w.Write(rel.z);
+                    w.Write((Quaternion.Inverse(hand.rotation) * weapon.rotation).eulerAngles.z);
+                }
             }
             w.Flush();
             return ms.ToArray();
+        }
+
+        internal const string WeaponPath = "body/weapon";
+        internal static readonly string[] WeaponHandPaths = { "body/arm1/arm", "body/arm2/arm" };
+
+        private Transform _myPoseRoot;
+        private List<Transform> _myPose;
+
+        /// <summary>
+        /// Rig parts whose pose is copied as-is (4 levels deep, no effects). Built the same way on every machine from
+        /// the same character prefab and sorted by path, so the lists line up.
+        /// </summary>
+        /// <summary>Effects, lights and decorations: not part of the pose (keeps the message small).</summary>
+        private static readonly string[] PoseSkipWords =
+            { "fx", "gem", "effect", "light", "blood", "mask", "sick", "berserk", "reload", "shadow", "foam", "flash", "trail", "line", "bait", "chin", "sit" };
+
+        internal static List<string> PosePathsFor(Transform root)
+        {
+            var list = new List<string>();
+            foreach (var t in root.GetComponentsInChildren<Transform>(true))
+            {
+                if (t == root) continue;
+                int depth = 0;
+                for (var p = t; p != null && p != root; p = p.parent) depth++;
+                if (depth > 4) continue;
+                // By name only: the avatar copy has its components stripped, the names stay the same everywhere.
+                string path = PathOf(t, root);
+                string lower = path.ToLowerInvariant();
+                bool skip = false;
+                foreach (var word in PoseSkipWords) if (lower.Contains(word)) { skip = true; break; }
+                if (!skip) list.Add(path);
+            }
+            list.Sort(System.StringComparer.Ordinal);
+            return list;
+        }
+
+        private void LateUpdate()
+        {
+            // After the animators ran: put script-driven rotations on top, like on the owner's screen.
+            foreach (var a in _avatars.Values) a.ApplyPose();
         }
 
         private static byte[] BuildAppearance(GameObject player, ulong me)
@@ -206,7 +323,7 @@ namespace SanthaiCoop
 
             if (!_avatars.TryGetValue(owner, out var avatar))
             {
-                string name = owner == EchoOwner ? "Echo (test)" : s != null ? s.NameOf(new Steamworks.CSteamID(owner)) : owner.ToString();
+                string name = owner == EchoOwner ? "Echo (test)" : s != null ? s.InGameName(owner) : owner.ToString();
                 avatar = new RemoteAvatar(owner, name);
                 _avatars[owner] = avatar;
             }
@@ -216,7 +333,23 @@ namespace SanthaiCoop
                 switch ((MsgType)data[0])
                 {
                     case MsgType.PlayerState:
-                        using (var r = Protocol.OpenPayload(data)) avatar.ApplyState(r);
+                        using (var r = Protocol.OpenPayload(data))
+                        {
+                            string charName = r.ReadString();
+                            float inScene = r.ReadSingle();
+                            avatar.Alive = r.ReadBoolean();
+                            if (owner != EchoOwner && s != null && !string.IsNullOrEmpty(charName))
+                            {
+                                s.CharNames[owner] = charName;
+                                avatar.Name = charName; // name tag above the head = character name
+                            }
+                            string sceneBefore = avatar.Scene;
+                            avatar.ApplyState(r);
+                            float arrived = Time.unscaledTime - inScene;
+                            // Keep the earliest estimate for the same visit (latency only makes later guesses worse).
+                            if (avatar.Scene != sceneBefore || avatar.ArrivedAt <= 0f || arrived < avatar.ArrivedAt - 1f || arrived > avatar.ArrivedAt + 2f)
+                                avatar.ArrivedAt = arrived;
+                        }
                         break;
                     case MsgType.Appearance:
                         _appearanceCache[owner] = data;
@@ -250,6 +383,16 @@ namespace SanthaiCoop
         }
 
         /// <summary>Where a player last said they were (any scene). False if we have no state from them in a world.</summary>
+        /// <summary>Other players currently standing in <paramref name="scene"/> (in the shared world, heard from recently).</summary>
+        public void OthersInScene(string scene, List<(ulong id, float arrivedAt)> into)
+        {
+            foreach (var a in _avatars.Values)
+                if (a.Owner != EchoOwner && a.HasPlayer && a.Scene == scene && Time.unscaledTime - a.LastStateTime < 3f)
+                    into.Add((a.Owner, a.ArrivedAt));
+        }
+
+        public bool IsAlive(ulong owner) => !_avatars.TryGetValue(owner, out var a) || a.Alive;
+
         public bool TryGetPlayer(ulong owner, out string scene, out Vector3 position)
         {
             scene = null; position = default;

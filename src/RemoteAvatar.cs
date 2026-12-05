@@ -16,6 +16,10 @@ namespace SanthaiCoop
         public string Name;
         public GameObject Root;
         public float LastStateTime;
+        /// <summary>When (our clock) this player entered the map it is in now.</summary>
+        public float ArrivedAt;
+        /// <summary>The player's character is alive (dead players aren't monster targets).</summary>
+        public bool Alive = true;
 
         // latest network state
         public bool HasPlayer;
@@ -76,6 +80,10 @@ namespace SanthaiCoop
                 }
 
                 Root = clone;
+                _poseParts = null;
+                _shown = null;
+                _hand = _weapon = null;
+                _gripInit = false;
                 Root.SetActive(false);
                 IndexPaths();
                 _snap = true;
@@ -126,6 +134,7 @@ namespace SanthaiCoop
         {
             if (Root != null) UnityEngine.Object.Destroy(Root);
             Root = null;
+            _poseParts = null;
         }
 
         // ------------------------------------------------------------------ network input
@@ -169,6 +178,91 @@ namespace SanthaiCoop
                 }
             }
             if (_animator != null) _animator.speed = animSpeed;
+
+            int poses = r.ReadUInt16();
+            if (_pose.Length != poses * 3) _pose = new float[poses * 3];
+            for (int i = 0; i < _pose.Length; i++) _pose[i] = r.ReadSingle();
+            _hasPose = poses > 0;
+            _hasWeaponRel = r.ReadBoolean();
+            if (_hasWeaponRel)
+            {
+                int hand = r.ReadByte();
+                if (hand != _handIndex) { _handIndex = hand; _hand = null; _gripInit = false; }
+                _weaponRel = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+                _weaponRelZ = r.ReadSingle();
+            }
+        }
+
+        private float[] _pose = new float[0];
+        private float[] _shown;
+        private bool _hasWeaponRel;
+        private Vector3 _weaponRel;
+        private float _weaponRelZ;
+        private Transform _hand, _weapon;
+        private int _handIndex;
+        private Vector3 _gripShown;
+        private float _gripShownZ;
+        private bool _gripInit;
+        private Transform[] _poseParts;
+        private bool _hasPose;
+
+        /// <summary>Called in LateUpdate (after the animator): rotations the owner's scripts set.</summary>
+        public void ApplyPose()
+        {
+            if (!_hasPose || Root == null || !Root.activeSelf) return;
+            if (_poseParts == null)
+            {
+                var paths = PlayerSync.PosePathsFor(Root.transform);
+                _poseParts = new Transform[paths.Count];
+                for (int i = 0; i < paths.Count; i++) _poseParts[i] = Root.transform.Find(paths[i]);
+            }
+            if (_poseParts.Length * 3 != _pose.Length) return; // different rig: leave the animation alone
+
+            // Snapshots arrive ~20x a second; glide toward the latest one every frame so it looks as smooth as the
+            // local frame rate (big jumps, e.g. after a teleport, snap straight there).
+            if (_shown == null || _shown.Length != _pose.Length) { _shown = (float[])_pose.Clone(); }
+            float k = 1f - Mathf.Exp(-25f * Time.deltaTime);
+            for (int i = 0; i < _poseParts.Length; i++)
+            {
+                var p = _poseParts[i];
+                if (p == null) continue;
+                int b = i * 3;
+                float x = _shown[b], y = _shown[b + 1], z = _shown[b + 2];
+                if (Mathf.Abs(_pose[b] - x) + Mathf.Abs(_pose[b + 1] - y) > 2f || Mathf.Abs(Mathf.DeltaAngle(z, _pose[b + 2])) > 120f)
+                { x = _pose[b]; y = _pose[b + 1]; z = _pose[b + 2]; }
+                else
+                {
+                    x = Mathf.Lerp(x, _pose[b], k);
+                    y = Mathf.Lerp(y, _pose[b + 1], k);
+                    z = Mathf.LerpAngle(z, _pose[b + 2], k);
+                }
+                _shown[b] = x; _shown[b + 1] = y; _shown[b + 2] = z;
+                var lp = p.localPosition;
+                p.localPosition = new Vector3(x, y, lp.z);
+                var e = p.localEulerAngles;
+                p.localEulerAngles = new Vector3(e.x, e.y, z);
+            }
+
+            // Keep the weapon in the hand (the arm swings in an arc; moving the weapon on its own would cut corners).
+            if (_hasWeaponRel)
+            {
+                if (_hand == null) _hand = Root.transform.Find(PlayerSync.WeaponHandPaths[Mathf.Clamp(_handIndex, 0, 1)]);
+                if (_weapon == null) _weapon = Root.transform.Find(PlayerSync.WeaponPath);
+                if (_hand != null && _weapon != null)
+                {
+                    // Glide toward the latest grip like the rest of the body (snap on big changes, e.g. hand switch).
+                    float kw = 1f - Mathf.Exp(-25f * Time.deltaTime);
+                    if (!_gripInit || (_gripShown - _weaponRel).sqrMagnitude > 1f || Mathf.Abs(Mathf.DeltaAngle(_gripShownZ, _weaponRelZ)) > 120f)
+                    { _gripShown = _weaponRel; _gripShownZ = _weaponRelZ; _gripInit = true; }
+                    else
+                    {
+                        _gripShown = Vector3.Lerp(_gripShown, _weaponRel, kw);
+                        _gripShownZ = Mathf.LerpAngle(_gripShownZ, _weaponRelZ, kw);
+                    }
+                    _weapon.position = _hand.TransformPoint(_gripShown);
+                    _weapon.rotation = _hand.rotation * Quaternion.Euler(0f, 0f, _gripShownZ);
+                }
+            }
         }
 
         /// <summary>Applies sprite / active flags. Objects this player does not have are hidden.</summary>

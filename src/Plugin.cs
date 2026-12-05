@@ -11,10 +11,10 @@ namespace SanthaiCoop
     {
         public const string Guid = "com.santhaicoop.mod";
         public const string Name = "Santhai Co-op";
-        public const string Version = "0.5.3";
+        public const string Version = "0.10.0";
 
         /// <summary>Bumped whenever the network messages change; peers with a different value refuse to play together.</summary>
-        public const int ProtocolVersion = 6;
+        public const int ProtocolVersion = 17;
 
         public const int MinPlayers = 2;
         public const int MaxPlayersCap = 4;
@@ -22,6 +22,7 @@ namespace SanthaiCoop
         internal static ManualLogSource Log;
         internal static ConfigEntry<KeyboardShortcut> ToggleKey;
         internal static ConfigEntry<bool> AutoHost;
+        internal static ConfigEntry<bool> SharedMoneyDefault;
         internal static ConfigEntry<int> MaxPlayersSetting;
         internal static ConfigEntry<bool> FriendsCanJoin;
         internal static ConfigEntry<bool> EchoTest;
@@ -35,6 +36,8 @@ namespace SanthaiCoop
                 "Key that shows / hides the co-op window.");
             AutoHost = Config.Bind("General", "AutoHost", false,
                 "true = open your world automatically at startup. false = open it yourself from the Multiplayer button.");
+            SharedMoneyDefault = Config.Bind("Host", "SharedMoneyForNewWorlds", false,
+                "Money mode for NEW multiplayer worlds: true = one shared purse, false = each character keeps its own money.");
             MaxPlayersSetting = Config.Bind("Host", "MaxPlayers", MaxPlayersCap,
                 new ConfigDescription("How many players (including you) can be in your world.", new AcceptableValueRange<int>(MinPlayers, MaxPlayersCap)));
             FriendsCanJoin = Config.Bind("Host", "FriendsCanJoin", true,
@@ -58,8 +61,18 @@ namespace SanthaiCoop
             host.AddComponent<CoopChat>();
             host.AddComponent<WorldSync>();
             host.AddComponent<DisplaySettings>();
+            host.AddComponent<MonsterSync>();
+            host.AddComponent<MpWorldsRunner>();
 
-            new HarmonyLib.Harmony(Guid).PatchAll(typeof(Plugin).Assembly);
+            // Patch class by class: if the game changes and one hook can't be found, only that feature is lost.
+            var harmony = new HarmonyLib.Harmony(Guid);
+            int failed = 0;
+            foreach (var type in HarmonyLib.AccessTools.GetTypesFromAssembly(typeof(Plugin).Assembly))
+            {
+                try { harmony.CreateClassProcessor(type).Patch(); }
+                catch (System.Exception e) { failed++; Log.LogWarning($"Could not hook {type.Name}: {e.GetBaseException().Message}"); }
+            }
+            if (failed > 0) Log.LogWarning($"{failed} hook group(s) failed; the rest of the mod still works.");
 
             Log.LogInfo($"{Name} {Version} loaded (protocol {ProtocolVersion}). Press {ToggleKey.Value} in game.");
         }

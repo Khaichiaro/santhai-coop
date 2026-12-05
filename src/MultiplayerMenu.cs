@@ -177,9 +177,9 @@ namespace SanthaiCoop
             HostOnly(AddText(window, "ใครเข้าได้", 32, new Vector2(-230, -15), new Vector2(420, 60), TextAnchor.MiddleLeft, Color.white));
             _privacyText = HostOnly(AddButton(window, "", new Vector2(215, -15), new Vector2(400, 70), OnPrivacyClicked)).GetComponentInChildren<Text>();
 
-            // Row 4: auto open
-            HostOnly(AddText(window, "เปิดโลกอัตโนมัติเมื่อเข้าเกม", 32, new Vector2(-230, -95), new Vector2(420, 60), TextAnchor.MiddleLeft, Color.white));
-            _autoText = HostOnly(AddButton(window, "", new Vector2(215, -95), new Vector2(400, 70), OnAutoClicked)).GetComponentInChildren<Text>();
+            // Row 4: money mode (chosen when a multiplayer world is created)
+            HostOnly(AddText(window, "เงิน (ตั้งตอนสร้างโลกใหม่)", 32, new Vector2(-230, -95), new Vector2(420, 60), TextAnchor.MiddleLeft, Color.white));
+            _autoText = HostOnly(AddButton(window, "", new Vector2(215, -95), new Vector2(400, 70), OnMoneyClicked)).GetComponentInChildren<Text>();
 
             // Row 5: allow chat commands (/tp) for friends
             HostOnly(AddText(window, "อนุญาตคำสั่ง (/tp วาร์ป)", 32, new Vector2(-230, -175), new Vector2(420, 60), TextAnchor.MiddleLeft, Color.white));
@@ -191,7 +191,8 @@ namespace SanthaiCoop
             // Players
             _players = AddText(window, "", 24, new Vector2(0, -250), new Vector2(900, 60), TextAnchor.UpperLeft, new Color(0.9f, 0.9f, 0.85f));
             // Close
-            AddButton(window, "ปิด", new Vector2(0, -312), new Vector2(260, 70), () => _panel.SetActive(false));
+            AddButton(window, "เริ่มเกม", new Vector2(-150, -312), new Vector2(260, 70), OnStartClicked);
+            AddButton(window, "ปิด", new Vector2(150, -312), new Vector2(260, 70), () => _panel.SetActive(false));
 
             _panel.SetActive(false);
         }
@@ -222,16 +223,21 @@ namespace SanthaiCoop
             {
                 string host = s.NameOf(s.HostId);
                 bool ready = CoopFlow.CanStartCharacter(out _);
-                _guestHint.text = ready
-                    ? $"{host} อยู่ในโลกแล้ว\nกด \"เริ่มเกม\" → เลือกตัวละครของคุณ (หรือ สร้าง +) → \"เริ่มเกม\" เพื่อเข้าโลกของ {host}\nของในตัวจะอยู่กับตัวละครของคุณเอง"
-                    : $"รอ {host} เข้าโลกก่อน...\nระหว่างนี้สร้างตัวละครรอไว้ได้ แต่ยังเริ่มเกมไม่ได้\n(อยากเล่นโลกตัวเอง ให้กด \"ออกจากโลกเพื่อน\")";
+                bool hasChar = MpWorlds.GuestCharForLobby() != null;
+                _guestHint.text = !ready || string.IsNullOrEmpty(MpWorlds.LobbyWorldUid)
+                    ? $"รอ {host} เข้าโลก Multiplayer ก่อน...\n(อยากเล่นโลกตัวเอง ให้กด \"ออกจากโลกเพื่อน\")"
+                    : hasChar
+                        ? $"{host} อยู่ในโลกแล้ว - คุณมีตัวละครในโลกนี้อยู่แล้ว\nกด \"เริ่มเกม\" ด้านล่าง → \"เริ่มเกม\" เพื่อเข้าโลก\n(ตัวละครนี้เซฟอยู่ในโลกของ {host})"
+                        : $"{host} อยู่ในโลกแล้ว - คุณยังไม่มีตัวละครในโลกนี้\nกด \"เริ่มเกม\" ด้านล่าง → \"สร้าง +\" สร้างตัวใหม่ → \"เริ่มเกม\"\n(ตัวละครจะเซฟอยู่ในโลกของ {host})";
             }
 
             _hostButtonText.text = !s.InLobby ? "เปิดโลก" : s.IsHost ? "ปิดโลก" : "ออกจากโลกเพื่อน";
             _inviteButton.interactable = s.InLobby;
             _maxPlayersText.text = s.MaxPlayers.ToString();
             _privacyText.text = s.FriendsCanJoin ? "เพื่อนทุกคน" : "เฉพาะคนที่เชิญ";
-            _autoText.text = Plugin.AutoHost.Value ? "เปิด" : "ปิด";
+            var world = MpWorlds.CurrentWorld;
+            bool shared = world != null ? world.SharedMoney : Plugin.SharedMoneyDefault.Value;
+            _autoText.text = (shared ? "ใช้ร่วมกัน" : "แยกตัวใครตัวมัน") + (world != null ? " (โลกนี้)" : "");
             _commandsText.text = Plugin.AllowCommands.Value ? "เปิด (เพื่อนใช้ /tp ได้)" : "ปิด";
 
             if (!s.InLobby) _players.text = "";
@@ -265,6 +271,7 @@ namespace SanthaiCoop
             var s = CoopSession.Instance;
             if (s == null) return;
             s.SetMaxPlayers(s.MaxPlayers + delta);
+            MpWorlds.SetCurrentWorldMaxPlayers(s.MaxPlayers);
             Refresh();
         }
 
@@ -282,10 +289,18 @@ namespace SanthaiCoop
             Refresh();
         }
 
-        private void OnAutoClicked()
+        private void OnMoneyClicked()
         {
-            Plugin.AutoHost.Value = !Plugin.AutoHost.Value;
+            if (MpWorlds.CurrentWorld != null) { CoopChat.Instance?.System("โหมดเงินตั้งได้ตอนสร้างโลกใหม่เท่านั้น"); return; }
+            Plugin.SharedMoneyDefault.Value = !Plugin.SharedMoneyDefault.Value;
             Refresh();
+        }
+
+        /// <summary>Character page showing multiplayer worlds only (host: create/pick a world; friend: its character).</summary>
+        private void OnStartClicked()
+        {
+            _panel.SetActive(false);
+            MpWorlds.OpenMpStartPage();
         }
 
         // ------------------------------------------------------------------ UI helpers

@@ -1,0 +1,621 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using HarmonyLib;
+using Steamworks;
+using UnityEngine;
+
+namespace SanthaiCoop
+{
+    /// <summary>
+    /// Multiplayer worlds, kept apart from single-player saves.
+    /// - Host: a "multiplayer world" is one of the host's characters (the game stores a character and its world in
+    ///   SaveGames/&lt;UID&gt;.es3). It is created from Multiplayer -> เริ่มเกม, hidden from the normal start page, and
+    ///   has its own settings (max players, money mode).
+    /// - Friends' characters in that world are bound to their Steam ID and stored on the HOST:
+    ///   BepInEx/config/SanthaiCoop/worlds/&lt;worldUID&gt;/&lt;steamId&gt;.es3. When a friend joins, the host sends the file;
+    ///   the friend's game installs it as a hidden character. While playing, the friend sends it back after every save.
+    /// - A friend's copy can't be played alone (details only).
+    /// </summary>
+    internal static class MpWorlds
+    {
+        // ================================================================== registry
+
+        [Serializable] internal class Member { public string SteamId; public string CharUid; public string Name; }
+        [Serializable] internal class HostWorld { public string Uid; public int MaxPlayers = 4; public bool SharedMoney; public List<Member> Members = new List<Member>(); }
+        [Serializable] internal class GuestChar { public string Uid; public string WorldUid; public string HostSteamId; public string HostName; }
+        [Serializable] private class Registry { public List<HostWorld> Worlds = new List<HostWorld>(); public List<GuestChar> Chars = new List<GuestChar>(); }
+
+        private static Registry _reg;
+        private static string Dir => Path.Combine(BepInEx.Paths.ConfigPath, "SanthaiCoop");
+        private static string RegistryFile => Path.Combine(Dir, "mp-worlds.txt");
+        internal static string WorldDir(string worldUid) => Path.Combine(Dir, "worlds", worldUid);
+        private static string SaveFile(string uid) => SaveTool.LootPath + "/SaveGames/" + uid + ".es3";
+
+        private static Registry Reg
+        {
+            get
+            {
+                if (_reg != null) return _reg;
+                try { _reg = File.Exists(RegistryFile) ? Parse(File.ReadAllLines(RegistryFile)) : null; }
+                catch (Exception e) { Plugin.Log.LogError($"Could not read {RegistryFile}: {e.Message}"); }
+                return _reg ??= new Registry();
+            }
+        }
+
+        private static void SaveReg()
+        {
+            try
+            {
+                Directory.CreateDirectory(Dir);
+                string tmp = RegistryFile + ".tmp";
+                File.WriteAllLines(tmp, Format(Reg));
+                if (File.Exists(RegistryFile)) File.Delete(RegistryFile);
+                File.Move(tmp, RegistryFile);
+            }
+            catch (Exception e) { Plugin.Log.LogError($"Could not write {RegistryFile}: {e.Message}"); }
+        }
+
+        // One record per line, tab-separated:  W uid maxPlayers sharedMoney | M worldUid steamId charUid name | G uid worldUid hostSteamId hostName
+        private const char Tab = (char)9;
+        private static string Clean(string v) => (v ?? "").Replace(Tab, ' ').Replace((char)10, ' ').Replace((char)13, ' ');
+
+        private static IEnumerable<string> Format(Registry r)
+        {
+            yield return "# Santhai Co-op multiplayer worlds (W = your world, M = a friend's character in it, G = your character in a friend's world)";
+            foreach (var w in r.Worlds)
+            {
+                yield return string.Join(Tab.ToString(), "W", w.Uid, w.MaxPlayers.ToString(), w.SharedMoney ? "1" : "0");
+                foreach (var m in w.Members) yield return string.Join(Tab.ToString(), "M", w.Uid, m.SteamId, Clean(m.CharUid), Clean(m.Name));
+            }
+            foreach (var g in r.Chars) yield return string.Join(Tab.ToString(), "G", g.Uid, g.WorldUid, g.HostSteamId, Clean(g.HostName));
+        }
+
+        private static Registry Parse(string[] lines)
+        {
+            var r = new Registry();
+            foreach (var line in lines)
+            {
+                var f = line.Split(Tab);
+                if (f.Length < 2 || line.StartsWith("#")) continue;
+                string Get(int i) => i < f.Length ? f[i] : "";
+                switch (f[0])
+                {
+                    case "W":
+                        r.Worlds.Add(new HostWorld { Uid = Get(1), MaxPlayers = int.TryParse(Get(2), out int mp) ? mp : 4, SharedMoney = Get(3) == "1" });
+                        break;
+                    case "M":
+                        r.Worlds.FirstOrDefault(w => w.Uid == Get(1))?.Members.Add(new Member { SteamId = Get(2), CharUid = Get(3), Name = Get(4) });
+                        break;
+                    case "G":
+                        r.Chars.Add(new GuestChar { Uid = Get(1), WorldUid = Get(2), HostSteamId = Get(3), HostName = Get(4) });
+                        break;
+                }
+            }
+            return r;
+        }
+
+        public static HostWorld WorldOf(string uid) => Reg.Worlds.FirstOrDefault(w => w.Uid == uid);
+        public static GuestChar GuestOf(string uid) => Reg.Chars.FirstOrDefault(c => c.Uid == uid);
+        public static bool IsMpCharacter(string uid) => WorldOf(uid) != null || GuestOf(uid) != null;
+
+        // ================================================================== mode
+
+        /// <summary>The start page was opened from Multiplayer -> เริ่มเกม (shows multiplayer worlds only).</summary>
+        public static bool MpPage;
+        private static bool _openingMp;
+
+        private static CoopSession S => CoopSession.Instance;
+        public static bool GuestInLobby => S != null && S.InLobby && !S.IsHost;
+        /// <summary>Character lists show multiplayer characters only (and single-player ones are hidden).</summary>
+        public static bool MpMode => MpPage || GuestInLobby;
+
+        /// <summary>Host: the multiplayer world being played (also published in the lobby).</summary>
+        public static string CurrentWorldUid { get; private set; } = "";
+        public static HostWorld CurrentWorld => string.IsNullOrEmpty(CurrentWorldUid) ? null : WorldOf(CurrentWorldUid);
+
+        /// <summary>Guest: what the host told us about our character in its world.</summary>
+        private static string _offerWorld = "";
+        private static bool _offerHas;
+        private static string _offerUid = "";
+
+        /// <summary>Guest: the host's current multiplayer world (from the lobby).</summary>
+        public static string LobbyWorldUid => CoopFlow.Instance != null ? CoopFlow.Instance.HostWorldUid : "";
+
+        /// <summary>Guest: our character for the host's current world, or null if we must create one.</summary>
+        public static string GuestCharForLobby()
+        {
+            string world = LobbyWorldUid;
+            if (string.IsNullOrEmpty(world)) return null;
+            if (_offerWorld == world)
+                return _offerHas && File.Exists(SaveFile(_offerUid)) ? _offerUid : null;
+            var local = Reg.Chars.FirstOrDefault(c => c.WorldUid == world);
+            return local != null && File.Exists(SaveFile(local.Uid)) ? local.Uid : null;
+        }
+
+        /// <summary>Multiplayer -> เริ่มเกม.</summary>
+        public static void OpenMpStartPage()
+        {
+            var menu = UnityEngine.Object.FindObjectOfType<GUIMainmenu>();
+            if (menu == null) return;
+            _openingMp = true;
+            try { menu.OpenPage("Start"); } finally { _openingMp = false; }
+            MpPage = true;
+            RefreshStartPage();
+        }
+
+        public static void RefreshStartPage()
+        {
+            var page = UnityEngine.Object.FindObjectOfType<GUICharacterStart>();
+            if (page != null && page.isActiveAndEnabled) page.Reload();
+        }
+
+        // ================================================================== list filtering
+
+        internal static List<CharacterSet> Filter(IEnumerable<CharacterSet> all)
+        {
+            var list = all.ToList();
+            if (!MpMode) return list.Where(c => !IsMpCharacter(c.UID)).ToList();
+            if (GuestInLobby)
+            {
+                string mine = GuestCharForLobby();
+                return list.Where(c => c.UID == mine).ToList();
+            }
+            // Multiplayer page, not a guest: our worlds, plus characters we have in friends' worlds (details only).
+            return list.Where(c => IsMpCharacter(c.UID)).ToList();
+        }
+
+        // ================================================================== create / start
+
+        /// <summary>A character was just registered by the game's create page.</summary>
+        internal static void OnCharacterCreated(string uid)
+        {
+            if (!MpMode || string.IsNullOrEmpty(uid)) return;
+            if (GuestInLobby)
+            {
+                string world = LobbyWorldUid;
+                if (string.IsNullOrEmpty(world)) return;
+                Reg.Chars.RemoveAll(c => c.WorldUid == world);
+                Reg.Chars.Add(new GuestChar { Uid = uid, WorldUid = world, HostSteamId = S.HostId.m_SteamID.ToString(), HostName = S.NameOf(S.HostId) });
+                _offerWorld = world; _offerHas = true; _offerUid = uid;
+                S.Log($"Created your character for {S.NameOf(S.HostId)}'s world.");
+            }
+            else
+            {
+                Reg.Worlds.Add(new HostWorld { Uid = uid, MaxPlayers = S != null ? S.MaxPlayers : 4, SharedMoney = Plugin.SharedMoneyDefault.Value });
+                S?.Log("Created a new multiplayer world.");
+            }
+            SaveReg();
+            EnsureOwnFile(uid);
+        }
+
+        /// <summary>
+        /// The game keeps a new character's keys in lsg.es3 until the next launch splits them into SaveGames/UID.es3.
+        /// Do that split now (same way the game does), so the character's file exists and all later saves go there.
+        /// </summary>
+        internal static void EnsureOwnFile(string uid)
+        {
+            string file = SaveFile(uid);
+            if (File.Exists(file)) return;
+            try
+            {
+                var settings = new ES3Settings { postprocessRawCachedData = false };
+                if (!ES3.FileExists(SaveTool.SaveGamePath, settings)) return;
+                int n = 0;
+                foreach (string key in ES3.GetKeys(SaveTool.SaveGamePath, settings))
+                {
+                    if (!key.Contains(uid)) continue;
+                    object value = ES3.Load(key, SaveTool.SaveGamePath);
+                    if (value == null) continue;
+                    ES3.Save(key, value, file);
+                    n++;
+                }
+                SaveTool.CharacterText = ""; // let SaveTool.GetOwner re-read CHAR
+                Plugin.Log.LogInfo($"Split {n} keys of {uid} into its own save file.");
+            }
+            catch (Exception e) { Plugin.Log.LogError($"Could not create the save file for {uid}: {e}"); }
+        }
+
+        /// <summary>The start button. Returns false (with a message) to block it.</summary>
+        internal static bool BeforeStart(string uid, out string whyNot)
+        {
+            whyNot = null;
+            var s = S;
+            var guest = GuestOf(uid);
+            if (GuestInLobby)
+            {
+                if (uid != GuestCharForLobby()) { whyNot = "เลือกตัวละครของโลกนี้ (หรือสร้างใหม่ถ้ายังไม่มี)"; return false; }
+                return true;
+            }
+            if (guest != null)
+            {
+                whyNot = $"ตัวละครนี้อยู่ในโลกของ {guest.HostName} - เล่นได้เมื่อ join โลกนั้นเท่านั้น";
+                return false;
+            }
+            var world = WorldOf(uid);
+            if (world != null)
+            {
+                CurrentWorldUid = uid;
+                if (s != null && s.SteamReady)
+                {
+                    s.SetMaxPlayers(world.MaxPlayers);
+                    if (!s.InLobby && !s.Busy) s.Host();
+                    else if (s.IsHost) SendOffersToAll();
+                }
+                return true;
+            }
+            // A single-player character: the online world closes.
+            CurrentWorldUid = "";
+            if (s != null && s.InLobby && s.IsHost)
+            {
+                s.Leave("single player", byUser: true);
+                CoopChat.Instance?.System("ปิดโลกออนไลน์ - ตัวละครนี้เป็นโลก single player");
+            }
+            return true;
+        }
+
+        public static void SetCurrentWorldMaxPlayers(int value)
+        {
+            var w = CurrentWorld;
+            if (w == null) return;
+            w.MaxPlayers = value;
+            SaveReg();
+        }
+
+        // ================================================================== network: character files
+
+        private const int Chunk = 60000;
+
+        private class Incoming { public byte[] Data; public int Received; public string World, CharUid, Name; public bool Has; }
+        private static readonly Dictionary<ulong, Incoming> _incoming = new Dictionary<ulong, Incoming>();
+
+        private static void SendFile(MsgType type, CSteamID to, string world, string charUid, string name, bool has, byte[] bytes)
+        {
+            bytes ??= Array.Empty<byte>();
+            int offset = 0;
+            do
+            {
+                int len = Math.Min(Chunk, bytes.Length - offset);
+                using var ms = new MemoryStream(len + 256);
+                using var w = new BinaryWriter(ms, Encoding.UTF8);
+                w.Write((byte)type);
+                w.Write(world); w.Write(charUid ?? ""); w.Write(name ?? ""); w.Write(has);
+                w.Write(bytes.Length); w.Write(offset); w.Write(len);
+                w.Write(bytes, offset, len);
+                w.Flush();
+                byte[] msg = ms.ToArray();
+                SteamTransport.Send(to, msg, msg.Length, reliable: true);
+                offset += len;
+            } while (offset < bytes.Length);
+        }
+
+        /// <summary>Returns the full file once its last chunk arrives.</summary>
+        private static Incoming ReadChunk(ulong from, byte[] data)
+        {
+            using var r = new BinaryReader(new MemoryStream(data, 1, data.Length - 1), Encoding.UTF8);
+            string world = r.ReadString(), charUid = r.ReadString(), name = r.ReadString();
+            bool has = r.ReadBoolean();
+            int total = r.ReadInt32(), offset = r.ReadInt32(), len = r.ReadInt32();
+            byte[] part = r.ReadBytes(len);
+            if (offset == 0 || !_incoming.TryGetValue(from, out var inc) || inc.Data.Length != total)
+                _incoming[from] = inc = new Incoming { Data = new byte[total], World = world, CharUid = charUid, Name = name, Has = has };
+            Buffer.BlockCopy(part, 0, inc.Data, offset, len);
+            inc.Received += len;
+            if (inc.Received < total) return null;
+            _incoming.Remove(from);
+            return inc;
+        }
+
+        // ---- host -> guest: "your character in this world" (or "you have none yet")
+
+        internal static void OnPeerReady(CSteamID peer)
+        {
+            if (S == null || !S.IsHost || CurrentWorld == null) return;
+            SendOffer(peer);
+        }
+
+        private static void SendOffersToAll()
+        {
+            foreach (var p in S.Peers.Values) if (p.HelloReceived && p.Protocol == Plugin.ProtocolVersion) SendOffer(p.Id);
+        }
+
+        private static void SendOffer(CSteamID peer)
+        {
+            var world = CurrentWorld;
+            if (world == null) return;
+            var m = world.Members.FirstOrDefault(x => x.SteamId == peer.m_SteamID.ToString());
+            string file = m != null ? Path.Combine(WorldDir(world.Uid), m.SteamId + ".es3") : null;
+            if (m == null || !File.Exists(file))
+            {
+                SendFile(MsgType.CharOffer, peer, world.Uid, "", "", false, null);
+                return;
+            }
+            SendFile(MsgType.CharOffer, peer, world.Uid, m.CharUid, m.Name, true, File.ReadAllBytes(file));
+            Plugin.Log.LogInfo($"Sent {m.Name} ({S.NameOf(peer)}) their character for this world.");
+        }
+
+        internal static void OnCharOffer(ulong from, byte[] data)
+        {
+            var inc = ReadChunk(from, data);
+            if (inc == null) return;
+            _offerWorld = inc.World; _offerHas = inc.Has; _offerUid = inc.CharUid;
+            if (!inc.Has) { S?.Log("No character of yours in this world yet: create one."); RefreshStartPage(); return; }
+
+            // Never overwrite the character we are playing right now.
+            if (CoopFlow.LocalInWorld && Santhai.playerManager != null && Santhai.playerManager.PlayerUID == inc.CharUid) return;
+            try
+            {
+                string file = SaveFile(inc.CharUid);
+                File.WriteAllBytes(file + ".tmp", inc.Data);
+                if (File.Exists(file)) File.Delete(file);
+                File.Move(file + ".tmp", file);
+                Reg.Chars.RemoveAll(c => c.WorldUid == inc.World || c.Uid == inc.CharUid);
+                Reg.Chars.Add(new GuestChar { Uid = inc.CharUid, WorldUid = inc.World, HostSteamId = from.ToString(), HostName = S.NameOf(new CSteamID(from)) });
+                SaveReg();
+                SaveTool.ReloadCharacters();
+                SaveTool.CharacterText = "";
+                S?.Log($"Got your character '{inc.Name}' from the host.");
+                RefreshStartPage();
+            }
+            catch (Exception e) { Plugin.Log.LogError($"Could not install the character from the host: {e}"); }
+        }
+
+        // ---- guest -> host: our character after each save
+
+        private static float _uploadAt = -1f, _nextPeriodic;
+
+        /// <summary>Guest playing its multiplayer character in the host's world.</summary>
+        private static string PlayingGuestChar()
+        {
+            if (!GuestInLobby || !CoopFlow.InSharedWorld || Santhai.playerManager == null) return null;
+            string uid = Santhai.playerManager.PlayerUID;
+            return GuestOf(uid) != null ? uid : null;
+        }
+
+        private static bool _savingForHost;
+        private static float _lastSaveBroadcast;
+
+        internal static void OnGameSaved()
+        {
+            string guest = PlayingGuestChar();
+            if (guest != null)
+            {
+                SaveExactSpot(guest);
+                _uploadAt = Time.unscaledTime + 1.5f;
+            }
+            WorldObjectSync.OnHostSaved(); // our world's destroyed objects (everyone's) go with our save
+            // Host saved (e.g. walked into a house): everyone saves too, each with their own save screen.
+            var s = S;
+            if (s != null && s.IsHost && s.InLobby && CoopFlow.InSharedWorld && Time.unscaledTime - _lastSaveBroadcast > 5f)
+            {
+                _lastSaveBroadcast = Time.unscaledTime;
+                s.Broadcast(new[] { (byte)MsgType.SaveNow }, reliable: true);
+            }
+        }
+
+        /// <summary>Key (inside the character's own save file) holding where it stood when last saved: map|x|y.</summary>
+        internal static string SpotKey(string uid) => uid + "_COOP_SPOT";
+
+        /// <summary>The game only remembers the map and the last door used; keep the exact spot too.</summary>
+        private static void SaveExactSpot(string uid)
+        {
+            var pm = Santhai.playerManager;
+            if (pm == null || pm.Player == null || Santhai.IsLoadingScene) return;
+            var p = pm.Player.transform.position;
+            var ci = System.Globalization.CultureInfo.InvariantCulture;
+            SaveTool.SetString(SpotKey(uid), UnityEngine.SceneManagement.SceneManager.GetActiveScene().name + "|" +
+                p.x.ToString(ci) + "|" + p.y.ToString(ci));
+        }
+
+        /// <summary>Where this character stood when last saved, if it was in <paramref name="scene"/>.</summary>
+        internal static bool TryGetExactSpot(string uid, string scene, out Vector2 pos)
+        {
+            pos = default;
+            var f = SaveTool.GetString(SpotKey(uid), "").Split('|');
+            var ci = System.Globalization.CultureInfo.InvariantCulture;
+            return f.Length == 3 && f[0] == scene &&
+                   float.TryParse(f[1], System.Globalization.NumberStyles.Float, ci, out pos.x) &&
+                   float.TryParse(f[2], System.Globalization.NumberStyles.Float, ci, out pos.y);
+        }
+
+        /// <summary>Guest: the host saved; save our character now (it is then sent to the host).</summary>
+        internal static void OnHostSaved()
+        {
+            if (_savingForHost || PlayingGuestChar() == null || Santhai.IsLoadingScene) return;
+            var pm = Santhai.playerManager;
+            if (pm == null || pm.Player == null) return;
+            _savingForHost = true;
+            try { pm.SaveGame(); }
+            catch (Exception e) { Plugin.Log.LogWarning($"Save with host failed: {e.Message}"); }
+            finally { _savingForHost = false; }
+        }
+
+        internal static void Tick()
+        {
+            if (PlayingGuestChar() == null) return;
+            if (_uploadAt > 0f && Time.unscaledTime >= _uploadAt) { _uploadAt = -1f; UploadNow(); }
+            else if (Time.unscaledTime >= _nextPeriodic) { _nextPeriodic = Time.unscaledTime + 60f; UploadNow(); }
+        }
+
+        /// <summary>Send our character file (as last saved) to the host.</summary>
+        internal static void UploadNow()
+        {
+            string uid = PlayingGuestChar();
+            if (uid == null) return;
+            var g = GuestOf(uid);
+            string file = SaveFile(uid);
+            if (!File.Exists(file)) EnsureOwnFile(uid);
+            if (!File.Exists(file)) return;
+            try
+            {
+                byte[] bytes;
+                using (var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                {
+                    bytes = new byte[fs.Length];
+                    int read = 0;
+                    while (read < bytes.Length) read += fs.Read(bytes, read, bytes.Length - read);
+                }
+                string name = SaveTool.GetString(uid + "_NAME", uid);
+                SendFile(MsgType.CharUpload, S.HostId, g.WorldUid, uid, name, true, bytes);
+            }
+            catch (Exception e) { Plugin.Log.LogWarning($"Character upload failed: {e.Message}"); }
+        }
+
+        internal static void OnCharUpload(ulong from, byte[] data)
+        {
+            var inc = ReadChunk(from, data);
+            if (inc == null || inc.Data.Length == 0) return;
+            var world = WorldOf(inc.World);
+            if (world == null) { Plugin.Log.LogWarning($"Upload for unknown world {inc.World} ignored."); return; }
+            try
+            {
+                string dir = WorldDir(world.Uid);
+                Directory.CreateDirectory(dir);
+                string file = Path.Combine(dir, from + ".es3");
+                File.WriteAllBytes(file + ".tmp", inc.Data);
+                if (File.Exists(file)) File.Copy(file, file + ".bak", true);
+                if (File.Exists(file)) File.Delete(file);
+                File.Move(file + ".tmp", file);
+                var m = world.Members.FirstOrDefault(x => x.SteamId == from.ToString());
+                if (m == null) world.Members.Add(m = new Member { SteamId = from.ToString() });
+                bool first = string.IsNullOrEmpty(m.CharUid);
+                m.CharUid = inc.CharUid;
+                m.Name = inc.Name;
+                SaveReg();
+                if (first) S?.Log($"{S.NameOf(new CSteamID(from))}'s character '{inc.Name}' is now saved in this world.");
+            }
+            catch (Exception e) { Plugin.Log.LogError($"Could not store a friend's character: {e}"); }
+        }
+
+        // ================================================================== patches
+
+        [HarmonyPatch]
+        private static class Patches
+        {
+            [HarmonyPostfix, HarmonyPatch(typeof(CharacterManager), nameof(CharacterManager.GetPlayers))]
+            private static void AfterGetPlayers(ref CharacterSet[] __result)
+            {
+                if (__result == null) return;
+                try { __result = Filter(__result).ToArray(); } catch (Exception e) { Plugin.Log.LogWarning($"List filter: {e.Message}"); }
+            }
+
+            [HarmonyPrefix, HarmonyPatch(typeof(CharacterManager), nameof(CharacterManager.GetPlayersAsync))]
+            private static void BeforeGetPlayersAsync(ref Action<List<CharacterSet>> callback)
+            {
+                var original = callback;
+                if (original == null) return;
+                callback = list =>
+                {
+                    List<CharacterSet> filtered = list;
+                    try { filtered = Filter(list); } catch (Exception e) { Plugin.Log.LogWarning($"List filter: {e.Message}"); }
+                    original(filtered);
+                };
+            }
+
+            [HarmonyPostfix, HarmonyPatch(typeof(CharacterManager), nameof(CharacterManager.RegisterPlayer))]
+            private static void AfterRegister(string uid, bool __result)
+            {
+                if (!__result) return;
+                try { OnCharacterCreated(uid); } catch (Exception e) { Plugin.Log.LogError($"MP create: {e}"); }
+            }
+
+            [HarmonyPrefix, HarmonyPatch(typeof(GUIMainmenu), nameof(GUIMainmenu.OpenPage))]
+            private static void BeforeOpenPage(GUIMainmenu __instance, string page)
+            {
+                // Only the main menu's own "เริ่มเกม" means single player; create-page -> start page keeps the mode.
+                if (page == "Start" && !_openingMp && __instance.OpenningPage == "Welcome") MpPage = false;
+                if (page == "Welcome") MpPage = false;
+            }
+
+            /// <summary>Hide "create" when a friend already has a character here; hide "play" on details-only characters.</summary>
+            [HarmonyPostfix, HarmonyPatch(typeof(GUICharacterStart), nameof(GUICharacterStart.Update))]
+            private static void AfterStartPageUpdate(GUICharacterStart __instance)
+            {
+                try
+                {
+                    var list = __instance.CharacterList;
+                    int i = __instance.indexPreview;
+                    bool hasSelection = list != null && i >= 0 && i < list.Length;
+                    if (GuestInLobby)
+                    {
+                        // Friend: only the centre "สร้างตัวละคร" (when it has no character here), never the corner "สร้าง +".
+                        bool canCreate = !string.IsNullOrEmpty(LobbyWorldUid) && GuestCharForLobby() == null;
+                        Hide(__instance.BTcreate);
+                        if (!canCreate) Hide(__instance.BTcreate2);
+                        else if (__instance.BTcreate2 != null && !__instance.BTcreate2.activeSelf && (list == null || list.Length == 0))
+                            __instance.BTcreate2.SetActive(true);
+                        Hide(__instance.BTremove);
+                        // No start button until the host is in its world.
+                        if (!CoopFlow.CanStartCharacter(out _)) Hide(__instance.BTplay);
+                    }
+                    else if (hasSelection && GuestOf(list[i].UID) != null)
+                    {
+                        Hide(__instance.BTplay); // a character in a friend's world: details only
+                    }
+                }
+                catch { }
+            }
+
+            private static void Hide(GameObject go) { if (go != null && go.activeSelf) go.SetActive(false); }
+
+            private static readonly List<GameObject> _modeControls = new List<GameObject>();
+            private static GUICharacterCreator _modeFor;
+
+            /// <summary>Friend creating a character for a host's world: no game-mode choice (always normal).</summary>
+            [HarmonyPostfix, HarmonyPatch(typeof(GUICharacterCreator), "Update")]
+            private static void AfterCreatorUpdate(GUICharacterCreator __instance)
+            {
+                if (!GuestInLobby) return;
+                try
+                {
+                    if (_modeFor != __instance)
+                    {
+                        _modeFor = __instance;
+                        _modeControls.Clear();
+                        foreach (var b in __instance.GetComponentsInChildren<UnityEngine.UI.Button>(true))
+                        {
+                            var ev = b.onClick;
+                            for (int k = 0; k < ev.GetPersistentEventCount(); k++)
+                            {
+                                string m = ev.GetPersistentMethodName(k);
+                                if (m == "SelectedGameMode" || m == "ChooseAdvanced") { _modeControls.Add(b.gameObject); break; }
+                            }
+                        }
+                        foreach (var t in __instance.GetComponentsInChildren<UnityEngine.UI.Text>(true))
+                            if (t.text != null && (t.text.Contains("โหมด") || t.text.ToLowerInvariant().Contains("mode"))) _modeControls.Add(t.gameObject);
+                        foreach (var t in __instance.GetComponentsInChildren<TMPro.TMP_Text>(true))
+                            if (t.text != null && (t.text.Contains("โหมด") || t.text.ToLowerInvariant().Contains("mode"))) _modeControls.Add(t.gameObject);
+                        if (__instance.EnabledImg != null) _modeControls.Add(__instance.EnabledImg.gameObject);
+                        if (__instance.AdvancedSelector != null) _modeControls.Add(__instance.AdvancedSelector);
+                        if (__instance.AdvancedIcon != null) _modeControls.Add(__instance.AdvancedIcon);
+                        Plugin.Log.LogInfo($"Friend create page: hiding {_modeControls.Count} game-mode controls.");
+                    }
+                    Santhai.GameMode = 0;
+                    foreach (var go in _modeControls) Hide(go);
+                }
+                catch { }
+            }
+
+            [HarmonyPostfix, HarmonyPatch(typeof(PlayerManager), nameof(PlayerManager.SaveGame))]
+            private static void AfterSave() => OnGameSaved();
+        }
+    }
+
+    /// <summary>Drives the periodic character upload.</summary>
+    internal class MpWorldsRunner : MonoBehaviour
+    {
+        private void OnApplicationQuit()
+        {
+            try { WorldObjectSync.OnHostSaved(); } catch { }
+        }
+
+        private void Update()
+        {
+            try { MpWorlds.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"MP tick: {e.Message}"); }
+            try { WorldObjectSync.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"Object records: {e.Message}"); }
+            try { MoneySync.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"Shared money: {e.Message}"); }
+        }
+    }
+}

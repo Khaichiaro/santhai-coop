@@ -21,6 +21,8 @@ namespace SanthaiCoop
         private const string MenuScene = "menu";
         private const string KeyInWorld = "host_in_world";
         private const string KeyScene = "host_scene";
+        private const string KeyWorld = "mp_world";
+        private const string KeyMoney = "mp_money";
 
         public enum ClientStage { None, LeavingOwnWorld, WaitingForHost, ChooseCharacter, InHostWorld }
         public ClientStage Stage { get; private set; } = ClientStage.None;
@@ -33,6 +35,12 @@ namespace SanthaiCoop
         // client side (read from the lobby)
         public bool HostInWorld { get; private set; }
         public string HostScene { get; private set; } = "";
+        /// <summary>Guest: the host's current multiplayer world UID ("" until the host picks one).</summary>
+        public string HostWorldUid { get; private set; } = "";
+        /// <summary>Guest: the host's world uses one shared purse.</summary>
+        public bool HostSharedMoney { get; private set; }
+        private string _lastMoneyData;
+        private string _lastWorldData;
         private CSteamID _lobbySeen = CSteamID.Nil;
 
         private float _nextTick;
@@ -88,6 +96,9 @@ namespace SanthaiCoop
             var s = CoopSession.Instance;
             if (s == null || !s.InLobby)
             {
+                // Lost the host (game closed / disconnect / we left) while in their world: back to the menu.
+                if (Stage == ClientStage.InHostWorld && !InMenu && !_kicking)
+                    KickToMenu("หลุดจากโลกของ host - กลับหน้าเมนู");
                 ResetState();
                 return;
             }
@@ -110,24 +121,41 @@ namespace SanthaiCoop
             HostInWorld = false;
             HostScene = "";
             _enteringHostWorld = false;
-            _lastSceneData = _lastInWorldData = null;
+            _lastSceneData = _lastInWorldData = _lastWorldData = _lastMoneyData = null;
+            HostSharedMoney = false;
+            HostWorldUid = "";
         }
 
         // ------------------------------------------------------------------ host
 
         private void TickHost(CoopSession s)
         {
-            bool inWorld = LocalInWorld;
-            if (inWorld) HostEverEnteredWorld = true;
+            // Changing maps (loading / saving screens) still counts as "in the world": only the main menu closes it.
+            if (LocalInWorld) HostEverEnteredWorld = true;
+            bool inWorld = HostEverEnteredWorld && !InMenu;
 
-            string scene = inWorld ? SceneManager.GetActiveScene().name : "";
+            string scene = LocalInWorld ? SceneManager.GetActiveScene().name : (inWorld ? _lastSceneData ?? "" : "");
             string inWorldData = inWorld ? "1" : "0";
             if (scene != _lastSceneData || inWorldData != _lastInWorldData)
             {
+                // Back to the main menu: tell friends straight away (lobby data can take a few seconds to arrive).
+                if (_lastInWorldData == "1" && inWorldData == "0")
+                    s.Broadcast(new[] { (byte)MsgType.WorldClosed }, reliable: true);
                 _lastSceneData = scene;
                 _lastInWorldData = inWorldData;
                 SteamMatchmaking.SetLobbyData(s.Lobby, KeyScene, scene);
                 SteamMatchmaking.SetLobbyData(s.Lobby, KeyInWorld, inWorldData);
+            }
+            if (MpWorlds.CurrentWorldUid != _lastWorldData)
+            {
+                _lastWorldData = MpWorlds.CurrentWorldUid;
+                SteamMatchmaking.SetLobbyData(s.Lobby, KeyWorld, _lastWorldData ?? "");
+            }
+            string money = MpWorlds.CurrentWorld != null && MpWorlds.CurrentWorld.SharedMoney ? "1" : "0";
+            if (money != _lastMoneyData)
+            {
+                _lastMoneyData = money;
+                SteamMatchmaking.SetLobbyData(s.Lobby, KeyMoney, money);
             }
 
             // Early joins are fine (they wait); after the first entry, the main menu means "closed to new players".
@@ -147,6 +175,8 @@ namespace SanthaiCoop
         {
             HostInWorld = SteamMatchmaking.GetLobbyData(s.Lobby, KeyInWorld) == "1";
             HostScene = SteamMatchmaking.GetLobbyData(s.Lobby, KeyScene) ?? "";
+            HostWorldUid = SteamMatchmaking.GetLobbyData(s.Lobby, KeyWorld) ?? "";
+            HostSharedMoney = SteamMatchmaking.GetLobbyData(s.Lobby, KeyMoney) == "1";
 
             switch (Stage)
             {
@@ -180,9 +210,47 @@ namespace SanthaiCoop
                     break;
 
                 case ClientStage.InHostWorld:
-                    if (InMenu) Stage = ClientStage.WaitingForHost; // we went back to the menu: pick again when ready
+                    if (InMenu) { Stage = ClientStage.WaitingForHost; _hostGoneSince = -1f; break; } // pick again when ready
+                    // The host went back to the main menu: their world is closed, so we leave it too.
+                    if (HostInWorld) _hostGoneSince = -1f;
+                    else if (_hostGoneSince < 0f) _hostGoneSince = Time.unscaledTime;
+                    else if (Time.unscaledTime - _hostGoneSince > 2f && !InMenu && !_kicking)
+                    {
+                        KickToMenu($"{s.NameOf(s.HostId)} ออกจากโลกแล้ว - กลับหน้าเมนู");
+                        Stage = ClientStage.LeavingOwnWorld;
+                    }
                     break;
             }
+        }
+
+        private float _hostGoneSince = -1f;
+
+        /// <summary>Friend: the host went back to the main menu (its world is closed).</summary>
+        internal void OnWorldClosed()
+        {
+            var s = CoopSession.Instance;
+            if (s == null || Stage != ClientStage.InHostWorld || InMenu || _kicking) return;
+            KickToMenu($"{s.NameOf(s.HostId)} ออกจากโลกแล้ว - กลับหน้าเมนู");
+            Stage = ClientStage.LeavingOwnWorld;
+        }
+        private bool _kicking;
+
+        /// <summary>Friend: the host's world closed under us. Save, say why, and go back to the main menu.</summary>
+        private void KickToMenu(string why)
+        {
+            _kicking = true;
+            CoopSession.Instance?.Log(why);
+            try { Santhai.WarningBadge(why, "", 8f); } catch { }
+            CoopChat.Instance?.System(why);
+            StartCoroutine(KickRoutine());
+        }
+
+        private IEnumerator KickRoutine()
+        {
+            yield return LeaveOwnWorld();
+            float until = Time.unscaledTime + 15f;
+            while (!InMenu && Time.unscaledTime < until) yield return null;
+            _kicking = false;
         }
 
         private void BeginLeaveOwnWorld(CoopSession s)
@@ -202,6 +270,8 @@ namespace SanthaiCoop
                 pm.SaveGame();
                 float until = Time.unscaledTime + 10f;
                 while (!pm.IsGameSaved && Time.unscaledTime < until) yield return null;
+                yield return new WaitForSecondsRealtime(0.5f);
+                MpWorlds.UploadNow(); // our character in the host's world, as just saved
             }
             Santhai.IsLoadingScene = true;
             yield return new WaitForSecondsRealtime(0.3f);
@@ -227,13 +297,27 @@ namespace SanthaiCoop
             var pm = Santhai.playerManager;
             if (pm == null) return;
 
-            // The game loads whatever map is stored as this character's "staying scene" (that is how
-            // "กลับบ้าน ทันที" works); point it at the host's map instead.
-            SaveTool.SetString("StayingScene_" + pm.PlayerUID, HostScene);
-            if (Santhai.sceneLoader != null) Santhai.sceneLoader.StayingScene = HostScene;
             WorldSync.Instance?.ProtectOwnTime(pm.PlayerUID);
             _enteringHostWorld = true;
             Stage = ClientStage.ChooseCharacter; // next tick in a world = InHostWorld
+
+            // A character that already played in this world comes back where it was saved (the game's own staying
+            // scene, or home if "กลับบ้าน ทันที" is ticked). Only a brand-new one starts next to the host.
+            string saved = Santhai.sceneLoader != null ? Santhai.sceneLoader.StayingScene : "";
+            if (string.IsNullOrEmpty(saved)) saved = SaveTool.GetString("StayingScene_" + pm.PlayerUID, "");
+            bool returning = MpWorlds.GuestOf(pm.PlayerUID) != null && !Santhai.IsNewPlayer && !string.IsNullOrEmpty(saved);
+            if (returning)
+            {
+                _moveNextTo = 0;
+                _returnTo = MpWorlds.TryGetExactSpot(pm.PlayerUID, saved, out var spot) ? spot : (Vector2?)null;
+                _returnScene = saved;
+                s.Log($"Entering {s.NameOf(s.HostId)}'s world where you left off ({saved})...");
+                return;
+            }
+
+            // The game loads whatever map is stored as this character's "staying scene"; point it at the host's map.
+            SaveTool.SetString("StayingScene_" + pm.PlayerUID, HostScene);
+            if (Santhai.sceneLoader != null) Santhai.sceneLoader.StayingScene = HostScene;
             _moveNextTo = s.HostId.m_SteamID;
             s.Log($"Entering {s.NameOf(s.HostId)}'s world ({HostScene})...");
         }
@@ -241,20 +325,43 @@ namespace SanthaiCoop
         /// <summary>Player to stand next to after our next spawn (entering the host's world, or a /tp to another map).</summary>
         private ulong _moveNextTo;
 
+        /// <summary>Returning friend: the exact spot it was saved at (the game alone would use the last door).</summary>
+        private Vector2? _returnTo;
+        private string _returnScene;
+
         /// <summary>Called after our player spawns in a scene.</summary>
         internal void AfterSpawnPlayer()
         {
+            if (_returnTo.HasValue)
+            {
+                var spot = _returnTo.Value;
+                _returnTo = null;
+                if (SceneManager.GetActiveScene().name == _returnScene) StartCoroutine(PlaceAt(spot));
+            }
             if (_moveNextTo == 0) return;
             ulong owner = _moveNextTo;
             _moveNextTo = 0;
             StartCoroutine(MoveNextTo(owner, waitFirst: true));
         }
 
+        private IEnumerator PlaceAt(Vector2 spot)
+        {
+            yield return new WaitForSecondsRealtime(0.3f); // after the game's own spawn logic
+            var pm = Santhai.playerManager;
+            if (pm == null || pm.Player == null) yield break;
+            var target = new Vector3(spot.x, spot.y + 0.2f, pm.Player.transform.position.z);
+            var t = pm.Player.transform.parent != null ? pm.Player.transform.parent : pm.Player.transform;
+            t.position = target;
+            var rb = pm.Player.GetComponent<Rigidbody2D>();
+            if (rb != null) { rb.position = target; rb.velocity = Vector2.zero; }
+            CoopSession.Instance?.Log("Back where you left off.");
+        }
+
         private IEnumerator MoveNextTo(ulong owner, bool waitFirst)
         {
             // Let the game finish its own spawn logic first.
             if (waitFirst) yield return new WaitForSecondsRealtime(0.2f);
-            float until = Time.unscaledTime + 5f;
+            float until = Time.unscaledTime + 15f; // slow machines can take a while to hear where the other player is
             while (Time.unscaledTime < until)
             {
                 var pm = Santhai.playerManager;
@@ -364,6 +471,22 @@ namespace SanthaiCoop
         }
     }
 
+    /// <summary>Host heading back to the main menu: tell friends right away, before the menu even starts loading.</summary>
+    [HarmonyPatch(typeof(GameData), nameof(GameData.BackToMenu))]
+    internal static class HostBackToMenuPatch
+    {
+        private static void Prefix()
+        {
+            try
+            {
+                var s = CoopSession.Instance;
+                if (s != null && s.InLobby && s.IsHost && CoopFlow.LocalInWorld)
+                    s.Broadcast(new[] { (byte)MsgType.WorldClosed }, reliable: true);
+            }
+            catch (System.Exception e) { Plugin.Log.LogWarning($"World-closed notice failed: {e.Message}"); }
+        }
+    }
+
     [HarmonyPatch(typeof(PlayerManager), nameof(PlayerManager.EnterGame))]
     internal static class EnterGamePatch
     {
@@ -381,11 +504,16 @@ namespace SanthaiCoop
     [HarmonyPatch(typeof(GUICharacterStart), nameof(GUICharacterStart.StartGame))]
     internal static class StartGameGatePatch
     {
-        private static bool Prefix()
+        private static bool Prefix(GUICharacterStart __instance)
         {
             try
             {
-                if (CoopFlow.CanStartCharacter(out string why)) return true;
+                string why = null;
+                var list = __instance.CharacterList;
+                int i = __instance.indexPreview;
+                string uid = list != null && i >= 0 && i < list.Length ? list[i].UID : null;
+                bool ok = CoopFlow.CanStartCharacter(out why) && (uid == null || MpWorlds.BeforeStart(uid, out why));
+                if (ok) return true;
                 Santhai.WarningBadge(why, "", 6f);
                 CoopChat.Instance?.System(why);
                 return false;

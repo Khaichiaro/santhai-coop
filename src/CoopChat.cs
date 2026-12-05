@@ -109,7 +109,7 @@ namespace SanthaiCoop
 
             var s = CoopSession.Instance;
             ulong me = s != null && s.SteamReady ? s.Me.m_SteamID : 0;
-            string myName = s != null && s.SteamReady ? s.NameOf(s.Me) : "me";
+            string myName = s != null && s.SteamReady ? s.InGameName(s.Me.m_SteamID) : "me";
             Add(myName, text, system: false, mine: true);
             _bubbles[me] = (text, Time.unscaledTime + BubbleLifetime);
 
@@ -133,7 +133,7 @@ namespace SanthaiCoop
             catch { return; }
             if (text.Length == 0) return;
 
-            string who = owner == PlayerSync.EchoOwner ? "Echo (test)" : s != null ? s.NameOf(new Steamworks.CSteamID(owner)) : owner.ToString();
+            string who = owner == PlayerSync.EchoOwner ? "Echo (test)" : s != null ? s.InGameName(owner) : owner.ToString();
             Add(who, text, system: false, mine: false);
             _bubbles[owner] = (text, Time.unscaledTime + BubbleLifetime);
         }
@@ -156,14 +156,14 @@ namespace SanthaiCoop
                     ulong target;
                     if (arg.Length == 0)
                     {
-                        if (s.IsHost) { System("พิมพ์ /tp ชื่อเพื่อน  (เช่น /tp " + (s.Members.Count > 0 ? s.NameOf(s.Members[0]) : "ชื่อ") + ")"); return; }
+                        if (s.IsHost) { System("พิมพ์ /tp ชื่อเพื่อน  (เช่น /tp " + (s.Members.Count > 0 ? s.InGameName(s.Members[0].m_SteamID) : "ชื่อ") + ")"); return; }
                         target = s.HostId.m_SteamID;
                     }
                     else if (!TryFindPlayer(s, arg, out target, out string err)) { System(err); return; }
 
                     string error = "ระบบยังไม่พร้อม";
                     if (CoopFlow.Instance != null && CoopFlow.Instance.WarpTo(target, out error))
-                        System("วาร์ปไปหา " + s.NameOf(new Steamworks.CSteamID(target)) + "...");
+                        System("วาร์ปไปหา " + s.InGameName(target) + "...");
                     else System("วาร์ปไม่ได้: " + error);
                     return;
                 }
@@ -184,9 +184,12 @@ namespace SanthaiCoop
             var matches = new List<Steamworks.CSteamID>();
             foreach (var m in s.Members)
             {
-                string name = s.NameOf(m);
-                if (string.Equals(name, query, StringComparison.OrdinalIgnoreCase)) { id = m.m_SteamID; return true; }
-                if (name.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0) matches.Add(m);
+                // Character name or Steam name.
+                foreach (string name in new[] { s.InGameName(m.m_SteamID), s.NameOf(m) })
+                {
+                    if (string.Equals(name, query, StringComparison.OrdinalIgnoreCase)) { id = m.m_SteamID; return true; }
+                    if (name.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0 && !matches.Contains(m)) matches.Add(m);
+                }
             }
             if (matches.Count == 1) { id = matches[0].m_SteamID; return true; }
             error = matches.Count == 0 ? $"ไม่เจอผู้เล่นชื่อ \"{query}\"" : $"มีหลายคนที่ชื่อตรงกับ \"{query}\" — พิมพ์ชื่อให้เต็มกว่านี้";
