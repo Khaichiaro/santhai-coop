@@ -1,4 +1,4 @@
-# Santhai Co-op (mod ไม่เป็นทางการ)
+# Santhai Co-op (mod non-official)
 
 mod BepInEx สำหรับเกม Santhai (Hardworker Studio) เพื่อให้เล่นด้วยกันแบบ host / เชิญเพื่อนผ่าน Steam
 
