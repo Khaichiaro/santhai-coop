@@ -1,0 +1,10 @@
+C:\dev\santhai-coop\bin\Release\netstandard2.1\SanthaiCoop.deps.json
+C:\dev\santhai-coop\bin\Release\netstandard2.1\SanthaiCoop.dll
+C:\dev\santhai-coop\bin\Release\netstandard2.1\SanthaiCoop.pdb
+C:\dev\santhai-coop\obj\Release\netstandard2.1\SanthaiCoop.csproj.AssemblyReference.cache
+C:\dev\santhai-coop\obj\Release\netstandard2.1\SanthaiCoop.GeneratedMSBuildEditorConfig.editorconfig
+C:\dev\santhai-coop\obj\Release\netstandard2.1\SanthaiCoop.AssemblyInfoInputs.cache
+C:\dev\santhai-coop\obj\Release\netstandard2.1\SanthaiCoop.AssemblyInfo.cs
+C:\dev\santhai-coop\obj\Release\netstandard2.1\SanthaiCoop.csproj.CoreCompileInputs.cache
+C:\dev\santhai-coop\obj\Release\netstandard2.1\SanthaiCoop.dll
+C:\dev\santhai-coop\obj\Release\netstandard2.1\SanthaiCoop.pdb
