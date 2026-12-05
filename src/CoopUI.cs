@@ -2,35 +2,72 @@ using UnityEngine;
 
 namespace SanthaiCoop
 {
-    /// <summary>Plain IMGUI window (F8). English labels: the default IMGUI font may not have Thai glyphs.</summary>
+    /// <summary>
+    /// F8: read-only connection status (who is in the world, host, ping, log).
+    /// Hosting and settings live on the in-game Multiplayer button (create-character page).
+    /// </summary>
     internal class CoopUI : MonoBehaviour
     {
         private bool _show;
-        private Rect _window = new Rect(20, 20, 380, 420);
+        private Rect _window = new Rect(-1, 110, 460, 400); // x < 0: place at the right edge on first show
         private const int WindowId = 0x5A17C0;
+        private const float ReferenceHeight = 1080f;
+
+        /// <summary>The game's own font, so Thai Steam names render (IMGUI's default font has no Thai).</summary>
+        internal static Font GameFont;
+        private GUIStyle _label, _title, _windowStyle, _toggle;
+        private Texture2D _bg;
 
         private void Update()
         {
             if (Plugin.ToggleKey.Value.IsDown()) _show = !_show;
         }
 
+        private void EnsureStyles()
+        {
+            if (_label != null && (_label.font == GameFont || GameFont == null)) return;
+            _label = new GUIStyle(GUI.skin.label) { font = GameFont, fontSize = 18, wordWrap = true };
+            _title = new GUIStyle(_label) { fontSize = 20, fontStyle = FontStyle.Bold };
+            _toggle = new GUIStyle(GUI.skin.toggle) { font = GameFont, fontSize = 18 };
+
+            // Solid dark-wood background: the default IMGUI window is see-through.
+            if (_bg == null)
+            {
+                _bg = new Texture2D(1, 1) { hideFlags = HideFlags.HideAndDontSave };
+                _bg.SetPixel(0, 0, new Color(0.17f, 0.12f, 0.09f, 0.97f));
+                _bg.Apply();
+            }
+            _windowStyle = new GUIStyle(GUI.skin.window) { font = GameFont, fontSize = 20, padding = new RectOffset(14, 14, 34, 12) };
+            _windowStyle.normal.background = _windowStyle.onNormal.background = _bg;
+            _windowStyle.normal.textColor = _windowStyle.onNormal.textColor = new Color(1f, 0.93f, 0.75f);
+        }
+
         private void OnGUI()
         {
             var s = CoopSession.Instance;
             if (s == null) return;
+            EnsureStyles();
+
+            // Draw in a 1080p-high virtual space so the window is readable on any resolution.
+            float scale = Screen.height / ReferenceHeight;
+            float virtualWidth = Screen.width / scale;
+            GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
+            GUI.depth = -1000;
 
             if (!_show)
             {
                 if (s.InLobby)
                 {
-                    string role = s.IsHost ? "Hosting" : "Co-op";
-                    GUI.Label(new Rect(10, Screen.height - 28, 400, 24),
-                        $"{role}: {s.Members.Count + 1}/{Plugin.MaxPlayers} players  ({Plugin.ToggleKey.Value})");
+                    string text = s.IsHost
+                        ? $"World open: {s.PlayerCount}/{s.LobbyLimit} players - Shift+Tab to invite  ({Plugin.ToggleKey.Value})"
+                        : $"Co-op: {s.PlayerCount}/{s.LobbyLimit} players  ({Plugin.ToggleKey.Value})";
+                    GUI.Label(new Rect(10, ReferenceHeight - 34, 800, 30), text, _label);
                 }
                 return;
             }
 
-            _window = GUILayout.Window(WindowId, _window, DrawWindow, $"Santhai Co-op {Plugin.Version}");
+            if (_window.x < 0) _window.x = virtualWidth - _window.width - 20;
+            _window = GUILayout.Window(WindowId, _window, DrawWindow, $"Santhai Co-op {Plugin.Version} - status", _windowStyle);
         }
 
         private void DrawWindow(int id)
@@ -38,49 +75,43 @@ namespace SanthaiCoop
             var s = CoopSession.Instance;
 
             if (!s.SteamReady)
-            {
-                GUILayout.Label("Waiting for Steam... (launch the game from Steam)");
-            }
+                GUILayout.Label("Steam: waiting... (launch the game from Steam)", _label);
             else if (!s.InLobby)
-            {
-                GUILayout.Label("Not in a co-op game.");
-                GUI.enabled = !s.Busy;
-                if (GUILayout.Button(s.Busy ? "Working..." : "Host a game (friends only)", GUILayout.Height(32)))
-                    s.Host();
-                GUI.enabled = true;
-                GUILayout.Label("To join: accept a friend's Steam invite, or right-click them in\nthe Steam friends list -> Join Game.");
-            }
+                GUILayout.Label(s.Busy ? "Opening world..." : "Offline. Open your world with the Multiplayer button on the create-character page (สร้าง +).", _label);
             else
             {
-                GUILayout.Label(s.IsHost ? "You are the HOST" : $"Host: {s.NameOf(s.HostId)}");
-                GUILayout.BeginHorizontal();
-                if (s.IsHost && GUILayout.Button("Invite friends", GUILayout.Height(28))) s.InviteFriends();
-                if (GUILayout.Button(s.IsHost ? "Close game" : "Leave", GUILayout.Height(28))) s.Leave();
-                GUILayout.EndHorizontal();
-
-                GUILayout.Space(6);
-                GUILayout.Label($"Players ({s.Members.Count + 1}/{Plugin.MaxPlayers}):");
-                GUILayout.Label($"  • {s.NameOf(s.Me)} (you)");
+                GUILayout.Label(s.IsHost ? "Role: HOST (your world)" : $"Role: guest in {s.NameOf(s.HostId)}'s world", _title);
+                GUILayout.Label($"Who can join: {(s.IsHost ? (s.FriendsCanJoin ? "any friend" : "invited only") : "-")}   Players: {s.PlayerCount}/{s.LobbyLimit}", _label);
+                GUILayout.Label("World: " + (CoopFlow.Instance?.StatusLine(s) ?? ""), _label);
+                GUILayout.Space(4);
+                GUILayout.Label($"• {s.NameOf(s.Me)} (you){(s.IsHost ? " [host]" : "")}", _label);
                 foreach (var m in s.Members)
                 {
-                    string line = $"  • {s.NameOf(m)}";
+                    string line = $"• {s.NameOf(m)}";
                     if (m == s.HostId) line += " [host]";
-                    if (s.Peers.TryGetValue(m.m_SteamID, out var peer))
-                    {
-                        if (!peer.HelloReceived) line += " - connecting...";
-                        else if (s.IsStale(peer)) line += " - no response";
-                        else if (peer.Protocol != Plugin.ProtocolVersion) line += $" - WRONG MOD VERSION ({peer.ModVersion})";
-                        else line += peer.RttMs >= 0 ? $" - {peer.RttMs:0} ms" : " - connected";
-                    }
-                    GUILayout.Label(line);
+                    line += " - " + PeerStatus(s, m);
+                    GUILayout.Label(line, _label);
                 }
             }
 
             GUILayout.Space(6);
-            GUILayout.Label("Log:");
-            foreach (var e in s.Events) GUILayout.Label(e);
+            GUILayout.Label("Log:", _title);
+            foreach (var e in s.Events) GUILayout.Label(e, _label);
+
+            GUILayout.Space(6);
+            bool echo = GUILayout.Toggle(Plugin.EchoTest.Value, " Test: show a copy of me (echo)", _toggle);
+            if (echo != Plugin.EchoTest.Value) Plugin.EchoTest.Value = echo;
 
             GUI.DragWindow();
+        }
+
+        internal static string PeerStatus(CoopSession s, Steamworks.CSteamID m)
+        {
+            if (!s.Peers.TryGetValue(m.m_SteamID, out var peer)) return "in lobby";
+            if (!peer.HelloReceived) return "connecting...";
+            if (s.IsStale(peer)) return "no response";
+            if (peer.Protocol != Plugin.ProtocolVersion) return $"WRONG MOD VERSION ({peer.ModVersion})";
+            return peer.RttMs >= 0 ? $"{peer.RttMs:0} ms" : "connected";
         }
     }
 }

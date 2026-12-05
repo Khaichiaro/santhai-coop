@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("SanthaiCoop")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Release")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+c0056eb4381a2de5ab3777c09f75ee13d63810f6")]
 [assembly: System.Reflection.AssemblyProductAttribute("SanthaiCoop")]
 [assembly: System.Reflection.AssemblyTitleAttribute("SanthaiCoop")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

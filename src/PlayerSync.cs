@@ -1,0 +1,333 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace SanthaiCoop
+{
+    /// <summary>
+    /// Step 2: shows the other players' characters in your scene.
+    /// Sends our player's position / facing / animator state ~15 times a second (unreliable) and our rig's
+    /// sprites whenever they change (reliable). The host relays everything to the other clients.
+    /// </summary>
+    internal class PlayerSync : MonoBehaviour
+    {
+        public static PlayerSync Instance { get; private set; }
+
+        /// <summary>Fake owner id used by the local echo test.</summary>
+        public const ulong EchoOwner = 1;
+        private static readonly Vector3 EchoOffset = new Vector3(1.6f, 0f, 0f);
+
+        private const float StateInterval = 1f / 15f;
+        private const float AppearanceCheckInterval = 0.5f;
+        private const float AppearanceResendInterval = 10f;
+        private const float AvatarTimeout = 4f;
+
+        private readonly Dictionary<ulong, RemoteAvatar> _avatars = new Dictionary<ulong, RemoteAvatar>();
+        /// <summary>Last appearance message per owner (ours included), sent to players who connect later.</summary>
+        private readonly Dictionary<ulong, byte[]> _appearanceCache = new Dictionary<ulong, byte[]>();
+
+        private float _nextState, _nextAppearanceCheck, _nextAppearanceResend;
+        private ulong _lastAppearanceHash;
+        private string _scene = "";
+        private bool _dumpedRig;
+
+        private GUIStyle _tagStyle, _tagShadow;
+
+        private void Awake() => Instance = this;
+
+        private void OnEnable() => SceneManager.activeSceneChanged += OnSceneChanged;
+        private void OnDisable() => SceneManager.activeSceneChanged -= OnSceneChanged;
+
+        private void OnSceneChanged(Scene from, Scene to)
+        {
+            _scene = to.name;
+            // Avatars live in the scene and die with it; rebuild them from the new scene's player.
+            foreach (var a in _avatars.Values) a.Destroy();
+        }
+
+        private static GameObject LocalPlayer
+        {
+            get
+            {
+                var pm = Santhai.playerManager;
+                return pm != null && pm.Player != null ? pm.Player.gameObject : null;
+            }
+        }
+
+        // ------------------------------------------------------------------ send
+
+        private void Update()
+        {
+            var s = CoopSession.Instance;
+            bool online = s != null && s.InLobby && s.Peers.Count > 0;
+            bool echo = Plugin.EchoTest.Value;
+            if (string.IsNullOrEmpty(_scene)) _scene = SceneManager.GetActiveScene().name;
+
+            if ((online || echo) && Time.unscaledTime >= _nextState)
+            {
+                _nextState = Time.unscaledTime + StateInterval;
+                byte[] state = BuildState(s != null ? s.Me.m_SteamID : 0);
+                if (online) s.SendOwned(state, reliable: false);
+                if (echo) Receive(EchoOwner, Copy(state, EchoOwner));
+            }
+
+            if ((online || echo) && Time.unscaledTime >= _nextAppearanceCheck)
+            {
+                _nextAppearanceCheck = Time.unscaledTime + AppearanceCheckInterval;
+                var player = LocalPlayer;
+                if (player != null)
+                {
+                    if (!_dumpedRig) { _dumpedRig = true; DumpRig(player); }
+                    byte[] app = BuildAppearance(player, s != null ? s.Me.m_SteamID : 0);
+                    ulong hash = Fnv(app, 9);
+                    bool resend = Time.unscaledTime >= _nextAppearanceResend;
+                    if (hash != _lastAppearanceHash || resend)
+                    {
+                        _lastAppearanceHash = hash;
+                        _nextAppearanceResend = Time.unscaledTime + AppearanceResendInterval;
+                        if (s != null) _appearanceCache[s.Me.m_SteamID] = app;
+                        if (online) s.SendOwned(app, reliable: true);
+                        if (echo) Receive(EchoOwner, Copy(app, EchoOwner));
+                    }
+                }
+            }
+
+            TickAvatars(s, echo);
+        }
+
+        private static byte[] Copy(byte[] data, ulong owner)
+        {
+            var c = (byte[])data.Clone();
+            Protocol.SetOwner(c, owner);
+            return c;
+        }
+
+        private byte[] BuildState(ulong me)
+        {
+            var player = LocalPlayer;
+            using var w = Protocol.BeginOwned(MsgType.PlayerState, me, out var ms);
+            w.Write(player != null);
+            if (player != null)
+            {
+                var t = player.transform;
+                w.Write(_scene);
+                w.Write(t.position.x); w.Write(t.position.y); w.Write(t.position.z);
+                w.Write((sbyte)(t.lossyScale.x < 0 ? -1 : 1));
+
+                var anim = player.GetComponent<Animator>();
+                if (anim != null && anim.isActiveAndEnabled)
+                {
+                    w.Write(anim.speed);
+                    int layers = Mathf.Min(anim.layerCount, 8);
+                    w.Write((byte)layers);
+                    for (int i = 0; i < layers; i++)
+                    {
+                        var info = anim.GetCurrentAnimatorStateInfo(i);
+                        w.Write(info.fullPathHash);
+                        w.Write(info.normalizedTime % 1f);
+                    }
+                    var ps = anim.parameters;
+                    int n = Mathf.Min(ps.Length, 255);
+                    w.Write((byte)n);
+                    for (int i = 0; i < n; i++)
+                    {
+                        switch (ps[i].type)
+                        {
+                            case AnimatorControllerParameterType.Float: w.Write(anim.GetFloat(ps[i].nameHash)); break;
+                            case AnimatorControllerParameterType.Int: w.Write((float)anim.GetInteger(ps[i].nameHash)); break;
+                            case AnimatorControllerParameterType.Bool: w.Write(anim.GetBool(ps[i].nameHash) ? 1f : 0f); break;
+                            default: w.Write(0f); break; // triggers: the played state already carries the result
+                        }
+                    }
+                }
+                else
+                {
+                    w.Write(1f); w.Write((byte)0); w.Write((byte)0);
+                }
+            }
+            w.Flush();
+            return ms.ToArray();
+        }
+
+        private static byte[] BuildAppearance(GameObject player, ulong me)
+        {
+            var root = player.transform;
+            var all = player.GetComponentsInChildren<Transform>(true);
+            using var w = Protocol.BeginOwned(MsgType.Appearance, me, out var ms);
+            w.Write((ushort)Mathf.Min(all.Length - 1, ushort.MaxValue));
+            foreach (var t in all)
+            {
+                if (t == root) continue;
+                w.Write(PathOf(t, root));
+                w.Write(t.gameObject.activeSelf);
+                var sr = t.GetComponent<SpriteRenderer>();
+                w.Write(sr != null);
+                if (sr != null)
+                {
+                    w.Write(sr.sprite != null ? sr.sprite.name : "");
+                    w.Write(sr.enabled);
+                    Color32 c = sr.color;
+                    w.Write(c.r); w.Write(c.g); w.Write(c.b); w.Write(c.a);
+                    w.Write(sr.flipX); w.Write(sr.flipY);
+                    w.Write(sr.sortingOrder);
+                }
+            }
+            w.Flush();
+            return ms.ToArray();
+        }
+
+        internal static string PathOf(Transform t, Transform root)
+        {
+            var sb = new StringBuilder(t.name);
+            for (var p = t.parent; p != null && p != root; p = p.parent) sb.Insert(0, p.name + "/");
+            return sb.ToString();
+        }
+
+        private static ulong Fnv(byte[] data, int start)
+        {
+            ulong h = 14695981039346656037UL;
+            for (int i = start; i < data.Length; i++) { h ^= data[i]; h *= 1099511628211UL; }
+            return h;
+        }
+
+        // ------------------------------------------------------------------ receive
+
+        /// <summary>Called by CoopSession for PlayerState / Appearance from anyone (already relayed by the host).</summary>
+        public void Receive(ulong owner, byte[] data)
+        {
+            var s = CoopSession.Instance;
+            if (s != null && owner == s.Me.m_SteamID) return;
+
+            if (!_avatars.TryGetValue(owner, out var avatar))
+            {
+                string name = owner == EchoOwner ? "Echo (test)" : s != null ? s.NameOf(new Steamworks.CSteamID(owner)) : owner.ToString();
+                avatar = new RemoteAvatar(owner, name);
+                _avatars[owner] = avatar;
+            }
+
+            try
+            {
+                switch ((MsgType)data[0])
+                {
+                    case MsgType.PlayerState:
+                        using (var r = Protocol.OpenPayload(data)) avatar.ApplyState(r);
+                        break;
+                    case MsgType.Appearance:
+                        _appearanceCache[owner] = data;
+                        avatar.ApplyAppearance(data);
+                        break;
+                }
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogWarning($"Bad {(MsgType)data[0]} from {avatar.Name}: {e.Message}");
+            }
+        }
+
+        /// <summary>Someone new connected: give them our look, and (host) everyone else's.</summary>
+        public void OnPeerReady(Steamworks.CSteamID peer)
+        {
+            var s = CoopSession.Instance;
+            foreach (var kv in _appearanceCache)
+            {
+                if (kv.Key == peer.m_SteamID || kv.Key == EchoOwner) continue;
+                if (!s.IsHost && kv.Key != s.Me.m_SteamID) continue;
+                SteamTransport.Send(peer, kv.Value, kv.Value.Length, reliable: true);
+            }
+        }
+
+        /// <summary>A player left the lobby.</summary>
+        public void OnPlayerLeft(ulong owner)
+        {
+            if (_avatars.TryGetValue(owner, out var a)) { a.Destroy(); _avatars.Remove(owner); }
+            _appearanceCache.Remove(owner);
+        }
+
+        /// <summary>Where a player last said they were (any scene). False if we have no state from them in a world.</summary>
+        public bool TryGetPlayer(ulong owner, out string scene, out Vector3 position)
+        {
+            scene = null; position = default;
+            if (!_avatars.TryGetValue(owner, out var a) || !a.HasPlayer || a.LastStateTime <= 0) return false;
+            scene = a.Scene;
+            position = a.Target;
+            return true;
+        }
+
+        public void ClearAll()
+        {
+            foreach (var a in _avatars.Values) a.Destroy();
+            _avatars.Clear();
+            _appearanceCache.Clear();
+        }
+
+        // ------------------------------------------------------------------ avatars
+
+        private void TickAvatars(CoopSession s, bool echo)
+        {
+            var player = LocalPlayer;
+            List<ulong> dead = null;
+            foreach (var kv in _avatars)
+            {
+                var a = kv.Value;
+                if (a.Owner == EchoOwner && !echo) { (dead ??= new List<ulong>()).Add(kv.Key); continue; }
+                if (Time.unscaledTime - a.LastStateTime > AvatarTimeout && a.LastStateTime > 0) { a.Destroy(); continue; }
+
+                bool show = player != null && a.HasPlayer && a.Scene == _scene && !Santhai.IsLoadingScene;
+                if (show && !a.EnsureBuilt(player)) show = false;
+                a.Tick(show, a.Owner == EchoOwner ? EchoOffset : Vector3.zero);
+            }
+            if (dead != null) foreach (var id in dead) { _avatars[id].Destroy(); _avatars.Remove(id); _appearanceCache.Remove(id); }
+        }
+
+        private void OnGUI()
+        {
+            if (_avatars.Count == 0) return;
+            var cam = Camera.main;
+            if (cam == null) return;
+
+            if (_tagStyle == null || _tagStyle.font != CoopUI.GameFont)
+            {
+                _tagStyle = new GUIStyle(GUI.skin.label) { font = CoopUI.GameFont, alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
+                _tagStyle.normal.textColor = new Color(1f, 0.93f, 0.6f);
+                _tagShadow = new GUIStyle(_tagStyle);
+                _tagShadow.normal.textColor = new Color(0f, 0f, 0f, 0.8f);
+            }
+            int size = Mathf.RoundToInt(22f * Screen.height / 1080f);
+            _tagStyle.fontSize = _tagShadow.fontSize = size;
+
+            foreach (var a in _avatars.Values)
+            {
+                if (!a.Visible) continue;
+                Vector3 sp = cam.WorldToScreenPoint(a.HeadPoint());
+                if (sp.z < 0) continue;
+                var rect = new Rect(sp.x - 200, Screen.height - sp.y - size * 1.6f, 400, size * 1.5f);
+                var shadow = rect; shadow.x += 2; shadow.y += 2;
+                GUI.Label(shadow, a.Name, _tagShadow);
+                GUI.Label(rect, a.Name, _tagStyle);
+            }
+        }
+
+        // ------------------------------------------------------------------ debug
+
+        private static void DumpRig(GameObject player)
+        {
+            var sb = new StringBuilder("Player rig (for debugging avatar sync):\n");
+            foreach (var t in player.GetComponentsInChildren<Transform>(true))
+            {
+                int depth = 0;
+                for (var p = t; p != player.transform && p != null; p = p.parent) depth++;
+                if (depth > 6) continue;
+                sb.Append(new string(' ', depth * 2)).Append(t.name).Append(t.gameObject.activeSelf ? "" : " (off)").Append(':');
+                foreach (var c in t.GetComponents<Component>())
+                    if (c != null && !(c is Transform)) sb.Append(' ').Append(c.GetType().Name);
+                var sr = t.GetComponent<SpriteRenderer>();
+                if (sr != null) sb.Append($" [sprite={(sr.sprite != null ? sr.sprite.name : "-")}]");
+                sb.Append('\n');
+            }
+            Plugin.Log.LogInfo(sb.ToString());
+        }
+    }
+}

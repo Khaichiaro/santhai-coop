@@ -49,6 +49,12 @@ namespace SanthaiCoop
         private Callback<LobbyChatUpdate_t> _lobbyChatUpdate;
         private Callback<SteamNetworkingMessagesSessionRequest_t> _sessionRequest;
         private CallResult<LobbyCreated_t> _lobbyCreated;
+        private Callback<GameRichPresenceJoinRequested_t> _richPresenceJoin;
+
+        private const float AutoHostRetry = 30f;
+        private float _nextAutoHost;
+        /// <summary>Set when the player pressed Leave themselves; auto-host waits until they press Host again.</summary>
+        private bool _autoHostPaused;
 
         private float _nextSteamCheck;
         private float _nextPing;
@@ -66,6 +72,13 @@ namespace SanthaiCoop
                     TryInitSteam();
                 }
                 return;
+            }
+
+            // Always sit in our own friends-only lobby, so Shift+Tab -> friend -> "Invite to Game" just works.
+            if (!InLobby && !Busy && Plugin.AutoHost.Value && !_autoHostPaused && Time.unscaledTime >= _nextAutoHost)
+            {
+                _nextAutoHost = Time.unscaledTime + AutoHostRetry;
+                Host();
             }
 
             if (!InLobby) return;
@@ -107,21 +120,57 @@ namespace SanthaiCoop
             _lobbyChatUpdate = Callback<LobbyChatUpdate_t>.Create(OnLobbyChatUpdate);
             _sessionRequest = Callback<SteamNetworkingMessagesSessionRequest_t>.Create(OnSessionRequest);
             _lobbyCreated = CallResult<LobbyCreated_t>.Create(OnLobbyCreated);
+            _richPresenceJoin = Callback<GameRichPresenceJoinRequested_t>.Create(OnRichPresenceJoinRequested);
 
             SteamReady = true;
             AddEvent($"Steam ready: {SteamFriends.GetPersonaName()}");
 
             // Launched by Steam from an invite while the game was closed: "+connect_lobby <id>".
-            string[] args = Environment.GetCommandLineArgs();
-            for (int i = 0; i < args.Length - 1; i++)
+            if (TryParseConnect(string.Join(" ", Environment.GetCommandLineArgs()), out var launchLobby))
             {
-                if (args[i] == "+connect_lobby" && ulong.TryParse(args[i + 1], out ulong id))
+                AddEvent("Joining lobby from launch invite...");
+                Join(launchLobby);
+            }
+        }
+
+        private static bool TryParseConnect(string text, out CSteamID lobby)
+        {
+            lobby = CSteamID.Nil;
+            if (string.IsNullOrEmpty(text)) return false;
+            string[] parts = text.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            for (int i = 0; i < parts.Length - 1; i++)
+            {
+                if (parts[i] == "+connect_lobby" && ulong.TryParse(parts[i + 1], out ulong id))
                 {
-                    AddEvent("Joining lobby from launch invite...");
-                    Join(new CSteamID(id));
-                    break;
+                    lobby = new CSteamID(id);
+                    return lobby.IsValid();
                 }
             }
+            return false;
+        }
+
+        /// <summary>false while the host's world is closed to new players (Invite / Join Game disappear).</summary>
+        private bool _richPresenceJoinable = true;
+
+        public void UpdateRichPresence(bool joinable)
+        {
+            _richPresenceJoinable = joinable;
+            if (InLobby) SetRichPresence();
+        }
+
+        private void SetRichPresence()
+        {
+            // "connect" makes Steam show "Invite to Game" / "Join Game" in the friends list and overlay.
+            SteamFriends.SetRichPresence("connect", _richPresenceJoinable ? "+connect_lobby " + Lobby.m_SteamID : null);
+            SteamFriends.SetRichPresence("steam_player_group", Lobby.m_SteamID.ToString());
+            SteamFriends.SetRichPresence("steam_player_group_size", (Members.Count + 1).ToString());
+        }
+
+        private static void ClearRichPresence()
+        {
+            SteamFriends.SetRichPresence("connect", null);
+            SteamFriends.SetRichPresence("steam_player_group", null);
+            SteamFriends.SetRichPresence("steam_player_group_size", null);
         }
 
         // ---------------------------------------------------------------- public actions
@@ -129,10 +178,47 @@ namespace SanthaiCoop
         public void Host()
         {
             if (!SteamReady || InLobby || Busy) return;
+            _autoHostPaused = false;
             Busy = true;
             AddEvent("Creating lobby...");
-            SteamAPICall_t call = SteamMatchmaking.CreateLobby(ELobbyType.k_ELobbyTypeFriendsOnly, Plugin.MaxPlayers);
+            SteamAPICall_t call = SteamMatchmaking.CreateLobby(CurrentLobbyType, MaxPlayers);
             _lobbyCreated.Set(call);
+        }
+
+        // ---------------------------------------------------------------- host settings (saved in the config file)
+
+        public int MaxPlayers => Mathf.Clamp(Plugin.MaxPlayersSetting.Value, Plugin.MinPlayers, Plugin.MaxPlayersCap);
+        public bool FriendsCanJoin => Plugin.FriendsCanJoin.Value;
+
+        /// <summary>Player limit of the lobby we are in (the host's setting), or our own setting when not in one.</summary>
+        public int LobbyLimit
+        {
+            get
+            {
+                if (!InLobby) return MaxPlayers;
+                int limit = SteamMatchmaking.GetLobbyMemberLimit(Lobby);
+                return limit > 0 ? limit : MaxPlayers;
+            }
+        }
+
+        public int PlayerCount => InLobby ? Members.Count + 1 : 0;
+
+        private ELobbyType CurrentLobbyType =>
+            FriendsCanJoin ? ELobbyType.k_ELobbyTypeFriendsOnly : ELobbyType.k_ELobbyTypePrivate;
+
+        public void SetMaxPlayers(int value)
+        {
+            value = Mathf.Clamp(value, Plugin.MinPlayers, Plugin.MaxPlayersCap);
+            if (IsHost) value = Mathf.Max(value, Members.Count + 1); // never below who is already here
+            Plugin.MaxPlayersSetting.Value = value;
+            if (IsHost) SteamMatchmaking.SetLobbyMemberLimit(Lobby, value);
+        }
+
+        /// <summary>true = any friend can "Join Game"; false = only people you invite.</summary>
+        public void SetFriendsCanJoin(bool value)
+        {
+            Plugin.FriendsCanJoin.Value = value;
+            if (IsHost) SteamMatchmaking.SetLobbyType(Lobby, CurrentLobbyType);
         }
 
         public void Join(CSteamID lobby)
@@ -148,13 +234,18 @@ namespace SanthaiCoop
             if (InLobby) SteamFriends.ActivateGameOverlayInviteDialog(Lobby);
         }
 
-        public void Leave(string reason = "left")
+        public void Leave(string reason = "left", bool byUser = false)
         {
             if (!InLobby) return;
+            if (byUser) _autoHostPaused = true;
+            else _nextAutoHost = Time.unscaledTime + 3f; // e.g. host quit: go back to our own lobby shortly
             foreach (var peer in Peers.Values) SteamTransport.Close(peer.Id);
             SteamMatchmaking.LeaveLobby(Lobby);
+            ClearRichPresence();
+            _richPresenceJoinable = true;
             Peers.Clear();
             Members.Clear();
+            PlayerSync.Instance?.ClearAll();
             Lobby = CSteamID.Nil;
             HostId = CSteamID.Nil;
             Busy = false;
@@ -212,9 +303,21 @@ namespace SanthaiCoop
 
             Lobby = lobby;
             HostId = owner;
-            AddEvent(IsHost ? "Hosting. Use 'Invite friends' or friends can Join Game from Steam."
+            AddEvent(IsHost ? "Hosting. Invite friends with Shift+Tab -> right-click friend -> Invite to Game."
                             : $"Joined {SteamFriends.GetFriendPersonaName(owner)}'s game.");
             RefreshMembers();
+        }
+
+        private void OnRichPresenceJoinRequested(GameRichPresenceJoinRequested_t data)
+        {
+            if (!TryParseConnect(data.m_rgchConnect, out var lobby))
+            {
+                AddEvent($"Ignored join request with unknown data: {data.m_rgchConnect}");
+                return;
+            }
+            if (lobby == Lobby) return;
+            AddEvent($"Joining {SteamFriends.GetFriendPersonaName(data.m_steamIDFriend)}'s game...");
+            Join(lobby);
         }
 
         private void OnLobbyChatUpdate(LobbyChatUpdate_t data)
@@ -227,7 +330,10 @@ namespace SanthaiCoop
             if ((change & EChatMemberStateChange.k_EChatMemberStateChangeEntered) != 0)
                 AddEvent($"{name} joined");
             else
+            {
                 AddEvent($"{name} left");
+                PlayerSync.Instance?.OnPlayerLeft(who.m_SteamID);
+            }
 
             if (who == HostId && !IsHost && (change & EChatMemberStateChange.k_EChatMemberStateChangeEntered) == 0)
             {
@@ -267,6 +373,7 @@ namespace SanthaiCoop
                             ? $"Connected to {peer.Name} (mod {ver})"
                             : $"{peer.Name} has a different mod version ({ver})");
                         SendHello(from);
+                        if (proto == Plugin.ProtocolVersion) PlayerSync.Instance?.OnPeerReady(from);
                     }
                     break;
 
@@ -278,7 +385,41 @@ namespace SanthaiCoop
                     long sent = Protocol.ReadLong(data);
                     peer.RttMs = (Stopwatch.GetTimestamp() - sent) * 1000.0 / Stopwatch.Frequency;
                     break;
+
+                default:
+                    if (Protocol.IsPlayerOwned((MsgType)data[0]) && data.Length >= 9 && IsReady(peer))
+                        OnPlayerOwned(from, data);
+                    break;
             }
+        }
+
+        private static bool IsReady(Peer p) => p.HelloReceived && p.Protocol == Plugin.ProtocolVersion;
+
+        private void OnPlayerOwned(CSteamID from, byte[] data)
+        {
+            bool reliable = (MsgType)data[0] == MsgType.Appearance;
+            ulong owner;
+            if (IsHost)
+            {
+                // A client may only speak for itself; then pass it on to everyone else.
+                owner = from.m_SteamID;
+                Protocol.SetOwner(data, owner);
+                foreach (var p in Peers.Values)
+                    if (p.Id != from && IsReady(p)) SteamTransport.Send(p.Id, data, data.Length, reliable);
+            }
+            else
+            {
+                if (from != HostId) return;
+                owner = Protocol.ReadOwner(data);
+            }
+            PlayerSync.Instance?.Receive(owner, data);
+        }
+
+        /// <summary>Sends one of our player-owned messages: host -> every client, client -> host.</summary>
+        public void SendOwned(byte[] data, bool reliable)
+        {
+            foreach (var p in Peers.Values)
+                if (IsReady(p)) SteamTransport.Send(p.Id, data, data.Length, reliable);
         }
 
         private void SendHello(CSteamID to)
@@ -319,6 +460,8 @@ namespace SanthaiCoop
                 Peers[id] = new Peer { Id = steamId, Name = SteamFriends.GetFriendPersonaName(steamId), LastHeard = Time.unscaledTime };
                 SendHello(steamId);
             }
+
+            SetRichPresence();
         }
 
         private bool IsLobbyMember(CSteamID who)
@@ -332,6 +475,8 @@ namespace SanthaiCoop
         public bool IsStale(Peer peer) => Time.unscaledTime - peer.LastHeard > PeerTimeout;
 
         public string NameOf(CSteamID id) => SteamFriends.GetFriendPersonaName(id);
+
+        public void Log(string text) => AddEvent(text);
 
         private void AddEvent(string text)
         {

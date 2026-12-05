@@ -1,0 +1,282 @@
+using System;
+using System.Text;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace SanthaiCoop
+{
+    /// <summary>
+    /// Adds a "Multiplayer" button on the create-character page (MainMenu / CreateCharacter), top-left under the
+    /// game-mode toggles, styled by cloning the page's own "กลับ" button, plus a settings panel to
+    /// open / close your world, invite friends and change host options.
+    /// </summary>
+    internal class MultiplayerMenu : MonoBehaviour
+    {
+        private const string ButtonName = "Button(Multiplayer)";
+        private const string PanelName = "SanthaiCoop.MultiplayerPanel";
+
+        private GameObject _template;   // the game's button we copy the look from
+        private Canvas _canvas;
+        private Font _font;
+        private GameObject _panel;
+
+        private Text _status, _hostButtonText, _maxPlayersText, _privacyText, _autoText, _players;
+        private Button _inviteButton;
+        private float _nextRefresh;
+
+        // ------------------------------------------------------------------ injection
+
+        public static void Inject(GUICharacterCreator page)
+        {
+            if (page == null) return;
+            Transform root = page.transform;
+            if (root.Find(ButtonName) != null) return;
+
+            Transform template = root.Find("Button(Back)") ?? root.Find("Button(Accept)");
+            if (template == null)
+            {
+                Plugin.Log.LogWarning("Create-character page has no Back/Accept button to copy; Multiplayer button not added.");
+                return;
+            }
+
+            GameObject button = CloneButton(template.gameObject, root, "Multiplayer", out Font font);
+            var rt = (RectTransform)button.transform;
+            // Top-left, below "โหมดเอาจริง" (y -120) and the "ยอดมนุษย์" toggle (y -218) that can appear there.
+            rt.anchorMin = rt.anchorMax = new Vector2(0f, 1f);
+            rt.pivot = new Vector2(0f, 0.5f);
+            rt.anchoredPosition = new Vector2(55f, -305f);
+            rt.sizeDelta = new Vector2(272f, 70f);
+            button.SetActive(true);
+
+            CoopUI.GameFont = font;
+
+            var menu = button.AddComponent<MultiplayerMenu>();
+            menu._template = template.gameObject;
+            menu._font = font;
+            menu._canvas = page.GetComponentInParent<Canvas>().rootCanvas;
+            button.GetComponent<Button>().onClick.AddListener(menu.TogglePanel);
+            Plugin.Log.LogInfo("Multiplayer button added to the create-character page.");
+        }
+
+        /// <summary>Copies a game button (sprite, hover effect, font) and strips its game behaviour.</summary>
+        private static GameObject CloneButton(GameObject template, Transform parent, string label, out Font font)
+        {
+            GameObject clone = Instantiate(template, parent, false);
+            clone.name = label == "Multiplayer" ? ButtonName : "Button(" + label + ")";
+
+            var button = clone.GetComponent<Button>();
+            button.onClick = new Button.ButtonClickedEvent(); // drop the game's persistent OpenPage listeners
+            button.interactable = true;
+
+            // Keep only the label: drop icon children some templates have (e.g. the ✓ on "ตกลง").
+            for (int i = clone.transform.childCount - 1; i >= 0; i--)
+            {
+                var child = clone.transform.GetChild(i);
+                if (child.GetComponent<Text>() == null) DestroyImmediate(child.gameObject);
+            }
+
+            font = null;
+            foreach (var t in clone.GetComponentsInChildren<Text>(true))
+            {
+                // TextFromLanguage would overwrite our label with the game's localized text.
+                foreach (var mb in t.GetComponents<MonoBehaviour>())
+                    if (mb != null && mb.GetType().Name == "TextFromLanguage") DestroyImmediate(mb);
+                t.text = label;
+                font = t.font;
+            }
+            return clone;
+        }
+
+        // ------------------------------------------------------------------ panel
+
+        private void TogglePanel()
+        {
+            if (_panel == null) BuildPanel();
+            _panel.SetActive(!_panel.activeSelf);
+            if (_panel.activeSelf)
+            {
+                _panel.transform.SetAsLastSibling();
+                Refresh();
+            }
+        }
+
+        private void OnDisable()
+        {
+            // Character screen closed (back / start game): hide the panel with it.
+            if (_panel != null) _panel.SetActive(false);
+        }
+
+        private void OnDestroy()
+        {
+            if (_panel != null) Destroy(_panel);
+        }
+
+        private void BuildPanel()
+        {
+            // Full-screen dimmer that also blocks clicks on the screen behind it.
+            _panel = new GameObject(PanelName, typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+            var root = (RectTransform)_panel.transform;
+            root.SetParent(_canvas.transform, false);
+            Stretch(root);
+            _panel.GetComponent<Image>().color = new Color(0f, 0f, 0f, 0.6f);
+
+            // Window
+            var window = NewUI("Window", root);
+            window.sizeDelta = new Vector2(980f, 700f);
+            var bg = window.gameObject.AddComponent<Image>();
+            bg.color = new Color(0.17f, 0.12f, 0.09f, 0.96f);   // dark wood, matches the game's popups
+            var outline = window.gameObject.AddComponent<Outline>();
+            outline.effectColor = new Color(0.55f, 0.43f, 0.29f, 1f);
+            outline.effectDistance = new Vector2(4f, -4f);
+
+            AddText(window, "Multiplayer", 48, new Vector2(0, 300), new Vector2(900, 70), TextAnchor.MiddleCenter, new Color(1f, 0.93f, 0.75f));
+            _status = AddText(window, "", 30, new Vector2(0, 235), new Vector2(900, 50), TextAnchor.MiddleCenter, Color.white);
+
+            // Row 1: open / close world + invite
+            var hostBtn = AddButton(window, "เปิดโลก", new Vector2(-215, 150), new Vector2(400, 76), OnHostClicked);
+            _hostButtonText = hostBtn.GetComponentInChildren<Text>();
+            _inviteButton = AddButton(window, "เชิญเพื่อน (Steam)", new Vector2(215, 150), new Vector2(400, 76), OnInviteClicked);
+
+            // Row 2: max players
+            AddText(window, "ผู้เล่นสูงสุด", 32, new Vector2(-230, 55), new Vector2(420, 60), TextAnchor.MiddleLeft, Color.white);
+            AddButton(window, "-", new Vector2(110, 55), new Vector2(76, 70), () => ChangeMax(-1));
+            _maxPlayersText = AddText(window, "", 36, new Vector2(215, 55), new Vector2(120, 60), TextAnchor.MiddleCenter, Color.white);
+            AddButton(window, "+", new Vector2(320, 55), new Vector2(76, 70), () => ChangeMax(+1));
+
+            // Row 3: who can join
+            AddText(window, "ใครเข้าได้", 32, new Vector2(-230, -35), new Vector2(420, 60), TextAnchor.MiddleLeft, Color.white);
+            _privacyText = AddButton(window, "", new Vector2(215, -35), new Vector2(400, 70), OnPrivacyClicked).GetComponentInChildren<Text>();
+
+            // Row 4: auto open
+            AddText(window, "เปิดโลกอัตโนมัติเมื่อเข้าเกม", 32, new Vector2(-230, -125), new Vector2(420, 60), TextAnchor.MiddleLeft, Color.white);
+            _autoText = AddButton(window, "", new Vector2(215, -125), new Vector2(400, 70), OnAutoClicked).GetComponentInChildren<Text>();
+
+            // Players
+            _players = AddText(window, "", 26, new Vector2(0, -225), new Vector2(900, 90), TextAnchor.UpperLeft, new Color(0.9f, 0.9f, 0.85f));
+
+            // Close
+            AddButton(window, "ปิด", new Vector2(0, -305), new Vector2(260, 70), () => _panel.SetActive(false));
+
+            _panel.SetActive(false);
+        }
+
+        private void Update()
+        {
+            if (_panel == null || !_panel.activeSelf) return;
+            if (Time.unscaledTime < _nextRefresh) return;
+            _nextRefresh = Time.unscaledTime + 0.25f;
+            Refresh();
+        }
+
+        private void Refresh()
+        {
+            var s = CoopSession.Instance;
+            if (s == null) return;
+
+            if (!s.SteamReady) _status.text = "รอ Steam... (ต้องเปิดเกมผ่าน Steam)";
+            else if (s.Busy) _status.text = "กำลังเชื่อมต่อ...";
+            else if (!s.InLobby) _status.text = "ออฟไลน์ - ยังไม่ได้เปิดโลก";
+            else if (s.IsHost) _status.text = $"เปิดโลกอยู่  ({s.PlayerCount}/{s.LobbyLimit} คน)  ·  {CoopFlow.Instance?.StatusLine(s)}";
+            else _status.text = $"{CoopFlow.Instance?.StatusLine(s)}  ({s.PlayerCount}/{s.LobbyLimit} คน)";
+
+            _hostButtonText.text = !s.InLobby ? "เปิดโลก" : s.IsHost ? "ปิดโลก" : "ออกจากโลกเพื่อน";
+            _inviteButton.interactable = s.InLobby;
+            _maxPlayersText.text = s.MaxPlayers.ToString();
+            _privacyText.text = s.FriendsCanJoin ? "เพื่อนทุกคน" : "เฉพาะคนที่เชิญ";
+            _autoText.text = Plugin.AutoHost.Value ? "เปิด" : "ปิด";
+
+            if (!s.InLobby) _players.text = "";
+            else
+            {
+                var sb = new StringBuilder("ผู้เล่น: ").Append(s.NameOf(s.Me)).Append(" (คุณ)");
+                foreach (var m in s.Members)
+                    sb.Append("   ·   ").Append(s.NameOf(m)).Append(" - ").Append(CoopUI.PeerStatus(s, m));
+                _players.text = sb.ToString();
+            }
+        }
+
+        // ------------------------------------------------------------------ actions
+
+        private void OnHostClicked()
+        {
+            var s = CoopSession.Instance;
+            if (s == null || !s.SteamReady || s.Busy) return;
+            if (s.InLobby) s.Leave(byUser: true);
+            else s.Host();
+            Refresh();
+        }
+
+        private void OnInviteClicked() => CoopSession.Instance?.InviteFriends();
+
+        private void ChangeMax(int delta)
+        {
+            var s = CoopSession.Instance;
+            if (s == null) return;
+            s.SetMaxPlayers(s.MaxPlayers + delta);
+            Refresh();
+        }
+
+        private void OnPrivacyClicked()
+        {
+            var s = CoopSession.Instance;
+            if (s == null) return;
+            s.SetFriendsCanJoin(!s.FriendsCanJoin);
+            Refresh();
+        }
+
+        private void OnAutoClicked()
+        {
+            Plugin.AutoHost.Value = !Plugin.AutoHost.Value;
+            Refresh();
+        }
+
+        // ------------------------------------------------------------------ UI helpers
+
+        private Button AddButton(RectTransform parent, string label, Vector2 pos, Vector2 size, Action onClick)
+        {
+            GameObject go = CloneButton(_template, parent, label, out _);
+            go.SetActive(true);
+            var rt = (RectTransform)go.transform;
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.pivot = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = pos;
+            rt.sizeDelta = size;
+            var b = go.GetComponent<Button>();
+            b.onClick.AddListener(() => onClick());
+            return b;
+        }
+
+        private Text AddText(RectTransform parent, string text, int size, Vector2 pos, Vector2 box, TextAnchor align, Color color)
+        {
+            var rt = NewUI("Text", parent);
+            rt.anchoredPosition = pos;
+            rt.sizeDelta = box;
+            var t = rt.gameObject.AddComponent<Text>();
+            t.font = _font;
+            t.fontSize = size;
+            t.alignment = align;
+            t.color = color;
+            t.text = text;
+            t.raycastTarget = false;
+            t.horizontalOverflow = HorizontalWrapMode.Wrap;
+            t.verticalOverflow = VerticalWrapMode.Overflow;
+            return t;
+        }
+
+        private static RectTransform NewUI(string name, Transform parent)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer));
+            var rt = (RectTransform)go.transform;
+            rt.SetParent(parent, false);
+            rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
+            return rt;
+        }
+
+        private static void Stretch(RectTransform rt)
+        {
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.offsetMin = rt.offsetMax = Vector2.zero;
+        }
+    }
+}

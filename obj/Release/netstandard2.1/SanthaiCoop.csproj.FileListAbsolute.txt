@@ -8,3 +8,4 @@ C:\dev\santhai-coop\obj\Release\netstandard2.1\SanthaiCoop.AssemblyInfo.cs
 C:\dev\santhai-coop\obj\Release\netstandard2.1\SanthaiCoop.csproj.CoreCompileInputs.cache
 C:\dev\santhai-coop\obj\Release\netstandard2.1\SanthaiCoop.dll
 C:\dev\santhai-coop\obj\Release\netstandard2.1\SanthaiCoop.pdb
+C:\dev\santhai-coop\obj\Release\netstandard2.1\SanthaiCoop.sourcelink.json

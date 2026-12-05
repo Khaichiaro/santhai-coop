@@ -8,9 +8,15 @@ namespace SanthaiCoop
     {
         /// <summary>Sent by each side once a session starts: protocol version + mod version.</summary>
         Hello = 1,
-        /// <summary>Host -> client, carries the host's timestamp; client echoes it back as Pong.</summary>
+        /// <summary>Carries the sender's timestamp; the other side echoes it back as Pong.</summary>
         Ping = 2,
         Pong = 3,
+
+        // Player-owned messages: [type][ulong owner][payload]. Clients send their own; the host relays to everyone else.
+        /// <summary>Unreliable, ~15/s: scene, position, facing, animator state.</summary>
+        PlayerState = 10,
+        /// <summary>Reliable, on change: every rig object's active flag and sprite.</summary>
+        Appearance = 11,
     }
 
     internal static class Protocol
@@ -44,5 +50,27 @@ namespace SanthaiCoop
             protocol = r.ReadInt32();
             modVersion = r.ReadString();
         }
+
+        // ---------------------------------------------------------------- player-owned messages
+
+        public static bool IsPlayerOwned(MsgType type) => type == MsgType.PlayerState || type == MsgType.Appearance;
+
+        /// <summary>Starts a player-owned message; write the payload after this.</summary>
+        public static BinaryWriter BeginOwned(MsgType type, ulong owner, out MemoryStream ms)
+        {
+            ms = new MemoryStream(256);
+            var w = new BinaryWriter(ms, Encoding.UTF8);
+            w.Write((byte)type);
+            w.Write(owner);
+            return w;
+        }
+
+        public static ulong ReadOwner(byte[] data) => BitConverter.ToUInt64(data, 1);
+
+        /// <summary>Rewrites the owner field (the host stamps the real sender so clients cannot pose as others).</summary>
+        public static void SetOwner(byte[] data, ulong owner) => BitConverter.GetBytes(owner).CopyTo(data, 1);
+
+        public static BinaryReader OpenPayload(byte[] data) =>
+            new BinaryReader(new MemoryStream(data, 9, data.Length - 9), Encoding.UTF8);
     }
 }
