@@ -33,7 +33,6 @@ namespace SanthaiCoop
         // client side (read from the lobby)
         public bool HostInWorld { get; private set; }
         public string HostScene { get; private set; } = "";
-        private bool _enteringHostWorld;   // set at EnterGame, used to place us next to the host after spawn
         private CSteamID _lobbySeen = CSteamID.Nil;
 
         private float _nextTick;
@@ -189,29 +188,33 @@ namespace SanthaiCoop
             // "กลับบ้าน ทันที" works); point it at the host's map instead.
             SaveTool.SetString("StayingScene_" + pm.PlayerUID, HostScene);
             if (Santhai.sceneLoader != null) Santhai.sceneLoader.StayingScene = HostScene;
-            _enteringHostWorld = true;
+            WorldSync.Instance?.ProtectOwnTime(pm.PlayerUID);
+            _moveNextTo = s.HostId.m_SteamID;
             s.Log($"Entering {s.NameOf(s.HostId)}'s world ({HostScene})...");
         }
 
-        /// <summary>Called after our player spawns in a scene: stand next to the host.</summary>
+        /// <summary>Player to stand next to after our next spawn (entering the host's world, or a /tp to another map).</summary>
+        private ulong _moveNextTo;
+
+        /// <summary>Called after our player spawns in a scene.</summary>
         internal void AfterSpawnPlayer()
         {
-            if (!_enteringHostWorld) return;
-            _enteringHostWorld = false;
-            StartCoroutine(MoveNextToHost());
+            if (_moveNextTo == 0) return;
+            ulong owner = _moveNextTo;
+            _moveNextTo = 0;
+            StartCoroutine(MoveNextTo(owner, waitFirst: true));
         }
 
-        private IEnumerator MoveNextToHost()
+        private IEnumerator MoveNextTo(ulong owner, bool waitFirst)
         {
-            // Let the game finish its own spawn logic (it flips the player after ~1.5 s).
-            yield return new WaitForSecondsRealtime(0.2f);
-            var s = CoopSession.Instance;
+            // Let the game finish its own spawn logic first.
+            if (waitFirst) yield return new WaitForSecondsRealtime(0.2f);
             float until = Time.unscaledTime + 5f;
             while (Time.unscaledTime < until)
             {
                 var pm = Santhai.playerManager;
-                if (s != null && pm != null && pm.Player != null &&
-                    PlayerSync.Instance != null && PlayerSync.Instance.TryGetPlayer(s.HostId.m_SteamID, out string scene, out Vector3 pos) &&
+                if (pm != null && pm.Player != null &&
+                    PlayerSync.Instance != null && PlayerSync.Instance.TryGetPlayer(owner, out string scene, out Vector3 pos) &&
                     scene == SceneManager.GetActiveScene().name)
                 {
                     var target = pos + new Vector3(0.8f, 0.2f, 0f);
@@ -223,7 +226,45 @@ namespace SanthaiCoop
                 }
                 yield return new WaitForSecondsRealtime(0.25f);
             }
-            Plugin.Log.LogWarning("Could not find the host's position; staying at the map's spawn point.");
+            Plugin.Log.LogWarning("Could not find that player's position; staying at the map's spawn point.");
+        }
+
+        // ------------------------------------------------------------------ warp (/tp)
+
+        /// <summary>True if this player may warp right now (host always; friends only when the host allows commands).</summary>
+        public static bool CanWarp(out string whyNot)
+        {
+            whyNot = null;
+            var s = CoopSession.Instance;
+            if (s == null || !s.InLobby) { whyNot = "ยังไม่ได้อยู่ในโลกออนไลน์"; return false; }
+            if (!s.IsHost && (WorldSync.Instance == null || !WorldSync.Instance.CommandsAllowed))
+            { whyNot = "host ยังไม่ได้เปิด \"อนุญาตคำสั่ง\" ในหน้า Multiplayer"; return false; }
+            if (!LocalInWorld) { whyNot = "ต้องอยู่ในโลกก่อน"; return false; }
+            return true;
+        }
+
+        /// <summary>Warps to another player: same map = instant move, other map = load that map and stand next to them.</summary>
+        public bool WarpTo(ulong owner, out string error)
+        {
+            error = null;
+            if (!CanWarp(out error)) return false;
+            var s = CoopSession.Instance;
+            if (owner == s.Me.m_SteamID) { error = "นั่นคือตัวคุณเอง"; return false; }
+            if (PlayerSync.Instance == null || !PlayerSync.Instance.TryGetPlayer(owner, out string scene, out _))
+            { error = $"ยังไม่รู้ตำแหน่งของ {s.NameOf(new CSteamID(owner))} (อาจอยู่หน้าเมนู)"; return false; }
+
+            if (scene == SceneManager.GetActiveScene().name)
+            {
+                StartCoroutine(MoveNextTo(owner, waitFirst: false));
+            }
+            else
+            {
+                _moveNextTo = owner;
+                // Same call the game's doors use; an unknown door key just spawns at the map origin, then we move.
+                Santhai.playerManager.ChangeScene(scene, 0f, "");
+            }
+            s.Log($"Warping to {s.NameOf(new CSteamID(owner))} ({scene})");
+            return true;
         }
 
         // ------------------------------------------------------------------ status text (panel, F8, banner)

@@ -390,6 +390,10 @@ namespace SanthaiCoop
                     peer.RttMs = (Stopwatch.GetTimestamp() - sent) * 1000.0 / Stopwatch.Frequency;
                     break;
 
+                case MsgType.WorldState:
+                    if (!IsHost && from == HostId && IsReady(peer)) WorldSync.Instance?.OnWorldState(data);
+                    break;
+
                 default:
                     if (Protocol.IsPlayerOwned((MsgType)data[0]) && data.Length >= 9 && IsReady(peer))
                         OnPlayerOwned(from, data);
@@ -419,6 +423,9 @@ namespace SanthaiCoop
             if ((MsgType)data[0] == MsgType.Chat) CoopChat.Instance?.Receive(owner, data);
             else PlayerSync.Instance?.Receive(owner, data);
         }
+
+        /// <summary>Host -> every ready client (client -> host). Same routing as <see cref="SendOwned"/>.</summary>
+        public void Broadcast(byte[] data, bool reliable) => SendOwned(data, reliable);
 
         /// <summary>Sends one of our player-owned messages: host -> every client, client -> host.</summary>
         public void SendOwned(byte[] data, bool reliable)

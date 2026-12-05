@@ -15,7 +15,7 @@ namespace SanthaiCoop
 
         /// <summary>The game's own font, so Thai Steam names render (IMGUI's default font has no Thai).</summary>
         internal static Font GameFont;
-        private GUIStyle _label, _title, _windowStyle, _toggle;
+        private GUIStyle _label, _title, _windowStyle, _toggle, _button;
         private Texture2D _bg;
 
         private void Update()
@@ -29,6 +29,7 @@ namespace SanthaiCoop
             _label = new GUIStyle(GUI.skin.label) { font = GameFont, fontSize = 18, wordWrap = true };
             _title = new GUIStyle(_label) { fontSize = 20, fontStyle = FontStyle.Bold };
             _toggle = new GUIStyle(GUI.skin.toggle) { font = GameFont, fontSize = 18 };
+            _button = new GUIStyle(GUI.skin.button) { font = GameFont, fontSize = 16 };
 
             // Solid dark-wood background: the default IMGUI window is see-through.
             if (_bg == null)
@@ -85,13 +86,25 @@ namespace SanthaiCoop
                 GUILayout.Label("World: " + (CoopFlow.Instance?.StatusLine(s) ?? ""), _label);
                 GUILayout.Space(4);
                 GUILayout.Label($"• {s.NameOf(s.Me)} (you){(s.IsHost ? " [host]" : "")}", _label);
+                bool canWarp = CoopFlow.CanWarp(out _);
                 foreach (var m in s.Members)
                 {
                     string line = $"• {s.NameOf(m)}";
                     if (m == s.HostId) line += " [host]";
                     line += " - " + PeerStatus(s, m);
+                    GUILayout.BeginHorizontal();
                     GUILayout.Label(line, _label);
+                    if (canWarp && GUILayout.Button("Warp", _button, GUILayout.Width(80)))
+                    {
+                        string err = "not ready";
+                        if (CoopFlow.Instance == null || !CoopFlow.Instance.WarpTo(m.m_SteamID, out err))
+                            CoopChat.Instance?.System("วาร์ปไม่ได้: " + err);
+                    }
+                    GUILayout.EndHorizontal();
                 }
+                if (!s.IsHost)
+                    GUILayout.Label(WorldSync.Instance != null && WorldSync.Instance.CommandsAllowed
+                        ? "Commands: allowed (/tp, Warp button)" : "Commands: off (host can allow them)", _label);
             }
 
             GUILayout.Space(6);

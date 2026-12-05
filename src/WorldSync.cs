@@ -1,0 +1,186 @@
+using HarmonyLib;
+using UnityEngine;
+
+namespace SanthaiCoop
+{
+    /// <summary>
+    /// Host-authoritative clock and rain.
+    /// Host: sends its GameTime, rain state and the "allow commands" setting about once a second.
+    /// Friend (while in the host's world): uses the host's clock and rain instead of its own, and never rolls
+    /// its own rain. The friend's character save keeps the friend's OWN time (snapshot taken when entering the
+    /// host's world), so going back to their solo world does not jump to the host's date.
+    /// </summary>
+    internal class WorldSync : MonoBehaviour
+    {
+        public static WorldSync Instance { get; private set; }
+
+        private const float SendInterval = 1f;
+        private const long MaxDriftSeconds = 2;
+
+        private float _nextSend;
+
+        // latest from host
+        public bool HasHostState { get; private set; }
+        public long HostGameTime { get; private set; }
+        public bool HostRaining { get; private set; }
+        public float HostRainLeft { get; private set; }
+        public bool CommandsAllowed { get; private set; }
+        private float _hostStateAt;
+
+        // friend: own-time snapshot for the character currently in the host's world
+        private string _protectUid;
+        private string _ownTimeSec;
+        private int _ownLastDay;
+        internal static bool AllowRainFromSync;
+
+        private void Awake() => Instance = this;
+
+        /// <summary>True while we are a friend standing in the host's world.</summary>
+        public static bool ClientInHostWorld
+        {
+            get
+            {
+                var s = CoopSession.Instance;
+                var f = CoopFlow.Instance;
+                return s != null && s.InLobby && !s.IsHost && f != null && f.Stage == CoopFlow.ClientStage.InHostWorld && CoopFlow.LocalInWorld;
+            }
+        }
+
+        private void Update()
+        {
+            var s = CoopSession.Instance;
+            if (s == null || !s.InLobby)
+            {
+                HasHostState = false;
+                CommandsAllowed = false;
+                return;
+            }
+
+            if (s.IsHost)
+            {
+                CommandsAllowed = Plugin.AllowCommands.Value;
+                if (Time.unscaledTime >= _nextSend)
+                {
+                    _nextSend = Time.unscaledTime + SendInterval;
+                    SendState(s);
+                }
+            }
+            else if (ClientInHostWorld && HasHostState)
+            {
+                ApplyHostState();
+            }
+
+            // Left the host's world for the main menu: stop protecting once we are out of it.
+            if (_protectUid != null && CoopFlow.InMenu && !Santhai.IsLoadingScene) ClearProtection();
+        }
+
+        // ------------------------------------------------------------------ host
+
+        private void SendState(CoopSession s)
+        {
+            var timer = Santhai.timer;
+            var world = Santhai.world;
+            long time = timer != null ? timer.GameTime : 0;
+            bool raining = world != null && world.IsRaining;
+            float left = 0f;
+            if (raining)
+            {
+                var tr = Traverse.Create(world);
+                left = Mathf.Max(1f, tr.Field<float>("RainDurationDay").Value - tr.Field<float>("timeRainCounter").Value);
+            }
+            byte[] msg = Protocol.WorldState(time, raining, left, Plugin.AllowCommands.Value);
+            s.Broadcast(msg, reliable: false);
+        }
+
+        // ------------------------------------------------------------------ friend
+
+        public void OnWorldState(byte[] data)
+        {
+            Protocol.ReadWorldState(data, out long time, out bool raining, out float left, out bool allow);
+            HostGameTime = time;
+            HostRaining = raining;
+            HostRainLeft = left;
+            CommandsAllowed = allow;
+            HasHostState = true;
+            _hostStateAt = Time.unscaledTime;
+        }
+
+        private void ApplyHostState()
+        {
+            var timer = Santhai.timer;
+            if (timer != null)
+            {
+                // The host's clock kept ticking since the message was sent.
+                long target = HostGameTime + (long)(Time.unscaledTime - _hostStateAt);
+                if (System.Math.Abs(timer.GameTime - target) > MaxDriftSeconds) timer.GameTime = target;
+            }
+
+            var world = Santhai.world;
+            if (world == null) return;
+            var tr = Traverse.Create(world);
+            // never roll our own rain while in the host's world
+            tr.Field<bool>("raindayCalled").Value = false;
+            world.CallRain = false;
+
+            if (HostRaining && !world.IsRaining)
+            {
+                AllowRainFromSync = true;
+                try { world.StartRain(Mathf.Max(1f, HostRainLeft), randomTime: false); }
+                finally { AllowRainFromSync = false; }
+            }
+            else if (!HostRaining && world.IsRaining)
+            {
+                world.StopRain();
+            }
+        }
+
+        /// <summary>Called right before a friend's character loads into the host's world.</summary>
+        internal void ProtectOwnTime(string uid)
+        {
+            _protectUid = uid;
+            _ownTimeSec = SaveTool.GetString("GAMETIME_SEC_" + uid);
+            _ownLastDay = SaveTool.GetInt("LAST_DAY_" + uid, 1);
+            Plugin.Log.LogInfo($"Keeping this character's own time ({_ownTimeSec}s) in its save while in the host's world.");
+        }
+
+        private void ClearProtection()
+        {
+            Plugin.Log.LogInfo("Back in the main menu: character time protection off.");
+            _protectUid = null;
+            _ownTimeSec = null;
+        }
+
+        /// <summary>Replaces GameTimer.SaveTime while protecting: writes the character's own time back instead.</summary>
+        internal bool TryWriteOwnTime()
+        {
+            var pm = Santhai.playerManager;
+            if (_protectUid == null || pm == null || pm.PlayerUID != _protectUid) return false;
+            if (!string.IsNullOrEmpty(_ownTimeSec)) SaveTool.SetString("GAMETIME_SEC_" + _protectUid, _ownTimeSec);
+            else SaveTool.DeleteKey("GAMETIME_SEC_" + _protectUid);
+            SaveTool.SetInt("LAST_DAY_" + _protectUid, _ownLastDay);
+            return true;
+        }
+    }
+
+    [HarmonyPatch(typeof(GameTimer), nameof(GameTimer.SaveTime))]
+    internal static class KeepFriendOwnTimePatch
+    {
+        private static bool Prefix()
+        {
+            try { return !(WorldSync.Instance != null && WorldSync.Instance.TryWriteOwnTime()); }
+            catch (System.Exception e) { Plugin.Log.LogError($"SaveTime guard failed: {e}"); return true; }
+        }
+    }
+
+    [HarmonyPatch(typeof(GameWorld), nameof(GameWorld.PredictRain))]
+    internal static class NoOwnRainForecastPatch
+    {
+        private static bool Prefix() => !WorldSync.ClientInHostWorld;
+    }
+
+    [HarmonyPatch(typeof(GameWorld), nameof(GameWorld.StartRain))]
+    internal static class RainOnlyFromHostPatch
+    {
+        private static bool Prefix() => !WorldSync.ClientInHostWorld || WorldSync.AllowRainFromSync;
+    }
+}

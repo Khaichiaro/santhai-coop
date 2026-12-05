@@ -19,6 +19,9 @@ namespace SanthaiCoop
         Appearance = 11,
         /// <summary>Reliable: one chat line.</summary>
         Chat = 12,
+
+        /// <summary>Host -> clients, ~1/s: game clock, rain, whether /tp is allowed.</summary>
+        WorldState = 20,
     }
 
     internal static class Protocol
@@ -59,6 +62,28 @@ namespace SanthaiCoop
             type == MsgType.PlayerState || type == MsgType.Appearance || type == MsgType.Chat;
 
         public static bool IsReliable(MsgType type) => type != MsgType.PlayerState;
+
+        public static byte[] WorldState(long gameTime, bool raining, float rainLeft, bool allowCommands)
+        {
+            using var ms = new MemoryStream(32);
+            using var w = new BinaryWriter(ms);
+            w.Write((byte)MsgType.WorldState);
+            w.Write(gameTime);
+            w.Write(raining);
+            w.Write(rainLeft);
+            w.Write(allowCommands);
+            w.Flush();
+            return ms.ToArray();
+        }
+
+        public static void ReadWorldState(byte[] data, out long gameTime, out bool raining, out float rainLeft, out bool allowCommands)
+        {
+            using var r = new BinaryReader(new MemoryStream(data, 1, data.Length - 1));
+            gameTime = r.ReadInt64();
+            raining = r.ReadBoolean();
+            rainLeft = r.ReadSingle();
+            allowCommands = r.ReadBoolean();
+        }
 
         public static byte[] Chat(ulong owner, string text)
         {

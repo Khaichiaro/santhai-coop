@@ -14,7 +14,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("SanthaiCoop")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+5b3e5323b680cfad8337c26452fab3f9dc255f36")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+b8fcd568a2f446cb0e946020f69c013642fbf1d9")]
 [assembly: System.Reflection.AssemblyProductAttribute("SanthaiCoop")]
 [assembly: System.Reflection.AssemblyTitleAttribute("SanthaiCoop")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

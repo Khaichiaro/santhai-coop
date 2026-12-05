@@ -11,10 +11,10 @@ namespace SanthaiCoop
     {
         public const string Guid = "com.santhaicoop.mod";
         public const string Name = "Santhai Co-op";
-        public const string Version = "0.4.1";
+        public const string Version = "0.5.0";
 
         /// <summary>Bumped whenever the network messages change; peers with a different value refuse to play together.</summary>
-        public const int ProtocolVersion = 4;
+        public const int ProtocolVersion = 5;
 
         public const int MinPlayers = 2;
         public const int MaxPlayersCap = 4;
@@ -25,6 +25,7 @@ namespace SanthaiCoop
         internal static ConfigEntry<int> MaxPlayersSetting;
         internal static ConfigEntry<bool> FriendsCanJoin;
         internal static ConfigEntry<bool> EchoTest;
+        internal static ConfigEntry<bool> AllowCommands;
 
         private void Awake()
         {
@@ -37,6 +38,8 @@ namespace SanthaiCoop
                 new ConfigDescription("How many players (including you) can be in your world.", new AcceptableValueRange<int>(MinPlayers, MaxPlayersCap)));
             FriendsCanJoin = Config.Bind("Host", "FriendsCanJoin", true,
                 "true = any Steam friend can Join Game from the friends list. false = only friends you invite.");
+            AllowCommands = Config.Bind("Host", "AllowCommands", false,
+                "true = friends in your world may use chat commands such as /tp (warp to a player). You can always use them yourself.");
             EchoTest = Config.Bind("Debug", "EchoTest", false,
                 "Shows a copy of your own character next to you, sent through the same sync code. For testing without a friend.");
 
@@ -49,6 +52,7 @@ namespace SanthaiCoop
             host.AddComponent<PlayerSync>();
             host.AddComponent<CoopFlow>();
             host.AddComponent<CoopChat>();
+            host.AddComponent<WorldSync>();
 
             new HarmonyLib.Harmony(Guid).PatchAll(typeof(Plugin).Assembly);
 

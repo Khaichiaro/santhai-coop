@@ -20,7 +20,7 @@ namespace SanthaiCoop
         private Font _font;
         private GameObject _panel;
 
-        private Text _status, _hostButtonText, _maxPlayersText, _privacyText, _autoText, _players;
+        private Text _status, _hostButtonText, _maxPlayersText, _privacyText, _autoText, _commandsText, _players;
         private Button _inviteButton;
         private float _nextRefresh;
 
@@ -138,24 +138,27 @@ namespace SanthaiCoop
             _inviteButton = AddButton(window, "เชิญเพื่อน (Steam)", new Vector2(215, 150), new Vector2(400, 76), OnInviteClicked);
 
             // Row 2: max players
-            AddText(window, "ผู้เล่นสูงสุด", 32, new Vector2(-230, 55), new Vector2(420, 60), TextAnchor.MiddleLeft, Color.white);
-            AddButton(window, "-", new Vector2(110, 55), new Vector2(76, 70), () => ChangeMax(-1));
-            _maxPlayersText = AddText(window, "", 36, new Vector2(215, 55), new Vector2(120, 60), TextAnchor.MiddleCenter, Color.white);
-            AddButton(window, "+", new Vector2(320, 55), new Vector2(76, 70), () => ChangeMax(+1));
+            AddText(window, "ผู้เล่นสูงสุด", 32, new Vector2(-230, 65), new Vector2(420, 60), TextAnchor.MiddleLeft, Color.white);
+            AddButton(window, "-", new Vector2(110, 65), new Vector2(76, 70), () => ChangeMax(-1));
+            _maxPlayersText = AddText(window, "", 36, new Vector2(215, 65), new Vector2(120, 60), TextAnchor.MiddleCenter, Color.white);
+            AddButton(window, "+", new Vector2(320, 65), new Vector2(76, 70), () => ChangeMax(+1));
 
             // Row 3: who can join
-            AddText(window, "ใครเข้าได้", 32, new Vector2(-230, -35), new Vector2(420, 60), TextAnchor.MiddleLeft, Color.white);
-            _privacyText = AddButton(window, "", new Vector2(215, -35), new Vector2(400, 70), OnPrivacyClicked).GetComponentInChildren<Text>();
+            AddText(window, "ใครเข้าได้", 32, new Vector2(-230, -15), new Vector2(420, 60), TextAnchor.MiddleLeft, Color.white);
+            _privacyText = AddButton(window, "", new Vector2(215, -15), new Vector2(400, 70), OnPrivacyClicked).GetComponentInChildren<Text>();
 
             // Row 4: auto open
-            AddText(window, "เปิดโลกอัตโนมัติเมื่อเข้าเกม", 32, new Vector2(-230, -125), new Vector2(420, 60), TextAnchor.MiddleLeft, Color.white);
-            _autoText = AddButton(window, "", new Vector2(215, -125), new Vector2(400, 70), OnAutoClicked).GetComponentInChildren<Text>();
+            AddText(window, "เปิดโลกอัตโนมัติเมื่อเข้าเกม", 32, new Vector2(-230, -95), new Vector2(420, 60), TextAnchor.MiddleLeft, Color.white);
+            _autoText = AddButton(window, "", new Vector2(215, -95), new Vector2(400, 70), OnAutoClicked).GetComponentInChildren<Text>();
+
+            // Row 5: allow chat commands (/tp) for friends
+            AddText(window, "อนุญาตคำสั่ง (/tp วาร์ป)", 32, new Vector2(-230, -175), new Vector2(420, 60), TextAnchor.MiddleLeft, Color.white);
+            _commandsText = AddButton(window, "", new Vector2(215, -175), new Vector2(400, 70), OnCommandsClicked).GetComponentInChildren<Text>();
 
             // Players
-            _players = AddText(window, "", 26, new Vector2(0, -225), new Vector2(900, 90), TextAnchor.UpperLeft, new Color(0.9f, 0.9f, 0.85f));
-
+            _players = AddText(window, "", 24, new Vector2(0, -250), new Vector2(900, 60), TextAnchor.UpperLeft, new Color(0.9f, 0.9f, 0.85f));
             // Close
-            AddButton(window, "ปิด", new Vector2(0, -305), new Vector2(260, 70), () => _panel.SetActive(false));
+            AddButton(window, "ปิด", new Vector2(0, -312), new Vector2(260, 70), () => _panel.SetActive(false));
 
             _panel.SetActive(false);
         }
@@ -184,6 +187,7 @@ namespace SanthaiCoop
             _maxPlayersText.text = s.MaxPlayers.ToString();
             _privacyText.text = s.FriendsCanJoin ? "เพื่อนทุกคน" : "เฉพาะคนที่เชิญ";
             _autoText.text = Plugin.AutoHost.Value ? "เปิด" : "ปิด";
+            _commandsText.text = Plugin.AllowCommands.Value ? "เปิด (เพื่อนใช้ /tp ได้)" : "ปิด";
 
             if (!s.InLobby) _players.text = "";
             else
@@ -221,6 +225,12 @@ namespace SanthaiCoop
             var s = CoopSession.Instance;
             if (s == null) return;
             s.SetFriendsCanJoin(!s.FriendsCanJoin);
+            Refresh();
+        }
+
+private void OnCommandsClicked()
+        {
+            Plugin.AllowCommands.Value = !Plugin.AllowCommands.Value;
             Refresh();
         }
 

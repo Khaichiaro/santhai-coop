@@ -101,7 +101,9 @@ namespace SanthaiCoop
         private void Send(string text)
         {
             text = Clean(text);
-            if (text.Length == 0 || Time.unscaledTime - _lastSend < SendCooldown) return;
+            if (text.Length == 0) return;
+            if (text[0] == '/') { RunCommand(text); return; } // commands stay on this machine
+            if (Time.unscaledTime - _lastSend < SendCooldown) return;
             _lastSend = Time.unscaledTime;
 
             var s = CoopSession.Instance;
@@ -133,6 +135,61 @@ namespace SanthaiCoop
             string who = owner == PlayerSync.EchoOwner ? "Echo (test)" : s != null ? s.NameOf(new Steamworks.CSteamID(owner)) : owner.ToString();
             Add(who, text, system: false, mine: false);
             _bubbles[owner] = (text, Time.unscaledTime + BubbleLifetime);
+        }
+
+        // ------------------------------------------------------------------ commands
+
+        private void RunCommand(string text)
+        {
+            string[] parts = text.Split(new[] { ' ' }, 2, StringSplitOptions.RemoveEmptyEntries);
+            string cmd = parts[0].ToLowerInvariant();
+            string arg = parts.Length > 1 ? parts[1].Trim() : "";
+            var s = CoopSession.Instance;
+
+            switch (cmd)
+            {
+                case "/tp":
+                case "/warp":
+                {
+                    if (!CoopFlow.CanWarp(out string why)) { System("วาร์ปไม่ได้: " + why); return; }
+                    ulong target;
+                    if (arg.Length == 0)
+                    {
+                        if (s.IsHost) { System("พิมพ์ /tp ชื่อเพื่อน  (เช่น /tp " + (s.Members.Count > 0 ? s.NameOf(s.Members[0]) : "ชื่อ") + ")"); return; }
+                        target = s.HostId.m_SteamID;
+                    }
+                    else if (!TryFindPlayer(s, arg, out target, out string err)) { System(err); return; }
+
+                    string error = "ระบบยังไม่พร้อม";
+                    if (CoopFlow.Instance != null && CoopFlow.Instance.WarpTo(target, out error))
+                        System("วาร์ปไปหา " + s.NameOf(new Steamworks.CSteamID(target)) + "...");
+                    else System("วาร์ปไม่ได้: " + error);
+                    return;
+                }
+                case "/help":
+                case "/?":
+                    System("คำสั่ง: /tp = วาร์ปไปหา host · /tp ชื่อ = วาร์ปไปหาคนนั้น  (เพื่อนใช้ได้เมื่อ host เปิด \"อนุญาตคำสั่ง\")");
+                    return;
+                default:
+                    System($"ไม่รู้จักคำสั่ง {cmd} — พิมพ์ /help");
+                    return;
+            }
+        }
+
+        /// <summary>Finds a lobby member by (part of) their Steam name, case-insensitive.</summary>
+        private static bool TryFindPlayer(CoopSession s, string query, out ulong id, out string error)
+        {
+            id = 0; error = null;
+            var matches = new List<Steamworks.CSteamID>();
+            foreach (var m in s.Members)
+            {
+                string name = s.NameOf(m);
+                if (string.Equals(name, query, StringComparison.OrdinalIgnoreCase)) { id = m.m_SteamID; return true; }
+                if (name.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0) matches.Add(m);
+            }
+            if (matches.Count == 1) { id = matches[0].m_SteamID; return true; }
+            error = matches.Count == 0 ? $"ไม่เจอผู้เล่นชื่อ \"{query}\"" : $"มีหลายคนที่ชื่อตรงกับ \"{query}\" — พิมพ์ชื่อให้เต็มกว่านี้";
+            return false;
         }
 
         /// <summary>Local-only notice (someone joined / left).</summary>
