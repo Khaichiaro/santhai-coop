@@ -309,7 +309,7 @@ namespace SanthaiCoop
                 }
                 _bannerBg = new GUIStyle { normal = { background = _bg } };
             }
-            float scale = Screen.height / 1080f;
+            float scale = Screen.height / 1080f * DisplaySettings.UiScale;
             _banner.fontSize = Mathf.RoundToInt(26 * scale);
             var rect = new Rect(Screen.width / 2f - 420 * scale, 14 * scale, 840 * scale, 52 * scale);
             GUI.depth = -1000;

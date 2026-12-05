@@ -50,8 +50,9 @@ namespace SanthaiCoop
             EnsureStyles();
 
             // Draw in a 1080p-high virtual space so the window is readable on any resolution.
-            float scale = Screen.height / ReferenceHeight;
+            float scale = Screen.height / ReferenceHeight * DisplaySettings.UiScale;
             float virtualWidth = Screen.width / scale;
+            float virtualHeight = Screen.height / scale;
             GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
             GUI.depth = -1000;
 
@@ -62,7 +63,7 @@ namespace SanthaiCoop
                     string text = s.IsHost
                         ? $"World open: {s.PlayerCount}/{s.LobbyLimit} players - Shift+Tab to invite  ({Plugin.ToggleKey.Value})"
                         : $"Co-op: {s.PlayerCount}/{s.LobbyLimit} players  ({Plugin.ToggleKey.Value})";
-                    GUI.Label(new Rect(10, ReferenceHeight - 34, 800, 30), text, _label);
+                    GUI.Label(new Rect(10, virtualHeight - 34, 800, 30), text, _label);
                 }
                 return;
             }

@@ -312,7 +312,7 @@ namespace SanthaiCoop
                 _tagShadow = new GUIStyle(_tagStyle);
                 _tagShadow.normal.textColor = new Color(0f, 0f, 0f, 0.8f);
             }
-            int size = Mathf.RoundToInt(22f * Screen.height / 1080f);
+            int size = Mathf.RoundToInt(22f * Screen.height / 1080f * DisplaySettings.UiScale);
             _tagStyle.fontSize = _tagShadow.fontSize = size;
 
             foreach (var a in _avatars.Values)

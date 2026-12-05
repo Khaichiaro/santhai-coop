@@ -24,6 +24,7 @@ namespace SanthaiCoop
         private const float BubbleLifetime = 6f;
         private const float SendCooldown = 0.4f;
         private const float RefHeight = 1080f;
+        private float _vh = RefHeight; // virtual screen height for the current UI scale (set each OnGUI)
         private const string InputControl = "SanthaiCoopChatInput";
 
         private struct Line { public string Who; public string Text; public float Time; public bool System; public bool Mine; }
@@ -312,14 +313,15 @@ namespace SanthaiCoop
 
             DrawBubbles(); // world-space, unscaled screen coordinates
 
-            float scale = Screen.height / RefHeight;
+            float scale = Screen.height / RefHeight * DisplaySettings.UiScale;
             GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
+            _vh = Screen.height / scale; // virtual screen height after UI scaling
 
             if (_typing) HandleTypingKeys();
             DrawLog();
             if (_typing) DrawInput();
             else if (ChatAvailable && Santhai.playerManager != null && Santhai.playerManager.Player != null)
-                GUI.Label(new Rect(24, RefHeight - 262, 400, 26), "Enter = แชต", _hint);
+                GUI.Label(new Rect(24, _vh - 262, 400, 26), "Enter = แชต", _hint);
         }
 
         private void HandleTypingKeys()
@@ -343,7 +345,7 @@ namespace SanthaiCoop
         private void DrawLog()
         {
             const float x = 24, width = 620, lineH = 30;
-            float bottom = RefHeight - (_typing ? 290 : 270);
+            float bottom = _vh - (_typing ? 290 : 270);
 
             // which lines to show: all recent while typing, otherwise only fresh ones
             var show = new List<Line>();
@@ -376,7 +378,7 @@ namespace SanthaiCoop
 
         private void DrawInput()
         {
-            var rect = new Rect(16, RefHeight - 282, 640, 44);
+            var rect = new Rect(16, _vh - 282, 640, 44);
             GUI.SetNextControlName(InputControl);
             _input = GUI.TextField(rect, _input ?? "", MaxLength, _field);
             if (_focusPending)
@@ -392,7 +394,7 @@ namespace SanthaiCoop
             if (_bubbles.Count == 0) return;
             var cam = Camera.main;
             if (cam == null) return;
-            float scale = Screen.height / RefHeight;
+            float scale = Screen.height / RefHeight * DisplaySettings.UiScale;
             _bubble.fontSize = Mathf.RoundToInt(22 * scale);
 
             var s = CoopSession.Instance;

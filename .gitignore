@@ -482,3 +482,11 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# ---- Santhai Co-op ----
+# Save-file backups (personal game data, never commit)
+backup/
+# Built friend packages (share via GitHub Releases instead)
+dist/
+# Downloaded third-party files (BepInEx release zip)
+vendor/
