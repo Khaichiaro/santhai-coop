@@ -1,0 +1,179 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace SanthaiCoop
+{
+    /// <summary>
+    /// Debug mode (tick it in the F8 window): a window of test buttons for the character you are playing -
+    /// money, level, job level, stat / skill points, and picking a job. A character holds as many jobs as the game
+    /// allows (one): picking another replaces the oldest one (its skills go, the new job's skills come).
+    /// </summary>
+    internal class DebugPanel : MonoBehaviour
+    {
+        /// <summary>Jobs one character can hold at once (the game's own rule: one job).</summary>
+        private const int JobSlots = 1;
+
+        private Rect _window = new Rect(20, 110, 520, 620);
+        private const int WindowId = 0x5A17C1;
+        private GUIStyle _label, _title, _button, _windowStyle;
+        private Texture2D _bg;
+        private Vector2 _scroll;
+        private string _last = "";
+
+        private static PlayerCharacter Player => Santhai.playerManager != null ? Santhai.playerManager.Player : null;
+
+        private void EnsureStyles()
+        {
+            if (_label != null && (_label.font == CoopUI.GameFont || CoopUI.GameFont == null)) return;
+            _label = new GUIStyle(GUI.skin.label) { font = CoopUI.GameFont, fontSize = 18, wordWrap = true };
+            _title = new GUIStyle(_label) { fontSize = 20, fontStyle = FontStyle.Bold };
+            _button = new GUIStyle(GUI.skin.button) { font = CoopUI.GameFont, fontSize = 17 };
+            if (_bg == null)
+            {
+                _bg = new Texture2D(1, 1) { hideFlags = HideFlags.HideAndDontSave };
+                _bg.SetPixel(0, 0, new Color(0.12f, 0.10f, 0.16f, 0.97f));
+                _bg.Apply();
+            }
+            _windowStyle = new GUIStyle(GUI.skin.window) { font = CoopUI.GameFont, fontSize = 20, padding = new RectOffset(14, 14, 34, 12) };
+            _windowStyle.normal.background = _windowStyle.onNormal.background = _bg;
+            _windowStyle.normal.textColor = _windowStyle.onNormal.textColor = new Color(0.85f, 0.9f, 1f);
+        }
+
+        private void OnGUI()
+        {
+            if (!Plugin.DebugMode.Value || CoopFlow.InMenu) return;
+            EnsureStyles();
+            float scale = Screen.height / 1080f * DisplaySettings.UiScale;
+            GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
+            GUI.depth = -1001;
+            _window = GUILayout.Window(WindowId, _window, Draw, "Debug mode", _windowStyle);
+        }
+
+        private void Draw(int id)
+        {
+            var p = Player;
+            if (p == null || p.Status == null || p.Inventory == null)
+            {
+                GUILayout.Label("เข้าเกมก่อน (ยังไม่มีตัวละคร)", _label);
+                GUI.DragWindow();
+                return;
+            }
+            var st = p.Status;
+            _scroll = GUILayout.BeginScrollView(_scroll);
+
+            GUILayout.Label($"เงิน {p.Inventory.Money:N0}", _title);
+            Row(("+1,000", () => Money(1000)), ("+10,000", () => Money(10000)), ("+100,000", () => Money(100000)));
+
+            GUILayout.Label($"เลเวล {st.Level}  (แต้มอัพสเตตัส {st.Point})", _title);
+            Row(("เลเวล +1", () => Level(1)), ("เลเวล +5", () => Level(5)), ("เลเวล +10", () => Level(10)));
+            Row(("แต้มสเตตัส +1", () => { st.Point += 1; Done("แต้มสเตตัส +1"); }), ("แต้มสเตตัส +10", () => { st.Point += 10; Done("แต้มสเตตัส +10"); }));
+
+            GUILayout.Label($"อาชีพ: {JobNameOf(st.JobIndex, st.JobClassIndex)}  เลเวลอาชีพ {st.JobLevel}  (แต้มสกิล {st.JobPoint})", _title);
+            Row(("เลเวลอาชีพ +1", () => JobLevel(1)), ("เลเวลอาชีพ +5", () => JobLevel(5)));
+            Row(("แต้มสกิล +1", () => { st.JobPoint += 1; Done("แต้มสกิล +1"); }), ("แต้มสกิล +5", () => { st.JobPoint += 5; Done("แต้มสกิล +5"); }));
+
+            GUILayout.Label($"เลือกอาชีพ (ถือได้ {JobSlots} อาชีพตามเกม - เลือกใหม่จะแทนอาชีพเก่า)", _title);
+            var jobs = Santhai.gameData != null && Santhai.gameData.Skills != null ? Santhai.gameData.Skills.JobName : null;
+            if (jobs != null)
+            {
+                for (int i = 0; i < jobs.Length; i += 2)
+                {
+                    GUILayout.BeginHorizontal();
+                    for (int k = i; k < i + 2 && k < jobs.Length; k++)
+                    {
+                        var j = jobs[k];
+                        if (j == null) continue;
+                        bool mine = j.JobIndex == st.JobIndex;
+                        string name = (mine ? "● " : "") + Name(j, 1);
+                        int idx = j.JobIndex;
+                        GUI.enabled = !mine;
+                        if (GUILayout.Button(name, _button, GUILayout.Height(34))) SwitchJob(idx);
+                        GUI.enabled = true;
+                    }
+                    GUILayout.EndHorizontal();
+                }
+                GUI.enabled = st.JobIndex > 0 && st.JobClassIndex < 2;
+                if (GUILayout.Button("เลื่อนขั้นอาชีพ (Class II)", _button, GUILayout.Height(34))) ClassTwo();
+                GUI.enabled = true;
+            }
+
+            GUILayout.EndScrollView();
+            if (!string.IsNullOrEmpty(_last)) GUILayout.Label(_last, _label);
+            GUI.DragWindow();
+        }
+
+        private void Row(params (string text, System.Action act)[] buttons)
+        {
+            GUILayout.BeginHorizontal();
+            foreach (var (text, act) in buttons)
+                if (GUILayout.Button(text, _button, GUILayout.Height(34)))
+                {
+                    try { act(); } catch (System.Exception e) { _last = "ผิดพลาด: " + e.Message; Plugin.Log.LogWarning($"Debug '{text}': {e}"); }
+                }
+            GUILayout.EndHorizontal();
+        }
+
+        private void Done(string what)
+        {
+            _last = what;
+            Plugin.Log.LogInfo($"Debug: {what}");
+            Santhai.PlayButtonSound(muliply: false, "Debug");
+        }
+
+        private void Money(int n) { Player.Inventory.AddMoney(n); Done($"เงิน +{n:N0}"); }
+        private void Level(int n) { Player.ApplyNextLevel(n); Done($"เลเวล +{n}"); }
+        private void JobLevel(int n)
+        {
+            if (Player.Status.JobIndex <= 0) { _last = "ยังไม่มีอาชีพ - เลือกอาชีพก่อน"; return; }
+            Player.ApplyJobNextLevel(n);
+            Done($"เลเวลอาชีพ +{n}");
+        }
+
+        private static string Name(JobName j, int cls)
+        {
+            bool en = Santhai.Language == Santhai.GameLanguage.EN;
+            string n = cls == 2 ? (en ? j.NameEngClass2 : j.NameClass2) : (en ? j.NameEng : j.Name);
+            return string.IsNullOrEmpty(n) ? (en ? j.NameEng : j.Name) ?? ("Job " + j.JobIndex) : n;
+        }
+
+        private static string JobNameOf(int index, int cls)
+        {
+            if (index <= 0) return "ไม่มี";
+            var jobs = Santhai.gameData?.Skills?.JobName;
+            if (jobs != null) foreach (var j in jobs) if (j != null && j.JobIndex == index) return Name(j, cls);
+            return "อาชีพ " + index;
+        }
+
+        /// <summary>Takes the new job; the oldest held job makes room (its skills leave the bag).</summary>
+        private void SwitchJob(int index)
+        {
+            var p = Player;
+            var skills = Santhai.gameData.Skills;
+            int old = p.Status.JobIndex;
+            if (old == index) return;
+            int removed = 0;
+            if (old > 0)
+            {
+                // Only one job fits (the game's limit): the old one goes first (first in, first out).
+                var oldKeys = new HashSet<string>();
+                foreach (var sd in skills.SkillDatas)
+                    if (sd != null && sd.JobIndex == old && sd.Skill != null) oldKeys.Add(sd.Skill.ItemKey);
+                if (p.Inventory.Items != null)
+                    removed = p.Inventory.Items.RemoveAll(c => c != null && c.Item != null && oldKeys.Contains(c.Item.ItemKey));
+                p.Inventory.updateCount++;
+            }
+            p.Status.JobClassIndex = 1;
+            skills.AddSkillByJobIndex(index, force: true, 1);
+            Done($"อาชีพ: {JobNameOf(old, 1)} → {JobNameOf(index, 1)} (ลบสกิลเก่า {removed} อย่าง)");
+        }
+
+        private void ClassTwo()
+        {
+            var p = Player;
+            p.Status.JobClassIndex = 2;
+            Santhai.gameData.Skills.AddSkillByJobIndex(p.Status.JobIndex, force: false, 2);
+            Santhai.playerQuest?.ApplyJob2(p.Status.JobIndex);
+            Done($"เลื่อนขั้น: {JobNameOf(p.Status.JobIndex, 2)}");
+        }
+    }
+}

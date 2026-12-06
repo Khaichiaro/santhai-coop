@@ -73,6 +73,20 @@ namespace SanthaiCoop
             }
         }
 
+        /// <summary>
+        /// Like <see cref="InSharedWorld"/>, but also true while a map is loading (doors, map loads): we are playing in
+        /// the host's world, whatever the loading screen is doing.
+        /// </summary>
+        public static bool InSharedSession
+        {
+            get
+            {
+                var s = CoopSession.Instance;
+                if (s == null || !s.InLobby || InMenu || Santhai.playerManager == null) return false;
+                return s.IsHost ? MpWorlds.CurrentWorld != null : Instance != null && Instance.Stage == ClientStage.InHostWorld;
+            }
+        }
+
         /// <summary>A friend in a lobby may only start a character into the host's world (never their own).</summary>
         public static bool CanStartCharacter(out string whyNot)
         {
@@ -315,12 +329,24 @@ namespace SanthaiCoop
                 return;
             }
 
+            // A brand-new character starts at home like in the game (home is the same map in the host's world).
+            EnteredAsNewCharacter = Santhai.IsNewPlayer;
+            if (Santhai.IsNewPlayer)
+            {
+                _moveNextTo = 0;
+                s.Log($"Entering {s.NameOf(s.HostId)}'s world: new character starts at home.");
+                return;
+            }
+
             // The game loads whatever map is stored as this character's "staying scene"; point it at the host's map.
             SaveTool.SetString("StayingScene_" + pm.PlayerUID, HostScene);
             if (Santhai.sceneLoader != null) Santhai.sceneLoader.StayingScene = HostScene;
             _moveNextTo = s.HostId.m_SteamID;
             s.Log($"Entering {s.NameOf(s.HostId)}'s world ({HostScene})...");
         }
+
+        /// <summary>Guest: the character we are entering the host's world with was just created.</summary>
+        public static bool EnteredAsNewCharacter;
 
         /// <summary>Player to stand next to after our next spawn (entering the host's world, or a /tp to another map).</summary>
         private ulong _moveNextTo;
@@ -367,7 +393,7 @@ namespace SanthaiCoop
                 var pm = Santhai.playerManager;
                 if (pm != null && pm.Player != null &&
                     PlayerSync.Instance != null && PlayerSync.Instance.TryGetPlayer(owner, out string scene, out Vector3 pos) &&
-                    scene == SceneManager.GetActiveScene().name)
+                    scene == HomeMaps.Current)
                 {
                     var target = pos + new Vector3(0.8f, 0.2f, 0f);
                     var t = pm.Player.transform.parent != null ? pm.Player.transform.parent : pm.Player.transform;
@@ -406,7 +432,7 @@ namespace SanthaiCoop
             if (PlayerSync.Instance == null || !PlayerSync.Instance.TryGetPlayer(owner, out string scene, out _))
             { error = $"ยังไม่รู้ตำแหน่งของ {s.NameOf(new CSteamID(owner))} (อาจอยู่หน้าเมนู หรืออยู่ในโลกของตัวเอง)"; return false; }
 
-            if (scene == SceneManager.GetActiveScene().name)
+            if (scene == HomeMaps.Current)
             {
                 StartCoroutine(MoveNextTo(owner, waitFirst: false));
             }
@@ -414,7 +440,7 @@ namespace SanthaiCoop
             {
                 _moveNextTo = owner;
                 // Same call the game's doors use; an unknown door key just spawns at the map origin, then we move.
-                Santhai.playerManager.ChangeScene(scene, 0f, "");
+                Santhai.playerManager.ChangeScene(HomeMaps.PrepareLoad(scene), 0f, "");
             }
             s.Log($"Warping to {s.NameOf(new CSteamID(owner))} ({scene})");
             return true;

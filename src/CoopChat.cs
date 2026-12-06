@@ -167,9 +167,19 @@ namespace SanthaiCoop
                     else System("วาร์ปไม่ได้: " + error);
                     return;
                 }
+                case "/home":
+                case "/บ้าน":
+                {
+                    ulong owner = s.Me.m_SteamID;
+                    if (arg.Length > 0 && !TryFindPlayer(s, arg, out owner, out string err)) { System(err); return; }
+                    if (HomeMaps.VisitHouse(owner, out string why))
+                        System(owner == s.Me.m_SteamID ? "กลับบ้านตัวเอง..." : "ไปบ้านของ " + s.InGameName(owner) + "...");
+                    else System("ไปไม่ได้: " + why);
+                    return;
+                }
                 case "/help":
                 case "/?":
-                    System("คำสั่ง: /tp = วาร์ปไปหา host · /tp ชื่อ = วาร์ปไปหาคนนั้น  (เพื่อนใช้ได้เมื่อ host เปิด \"อนุญาตคำสั่ง\")");
+                    System("คำสั่ง: /tp = วาร์ปไปหา host · /tp ชื่อ = วาร์ปไปหาคนนั้น  (เพื่อนใช้ได้เมื่อ host เปิด \"อนุญาตคำสั่ง\") · /home = กลับบ้านตัวเอง · /home ชื่อ = ไปบ้านเพื่อน");
                     return;
                 default:
                     System($"ไม่รู้จักคำสั่ง {cmd} — พิมพ์ /help");
@@ -394,6 +404,7 @@ namespace SanthaiCoop
 
         private void DrawBubbles()
         {
+            if (PlayerSync.GameUiCovering) return; // a game panel is open: don't draw over it
             if (_bubbles.Count == 0) return;
             var cam = Camera.main;
             if (cam == null) return;

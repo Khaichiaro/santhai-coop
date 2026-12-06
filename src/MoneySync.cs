@@ -57,6 +57,32 @@ namespace SanthaiCoop
             SendLocalChange();
         }
 
+        /// <summary>
+        /// A character just created for this world brings its starting money into the purse (once per character:
+        /// remembered in its own save, so rejoining never adds it again).
+        /// </summary>
+        private static void AddStartingMoneyOnce()
+        {
+            var pm = Santhai.playerManager;
+            string uid = pm != null ? pm.PlayerUID : null;
+            string world = MpWorlds.LobbyWorldUid;
+            if (string.IsNullOrEmpty(uid) || string.IsNullOrEmpty(world)) return;
+            string key = uid + "_COOP_PURSE";
+            if (SaveTool.GetString(key, "") == world) return;     // already added
+            SaveTool.SetString(key, world);
+            if (!CoopFlow.EnteredAsNewCharacter) return;          // only characters made for this world
+            int mine = Bag.Money;
+            if (mine <= 0) return;
+            int s = ++_seq;
+            _pending[s] = mine;
+            var buf = new byte[9];
+            buf[0] = (byte)MsgType.MoneyDelta;
+            System.BitConverter.GetBytes(s).CopyTo(buf, 1);
+            System.BitConverter.GetBytes(mine).CopyTo(buf, 5);
+            CoopSession.Instance.SendToHost(buf, reliable: true);
+            CoopSession.Instance.Log($"Added your starting money ({mine}) to the shared purse.");
+        }
+
         /// <summary>Friend: send whatever our money did since we last looked.</summary>
         private static void SendLocalChange()
         {
@@ -115,6 +141,7 @@ namespace SanthaiCoop
             ulong forOwner = r.ReadUInt64();
             int seq = r.ReadInt32();
             if (_lastSeen != int.MinValue) SendLocalChange(); // a change this very frame must not be overwritten
+            else AddStartingMoneyOnce();
             if (forOwner == CoopSession.Instance.Me.m_SteamID)
             {
                 var done = new List<int>();

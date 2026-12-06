@@ -1,0 +1,645 @@
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+using HarmonyLib;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace SanthaiCoop
+{
+    /// <summary>
+    /// Phase 3: villagers (and other friendly NPCs placed in the map) walk the same way for everyone in a map.
+    /// Same controller as monsters (whoever entered the map first; see <see cref="MonsterSync.MapController"/>).
+    /// Villagers are NOT replaced by copies (dialogs, shops and quests point at the map's own objects): on the other
+    /// machines each villager simply stops thinking for itself and follows the controller's position, facing and
+    /// animation. They are matched by kind (NPCKey: the butcher, the guard...); several of the same kind (villagers)
+    /// pair with the nearest one. Local villagers the controller doesn't have are hidden while following; villagers the
+    /// controller has and we don't (wanderers its spawners made) are copied from the game's own villager prefabs.
+    /// Talking to / using a villager holds it in place for everyone until nobody is using it any more.
+    /// </summary>
+    internal class VillagerSync : MonoBehaviour
+    {
+        private const float SendInterval = 0.2f;
+        private float _nextSend;
+
+        private class Follow
+        {
+            public NPCCharacter Npc;
+            public AIController Ai;
+            public Rigidbody2D Body;
+            public RigidbodyType2D BodyType;
+            public Vector3 Target;
+            public int Face;
+            public float Speed;
+            public int Hash;
+            public float LastSeen;
+        }
+
+        private readonly Dictionary<string, Follow> _following = new Dictionary<string, Follow>(); // controller id -> ours
+        private readonly List<NPCCharacter> _local = new List<NPCCharacter>();
+        private readonly HashSet<NPCCharacter> _hidden = new HashSet<NPCCharacter>();
+        private readonly HashSet<NPCCharacter> _copies = new HashSet<NPCCharacter>();
+        private GameObject _holder;
+        private float _followSince;
+
+        /// <summary>Controller: the villagers we report (id -> ours).</summary>
+        internal IEnumerable<KeyValuePair<string, NPCCharacter>> ControlledVillagers
+        {
+            get { foreach (var n in _local) if (n != null && n.gameObject.activeInHierarchy) yield return new KeyValuePair<string, NPCCharacter>(IdOf(n), n); }
+        }
+        internal NPCCharacter FollowedNpc(string id) => _following.TryGetValue(id, out var f) && f != null ? f.Npc : null;
+        internal IEnumerable<NPCCharacter> FollowedNpcs { get { foreach (var f in _following.Values) if (f != null && f.Npc != null) yield return f.Npc; } }
+        private int _indexedScene = -1;
+        public static VillagerSync Instance { get; private set; }
+
+        private void Awake() => Instance = this;
+
+        /// <summary>Friendly NPCs that belong to the map (not monsters, pets or followers).</summary>
+        private static bool IsVillager(NPCCharacter n)
+        {
+            if (n == null || n.IsPlayer || string.IsNullOrEmpty(n.NPCKey) || MonsterSync.IsCreature(n)) return false;
+            if (n.IsPet && n.Team != 0) return false; // a player's own pet (chick...); map animals (chickens) are team 0
+            var ai = n.GetComponent<AIController>();
+            if (ai == null || ai.IsFollowerNPC) return false;
+            return n.tag == "NPC" || n.tag == "Interactable";
+        }
+
+        /// <summary>Controller's id for a villager: its kind plus its object id there (stable for the session).</summary>
+        private static string IdOf(NPCCharacter n) => n.NPCKey + "#" + n.GetInstanceID();
+        private static string KindOf(string id) { int i = id.LastIndexOf('#'); return i > 0 ? id.Substring(0, i) : id; }
+
+        private float _nextIndex;
+
+        private void Reindex()
+        {
+            var scene = SceneManager.GetActiveScene();
+            bool newMap = scene.handle != _indexedScene;
+            if (!newMap && Time.unscaledTime < _nextIndex) return;
+            _nextIndex = Time.unscaledTime + 2f; // villagers can appear later (spawned by the game)
+            if (newMap) { _pinned.Clear(); _noTemplateLogged.Clear(); _indexedScene = scene.handle; _following.Clear(); _hidden.Clear(); _copies.Clear(); _templates.Clear(); _holds.Clear(); _frozen.Clear(); _retryAfter.Clear(); }
+            _local.Clear();
+            foreach (var n in FindObjectsOfType<NPCCharacter>(true))
+                if (n.gameObject.scene == scene && IsVillager(n)) _local.Add(n);
+        }
+
+        private bool IsFollowing(NPCCharacter n)
+        {
+            foreach (var f in _following.Values) if (f.Npc == n) return true;
+            return false;
+        }
+
+        private void Update()
+        {
+            bool control = MonsterSync.MapController != 0 && !MonsterSync.PuppetMode;
+            bool follow = MonsterSync.PuppetMode;
+            if (!control && !follow) { ReleaseAll(); ReleaseHolds(); return; }
+            Reindex();
+            TickMyHold(control);
+            if (control) { ReleaseAll(); ApplyHolds(); Send(); }
+            else { ReleaseHolds(); Drive(); LogSummary(); }
+        }
+
+        // ------------------------------------------------------------------ controller
+
+        private void Send()
+        {
+            if (Time.unscaledTime < _nextSend) return;
+            _nextSend = Time.unscaledTime + SendInterval;
+            var s = CoopSession.Instance;
+            var list = new List<KeyValuePair<string, NPCCharacter>>();
+            foreach (var n in _local) if (n != null && n.gameObject.activeInHierarchy) list.Add(new KeyValuePair<string, NPCCharacter>(IdOf(n), n));
+            if (Time.unscaledTime >= _nextSendLog)
+            {
+                var keys = new List<string>(); foreach (var kv in list) keys.Add(kv.Value.NPCKey);
+                string sig = $"Sending villagers in {HomeMaps.Current}: {MonsterSync.KindsOf(keys)}";
+                if (sig != _lastSendSig) { _lastSendSig = sig; _nextSendLog = Time.unscaledTime + 5f; Plugin.Log.LogInfo(sig); }
+            }
+            if (list.Count == 0) return;
+            using var w = Protocol.BeginOwned(MsgType.VillagerState, s.Me.m_SteamID, out var ms);
+            w.Write(HomeMaps.Current);
+            w.Write((ushort)list.Count);
+            foreach (var kv in list)
+            {
+                var n = kv.Value; var t = n.transform;
+                w.Write(kv.Key);
+                w.Write(t.position.x); w.Write(t.position.y); w.Write(t.position.z);
+                NpcPose.Write(w, n);
+                var anim = n.animator;
+                if (anim != null && anim.isActiveAndEnabled && anim.layerCount > 0)
+                {
+                    var info = anim.GetCurrentAnimatorStateInfo(0);
+                    w.Write(info.fullPathHash); w.Write(info.normalizedTime % 1f);
+                }
+                else { w.Write(0); w.Write(0f); }
+            }
+            w.Flush();
+            s.SendOwned(ms.ToArray(), reliable: false);
+        }
+
+        // ------------------------------------------------------------------ followers
+
+        internal void Receive(ulong owner, byte[] data)
+        {
+            if (!MonsterSync.PuppetMode || owner != MonsterSync.MapController) return;
+            try
+            {
+                Reindex();
+                using var r = Protocol.OpenPayload(data);
+                if (r.ReadString() != HomeMaps.Current) return;
+                int n = r.ReadUInt16();
+                for (int i = 0; i < n; i++)
+                {
+                    string id = r.ReadString();
+                    var pos = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+                    NpcPose.Read(r, out int face, out float speed);
+                    int hash = r.ReadInt32(); float time = r.ReadSingle();
+                    if (!_following.TryGetValue(id, out var f) || f.Npc == null)
+                    {
+                        // Don't fight the game: something we just paired/copied vanished again -> wait a while.
+                        if (_retryAfter.TryGetValue(id, out float wait) && Time.unscaledTime < wait) continue;
+                        _retryAfter[id] = Time.unscaledTime + 5f;
+                        // Pair with the nearest of our villagers of the same kind that isn't taken yet.
+                        string kind = KindOf(id);
+                        NPCCharacter npc = null; float best = float.MaxValue;
+                        foreach (var cand in _local)
+                        {
+                            if (cand == null || cand.NPCKey != kind || IsFollowing(cand)) continue;
+                            if (!cand.gameObject.activeSelf && !_hidden.Contains(cand)) continue; // the game hides it (schedule, quest)
+                            float d = Vector2.Distance(cand.transform.position, pos);
+                            if (d < best) { best = d; npc = cand; }
+                        }
+                        if (npc == null) npc = CreateCopy(kind, pos); // a wanderer only the controller has
+                        if (npc == null) continue;
+                        if (!npc.gameObject.activeSelf) { npc.gameObject.SetActive(true); _hidden.Remove(npc); }
+                        if (_following.Count == 0) _followSince = Time.unscaledTime;
+                        f = new Follow { Npc = npc, Ai = npc.GetComponent<AIController>(), Body = npc.GetComponent<Rigidbody2D>(), Target = pos };
+                        npc.transform.position = pos;
+                        if (f.Ai != null) f.Ai.enabled = false;
+                        if (f.Body != null) { f.BodyType = f.Body.bodyType; f.Body.bodyType = RigidbodyType2D.Kinematic; f.Body.velocity = Vector2.zero; }
+                        _following[id] = f;
+                    }
+                    f.Target = pos; f.Face = face; f.Speed = speed; f.LastSeen = Time.unscaledTime;
+                    var anim = f.Npc.animator;
+                    if (anim != null && hash != 0 && hash != f.Hash && anim.isActiveAndEnabled && anim.HasState(0, hash))
+                    {
+                        f.Hash = hash;
+                        anim.Play(hash, 0, time);
+                    }
+                }
+            }
+            catch (System.Exception e) { Plugin.Log.LogWarning($"Villager sync: {e.Message}"); }
+        }
+
+        private void Drive()
+        {
+            // Ours that the controller doesn't have (after a moment to pair up): hidden while we follow.
+            if (_following.Count > 0 && Time.unscaledTime - _followSince > 2f)
+                foreach (var n in _local)
+                    if (n != null && n.gameObject.activeSelf && !IsFollowing(n) && !_pinned.Contains(n)) { n.gameObject.SetActive(false); _hidden.Add(n); }
+
+            // The controller stopped reporting one (it left / despawned there), or the game removed/hid ours: let go.
+            List<string> stale = null;
+            foreach (var kv in _following)
+            {
+                var fn = kv.Value.Npc;
+                bool gone = fn == null || !fn.gameObject.activeInHierarchy;
+                if (gone) _retryAfter[kv.Key] = Time.unscaledTime + 15f;
+                if (gone || Time.unscaledTime - kv.Value.LastSeen > 3f) (stale ??= new List<string>()).Add(kv.Key);
+            }
+            if (stale != null)
+                foreach (var id in stale)
+                {
+                    var f0 = _following[id];
+                    if (f0.Npc != null && _copies.Remove(f0.Npc)) { _local.Remove(f0.Npc); Destroy(f0.Npc.gameObject); }
+                    else if (f0.Npc != null) { if (f0.Ai != null) f0.Ai.enabled = true; if (f0.Body != null) f0.Body.bodyType = f0.BodyType; NpcPose.Release(f0.Npc); }
+                    _following.Remove(id);
+                }
+
+            SwapCopiesForReal();
+
+            float k = 1f - Mathf.Exp(-12f * Time.deltaTime);
+            foreach (var f in _following.Values)
+            {
+                if (f.Npc == null) continue;
+                var t = f.Npc.transform;
+                t.position = Vector3.Distance(t.position, f.Target) > 6f ? f.Target : Vector3.Lerp(t.position, f.Target, k);
+                if (f.Body != null) { f.Body.position = t.position; f.Body.velocity = Vector2.zero; }
+                NpcPose.Apply(f.Npc, f.Face, f.Speed);
+            }
+        }
+
+        private float _nextSwapCheck;
+
+        /// <summary>
+        /// We showed a copy of a villager our map didn't have (yet); now the game brings in its own one (a visitor
+        /// arriving, a schedule): that one follows the controller instead, and the copy goes - never two of them.
+        /// </summary>
+        private void SwapCopiesForReal()
+        {
+            if (_copies.Count == 0 || Time.unscaledTime < _nextSwapCheck) return;
+            _nextSwapCheck = Time.unscaledTime + 1f;
+            var all = FindObjectsOfType<NPCCharacter>();
+            foreach (var id in new List<string>(_following.Keys))
+            {
+                var f = _following[id];
+                if (f.Npc == null || !_copies.Contains(f.Npc)) continue;
+                string kind = KindOf(id);
+                NPCCharacter real = null;
+                foreach (var n in all)
+                    if (n != null && n.NPCKey == kind && !_copies.Contains(n) && n.gameObject.activeInHierarchy && !IsFollowing(n) &&
+                        n.gameObject.scene == SceneManager.GetActiveScene()) { real = n; break; }
+                if (real == null) continue;
+                var copy = f.Npc;
+                _copies.Remove(copy); _local.Remove(copy);
+                Destroy(copy.gameObject);
+                if (!_local.Contains(real)) _local.Add(real);
+                _hidden.Remove(real);
+                f.Npc = real;
+                f.Ai = real.GetComponent<AIController>();
+                f.Body = real.GetComponent<Rigidbody2D>();
+                if (f.Ai != null) f.Ai.enabled = false;
+                if (f.Body != null) { f.BodyType = f.Body.bodyType; f.Body.bodyType = RigidbodyType2D.Kinematic; f.Body.velocity = Vector2.zero; }
+                real.transform.position = f.Target;
+                f.Hash = 0;
+                Plugin.Log.LogInfo($"Villager '{kind}': our own one appeared; it follows the map's controller now (copy removed).");
+            }
+        }
+
+        /// <summary>We control the map again (or are alone): villagers think for themselves.</summary>
+        private void ReleaseAll()
+        {
+            foreach (var n in _hidden) if (n != null) n.gameObject.SetActive(true);
+            _hidden.Clear();
+            if (_following.Count == 0) return;
+            foreach (var f in _following.Values)
+            {
+                if (f.Npc == null) continue;
+                if (f.Ai != null) f.Ai.enabled = true;
+                if (f.Body != null) f.Body.bodyType = f.BodyType;
+                NpcPose.Release(f.Npc);
+            }
+            _following.Clear();
+        }
+    
+        // ------------------------------------------------------------------ copies of wanderers
+
+        private readonly Dictionary<string, GameObject> _templates = new Dictionary<string, GameObject>();
+        private readonly Dictionary<string, float> _retryAfter = new Dictionary<string, float>();
+        private readonly HashSet<string> _noTemplateLogged = new HashSet<string>();
+        private string _lastSendSig = "";
+        private float _nextSendLog, _nextSummary;
+
+        /// <summary>Once per map, a few seconds into following: what we follow, copied and hid (for bug reports).</summary>
+        private void LogSummary()
+        {
+            if (_following.Count == 0 || Time.unscaledTime - _followSince < 6f || Time.unscaledTime < _nextSummary) return;
+            _nextSummary = Time.unscaledTime + 10f;
+            var sb = new StringBuilder($"Villagers in {HomeMaps.Current} (following the map's controller): ");
+            var kinds = new SortedDictionary<string, int>();
+            foreach (var f in _following.Values) if (f.Npc != null) { kinds.TryGetValue(f.Npc.NPCKey, out int c); kinds[f.Npc.NPCKey] = c + 1; }
+            foreach (var kv in kinds) sb.Append(kv.Key).Append(kv.Value > 1 ? "x" + kv.Value : "").Append(' ');
+            sb.Append($"| copies {_copies.Count}");
+            if (_hidden.Count > 0)
+            {
+                sb.Append(" | hidden (controller doesn't have them): ");
+                foreach (var n in _hidden) if (n != null) sb.Append(n.NPCKey).Append(' ');
+            }
+            string line = sb.ToString();
+            if (line == _lastSummary) return;
+            _lastSummary = line;
+            Plugin.Log.LogInfo(line);
+        }
+        private string _lastSummary = "";
+
+        private GameObject TemplateFor(string kind)
+        {
+            if (_templates.TryGetValue(kind, out var t) && t != null) return t;
+            t = null;
+            // A wanderer of this kind already living in this map is the best template (fully set up, shows).
+            bool spawnerKind = false;
+            foreach (var sp in Resources.FindObjectsOfTypeAll<Spawner>())
+                if (sp != null && sp.Spawn != null && sp.gameObject.scene.IsValid())
+                    foreach (var prefab in sp.Spawn)
+                    {
+                        var pn = prefab != null ? prefab.GetComponent<NPCCharacter>() : null;
+                        if (pn != null && pn.NPCKey == kind) spawnerKind = true;
+                    }
+            if (spawnerKind)
+                foreach (var n in FindObjectsOfType<NPCCharacter>())
+                    if (n != null && n.NPCKey == kind && n.gameObject.scene == SceneManager.GetActiveScene()) { _templates[kind] = n.gameObject; return n.gameObject; }
+            foreach (var sp in Resources.FindObjectsOfTypeAll<Spawner>())
+            {
+                if (sp == null || sp.Spawn == null) continue;
+                foreach (var prefab in sp.Spawn)
+                {
+                    var n = prefab != null ? prefab.GetComponent<NPCCharacter>() : null;
+                    if (n != null && n.NPCKey == kind) { t = prefab; break; }
+                }
+                if (t != null) break;
+            }
+            // Not from a spawner here (a random visitor, an animal...): the game's own prefab - but never a second copy
+            // of someone this map already has (grandma, shopkeepers... their scripts start quests / remove duplicates).
+            if (t == null)
+            {
+                bool hereAlready = false;
+                foreach (var n in FindObjectsOfType<NPCCharacter>(true))
+                    if (n != null && n.NPCKey == kind && n.gameObject.scene == SceneManager.GetActiveScene() && !_copies.Contains(n)) { hereAlready = true; break; }
+                if (!hereAlready) t = GameTemplates.Find(kind);
+            }
+            _templates[kind] = t;
+            return t;
+        }
+
+        private NPCCharacter CreateCopy(string kind, Vector3 pos)
+        {
+            var template = TemplateFor(kind);
+            if (template == null)
+            {
+                if (_noTemplateLogged.Add(kind)) Plugin.Log.LogInfo($"Villager '{kind}' is only on the controller's screen; this map has its own (hidden by the game) or no prefab exists: not copied.");
+                return null;
+            }
+            try
+            {
+                if (_holder == null) { _holder = new GameObject("SanthaiCoop.VillagerHolder"); _holder.SetActive(false); DontDestroyOnLoad(_holder); }
+                var go = Instantiate(template, pos, template.transform.rotation, _holder.transform);
+                go.name = kind + " (co-op)";
+                var npc = go.GetComponent<NPCCharacter>();
+                if (npc == null) { Destroy(go); return null; }
+                var ai = go.GetComponent<AIController>();
+                if (ai != null) ai.enabled = false;
+                go.SetActive(true);
+                go.transform.SetParent(null, true);
+                SceneManager.MoveGameObjectToScene(go, SceneManager.GetActiveScene());
+                go.transform.position = pos;
+                npc.IsAlive = true;
+                if (!template.scene.IsValid()) GameTemplates.ReplaySpawnStart(go, kind);
+                GameTemplates.FixSize(go, kind);
+                _copies.Add(npc);
+                _local.Add(npc);
+                Plugin.Log.LogInfo($"Copied wandering villager '{kind}' (the map's controller has it, we didn't).");
+                return npc;
+            }
+            catch (System.Exception e) { Plugin.Log.LogWarning($"Villager copy '{kind}': {e.Message}"); return null; }
+        }
+
+        // ------------------------------------------------------------------ hold while someone talks to it
+
+        private static NPCCharacter _usedNpc;   // the villager we last talked to / used
+        private static float _usedAt;
+        private NPCCharacter _myHold;
+        private string _myHoldId;
+        private float _nextHoldSend;
+
+        /// <summary>id (controller's) -> who holds it -> until when.</summary>
+        private readonly Dictionary<string, Dictionary<ulong, float>> _holds = new Dictionary<string, Dictionary<ulong, float>>();
+        private class Frozen { public NPCCharacter Npc; public AIController Ai; public Rigidbody2D Body; public RigidbodyType2D BodyType; public bool AiWas; public Vector3 Pos; public int Face; }
+        private readonly Dictionary<string, Frozen> _frozen = new Dictionary<string, Frozen>();
+
+        /// <summary>NPCs the player talked to / a dialog points at: never hidden again in this map (dialog buttons talk to them).</summary>
+        private static readonly HashSet<NPCCharacter> _pinned = new HashSet<NPCCharacter>();
+
+        internal static void Pin(GameObject go)
+        {
+            if (go == null) return;
+            var npc = go.GetComponentInParent<NPCCharacter>();
+            if (npc == null) return;
+            _pinned.Add(npc);
+            if (!npc.gameObject.activeSelf && Instance != null && Instance._hidden.Remove(npc))
+            {
+                npc.gameObject.SetActive(true);
+                Plugin.Log.LogInfo($"Showing {npc.NPCKey} again (a dialog uses it).");
+            }
+        }
+
+        internal static void OnUsed(Component c)
+        {
+            if (c == null) return;
+            var npc = c.GetComponentInParent<NPCCharacter>();
+            if (npc == null) return;
+            Pin(npc.gameObject);
+            if (!IsVillager(npc)) return;
+            _usedNpc = npc; _usedAt = Time.unscaledTime;
+        }
+
+        /// <summary>The villager we're using: from talking to it (or opening its shop...) until its window closes.</summary>
+        private static NPCCharacter TalkingTo()
+        {
+            if (_usedNpc == null) return null;
+            var hud = Santhai.HUD;
+            bool busy = false;
+            try { busy = hud != null && (hud.IsTalking() || hud.IsSelling() || PlayerSync.GameUiCovering); } catch { }
+            if (busy) _usedAt = Time.unscaledTime;
+            else if (Time.unscaledTime - _usedAt > 1.5f) { _usedNpc = null; return null; } // window closed (1.5 s to open)
+            return _usedNpc.gameObject.activeInHierarchy ? _usedNpc : null;
+        }
+
+        /// <summary>The controller's id for one of our villagers; for one we don't follow (yet): its kind, found there by place.</summary>
+        private string ControllerIdOf(NPCCharacter npc, bool control)
+        {
+            if (control) return IdOf(npc);
+            foreach (var kv in _following) if (kv.Value.Npc == npc) return kv.Key;
+            return npc.NPCKey + "#?";
+        }
+
+        private void TickMyHold(bool control)
+        {
+            var s = CoopSession.Instance;
+            if (s == null) return;
+            var npc = TalkingTo();
+            string id = npc != null && npc.gameObject.scene == SceneManager.GetActiveScene() ? ControllerIdOf(npc, control) : null;
+            if (id != _myHoldId)
+            {
+                if (_myHoldId != null) SetHold(_myHoldId, false, control);
+                _myHoldId = id; _myHold = npc; _nextHoldSend = 0f;
+            }
+            if (_myHoldId != null && Time.unscaledTime >= _nextHoldSend)
+            {
+                if (_nextHoldSend == 0f) Plugin.Log.LogInfo($"Talking to {_myHold?.NPCKey} -> it holds still for everyone ({(control ? "we control this map" : "asking the map's controller")}).");
+                _nextHoldSend = Time.unscaledTime + 0.5f;
+                SetHold(_myHoldId, true, control);
+            }
+        }
+
+        private void SetHold(string id, bool on, bool control)
+        {
+            var s = CoopSession.Instance;
+            if (control) { Hold(s.Me.m_SteamID, id, on); return; }
+            using var w = Protocol.BeginOwned(MsgType.VillagerHold, s.Me.m_SteamID, out var ms);
+            w.Write(HomeMaps.Current);
+            w.Write(id);
+            w.Write(on);
+            var at = _myHold != null ? _myHold.transform.position : Vector3.zero;
+            w.Write(at.x); w.Write(at.y);
+            w.Flush();
+            s.SendOwned(ms.ToArray(), reliable: true);
+        }
+
+        internal void ReceiveHold(ulong owner, byte[] data)
+        {
+            try
+            {
+                using var r = Protocol.OpenPayload(data);
+                string scene = r.ReadString(), id = r.ReadString();
+                bool on = r.ReadBoolean();
+                var at = new Vector2(r.ReadSingle(), r.ReadSingle());
+                if (scene != HomeMaps.Current) return;
+                if (MonsterSync.PuppetMode) return; // only the map's controller holds villagers
+                if (id.EndsWith("#?"))
+                {
+                    // They talk to one they haven't paired yet: the nearest of that kind here.
+                    string kind = KindOf(id); NPCCharacter best = null; float bd = 4f;
+                    foreach (var n in _local)
+                    {
+                        if (n == null || n.NPCKey != kind) continue;
+                        float d = Vector2.Distance(n.transform.position, at);
+                        if (d < bd) { bd = d; best = n; }
+                    }
+                    if (best == null) return;
+                    id = IdOf(best);
+                }
+                if (on && !_holds.ContainsKey(id)) Plugin.Log.LogInfo($"{CoopSession.Instance?.NameOf(new Steamworks.CSteamID(owner))} talks to {KindOf(id)}: holding it still.");
+                Hold(owner, id, on);
+            }
+            catch (System.Exception e) { Plugin.Log.LogWarning($"Villager hold: {e.Message}"); }
+        }
+
+        private void Hold(ulong who, string id, bool on)
+        {
+            if (!_holds.TryGetValue(id, out var by)) _holds[id] = by = new Dictionary<ulong, float>();
+            if (on) by[who] = Time.unscaledTime + 2f; // refreshed every 0.5 s while talking
+            else by.Remove(who);
+        }
+
+        /// <summary>Controller: villagers someone is talking to stand still (and so they do on every screen).</summary>
+        private void ApplyHolds()
+        {
+            float now = Time.unscaledTime;
+            var held = new HashSet<string>();
+            foreach (var kv in _holds)
+            {
+                foreach (var who in new List<ulong>(kv.Value.Keys)) if (kv.Value[who] < now) kv.Value.Remove(who);
+                if (kv.Value.Count > 0) held.Add(kv.Key);
+            }
+            foreach (var id in held)
+            {
+                if (_frozen.ContainsKey(id)) continue;
+                NPCCharacter npc = null;
+                foreach (var n in _local) if (n != null && IdOf(n) == id) { npc = n; break; }
+                if (npc == null) continue;
+                var f = new Frozen { Npc = npc, Ai = npc.GetComponent<AIController>(), Body = npc.GetComponent<Rigidbody2D>(), Pos = npc.transform.position, Face = npc.FaceDir };
+                if (f.Ai != null) { f.AiWas = f.Ai.enabled; f.Ai.enabled = false; }
+                if (f.Body != null) { f.BodyType = f.Body.bodyType; f.Body.velocity = Vector2.zero; f.Body.bodyType = RigidbodyType2D.Kinematic; }
+                NpcPose.Apply(npc, f.Face, 0f);
+                _frozen[id] = f;
+                Plugin.Log.LogInfo($"Villager {npc.NPCKey} holds still (someone is talking to it).");
+            }
+            List<string> free = null;
+            foreach (var kv in _frozen)
+            {
+                if (held.Contains(kv.Key) && kv.Value.Npc != null)
+                {
+                    // Whatever the game's scripts try, it stays where it was talked to.
+                    var fr = kv.Value;
+                    if (fr.Ai != null && fr.Ai.enabled) fr.Ai.enabled = false;
+                    fr.Npc.transform.position = fr.Pos;
+                    if (fr.Body != null) { fr.Body.position = fr.Pos; fr.Body.velocity = Vector2.zero; }
+                    continue;
+                }
+                (free ??= new List<string>()).Add(kv.Key);
+            }
+            if (free != null) foreach (var id in free) Unfreeze(id);
+        }
+
+        private void Unfreeze(string id)
+        {
+            if (!_frozen.TryGetValue(id, out var f)) return;
+            _frozen.Remove(id);
+            if (f.Npc == null) return;
+            if (f.Ai != null) f.Ai.enabled = f.AiWas || f.Ai.enabled;
+            if (f.Body != null) f.Body.bodyType = f.BodyType;
+            NpcPose.Release(f.Npc);
+        }
+
+        private void ReleaseHolds()
+        {
+            if (_frozen.Count == 0) return;
+            foreach (var id in new List<string>(_frozen.Keys)) Unfreeze(id);
+        }
+
+        [HarmonyPatch]
+        private static class HoldPatches
+        {
+            [HarmonyPostfix, HarmonyPatch(typeof(InteractiveTrigger), nameof(InteractiveTrigger.DoActive))]
+            private static void AfterDoActive(InteractiveTrigger __instance)
+            {
+                try
+                {
+                    OnUsed(__instance.transform);
+                    if (__instance.Self != null) OnUsed(__instance.Self.transform);
+                    if (__instance.Target != null) OnUsed(__instance.Target.transform);
+                }
+                catch { }
+            }
+
+            /// <summary>A dialog button sends its message to the NPC: make sure that NPC is there to get it.</summary>
+            [HarmonyPrefix, HarmonyPatch(typeof(GUIDialog), nameof(GUIDialog.CallAction))]
+            private static void BeforeCallAction(GUIDialog __instance) { try { Pin(__instance.NPCObject); } catch { } }
+
+            [HarmonyPrefix, HarmonyPatch(typeof(GUIDialog), nameof(GUIDialog.ReadDialog))]
+            private static void BeforeReadDialog(GUIDialog __instance)
+            {
+                try { Pin(__instance.NPCObject); Pin(Santhai.CurrentTalkingTo); } catch { }
+            }
+
+            /// <summary>An NPC's speech bubble is its own object: hide it while its owner can't be seen.</summary>
+            [HarmonyPostfix, HarmonyPatch(typeof(ChatBox), "Update")]
+            private static void AfterChatBox(ChatBox __instance)
+            {
+                try
+                {
+                    var owner = __instance.Owner;
+                    if (owner == null || !__instance.gameObject.activeSelf) return;
+                    var npc = owner.GetComponent<NPCCharacter>();
+                    bool hidden = !owner.activeInHierarchy || (npc != null && Instance != null && Instance._hidden.Contains(npc)) || !Visible(owner);
+                    if (hidden) __instance.SetVisible(false);
+                }
+                catch { }
+            }
+
+            private static readonly Dictionary<int, (float at, bool visible)> _visibleCache = new Dictionary<int, (float, bool)>();
+
+            private static bool Visible(GameObject go)
+            {
+                int id = go.GetInstanceID();
+                if (_visibleCache.TryGetValue(id, out var c) && Time.unscaledTime - c.at < 0.5f) return c.visible;
+                bool v = false;
+                foreach (var r in go.GetComponentsInChildren<SpriteRenderer>())
+                    if (r.enabled && r.color.a > 0.05f && r.sprite != null) { v = true; break; }
+                if (_visibleCache.Count > 300) _visibleCache.Clear();
+                _visibleCache[id] = (Time.unscaledTime, v);
+                return v;
+            }
+
+            [HarmonyPostfix, HarmonyPatch(typeof(PlayerHUD), nameof(PlayerHUD.OpenNPCDialogByNPC))]
+            private static void AfterDialog(GameObject npc) { try { if (npc != null) OnUsed(npc.transform); } catch { } }
+
+            [HarmonyPostfix, HarmonyPatch(typeof(PlayerHUD), nameof(PlayerHUD.OpenNPCInventory))]
+            private static void AfterShop(GameObject npc) { try { if (npc != null) OnUsed(npc.transform); } catch { } }
+
+            [HarmonyPostfix, HarmonyPatch(typeof(PlayerHUD), nameof(PlayerHUD.OpenGive))]
+            private static void AfterGive(GameObject npc) { try { if (npc != null) OnUsed(npc.transform); } catch { } }
+
+            [HarmonyPostfix, HarmonyPatch(typeof(PlayerHUD), nameof(PlayerHUD.OpenGiveNPC))]
+            private static void AfterGiveNpc(GameObject npc) { try { if (npc != null) OnUsed(npc.transform); } catch { } }
+
+            [HarmonyPostfix, HarmonyPatch(typeof(PlayerHUD), nameof(PlayerHUD.OnFocusObject), typeof(GameObject))]
+            private static void AfterFocus(GameObject obj) { try { if (obj != null) OnUsed(obj.transform); } catch { } }
+
+            [HarmonyPostfix, HarmonyPatch(typeof(InteractiveTriggerClick), nameof(InteractiveTriggerClick.DoActive))]
+            private static void AfterClickActive(InteractiveTriggerClick __instance)
+            {
+                try { OnUsed(__instance.transform); } catch { }
+            }
+        }
+    }
+}

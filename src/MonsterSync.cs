@@ -36,6 +36,13 @@ namespace SanthaiCoop
 
         // ---- friend
         private readonly Dictionary<int, Puppet> _puppets = new Dictionary<int, Puppet>();
+
+        /// <summary>Controller: the monsters we report (net id -> ours).</summary>
+        internal IEnumerable<KeyValuePair<int, NPCCharacter>> ControlledMonsters
+        {
+            get { foreach (var kv in _byNetId) if (kv.Value != null && kv.Value.IsAlive && kv.Value.gameObject.activeInHierarchy) yield return kv; }
+        }
+        internal IEnumerable<NPCCharacter> PuppetNpcs { get { foreach (var p in _puppets.Values) if (p != null && p.Npc != null) yield return p.Npc; } }
         private readonly Dictionary<string, GameObject> _templates = new Dictionary<string, GameObject>();
         private float _nextLocalSweep;
 
@@ -55,7 +62,8 @@ namespace SanthaiCoop
             public Animator Anim;
             public Rigidbody2D Body;
             public Vector3 Target;
-            public float Face = 1f;
+            public int Face;
+            public float Speed;
             public int StateHash;
             public float LastSeen;
             public float Hp, HpMax;
@@ -88,7 +96,7 @@ namespace SanthaiCoop
             if (s == null || !s.InLobby || !CoopFlow.InSharedWorld || Santhai.IsLoadingScene || PlayerSync.Instance == null) return;
             _me = s.Me.m_SteamID;
             _others.Clear();
-            PlayerSync.Instance.OthersInScene(SceneManager.GetActiveScene().name, _others);
+            PlayerSync.Instance.OthersInScene(HomeMaps.Current, _others);
             if (_others.Count == 0) return;
             // Whoever entered the map first keeps it (their monsters stay); near-ties go to the host, then the lowest ID.
             ulong host = s.HostId.m_SteamID;
@@ -101,6 +109,35 @@ namespace SanthaiCoop
                 if (earlier || (tie && (id == host || (best != host && id < best)))) { best = id; bestAt = at; }
             }
             MapController = best;
+            if (best != _loggedController || SceneManager.GetActiveScene().handle != _loggedControllerScene)
+            {
+                _loggedController = best; _loggedControllerScene = SceneManager.GetActiveScene().handle;
+                Plugin.Log.LogInfo($"Map {HomeMaps.Current}: monsters/villagers controlled by " +
+                                   (best == _me ? "us" : s.NameOf(new Steamworks.CSteamID(best))) + $" (players here: {_others.Count + 1}).");
+            }
+        }
+
+        private static ulong _loggedController;
+        private static int _loggedControllerScene = -1;
+
+        // ---- verbose: what is sent / shown, logged whenever the set of kinds changes (at most every 5 s)
+        private static string _lastSentSig = "", _lastShownSig = "";
+        private static float _nextSigLog;
+
+        internal static string KindsOf(IEnumerable<string> keys)
+        {
+            var c = new SortedDictionary<string, int>();
+            foreach (var k in keys) { c.TryGetValue(k ?? "?", out int n); c[k ?? "?"] = n + 1; }
+            var sb = new System.Text.StringBuilder();
+            foreach (var kv in c) sb.Append(kv.Key).Append(kv.Value > 1 ? "x" + kv.Value : "").Append(' ');
+            return sb.Length == 0 ? "(none)" : sb.ToString().TrimEnd();
+        }
+
+        private static void LogSet(ref string last, string what)
+        {
+            if (what == last || Time.unscaledTime < _nextSigLog) return;
+            last = what; _nextSigLog = Time.unscaledTime + 5f;
+            Plugin.Log.LogInfo(what);
         }
 
         /// <summary>We are standing in a map with someone who controls its monsters: show theirs.</summary>
@@ -174,8 +211,11 @@ namespace SanthaiCoop
                 list.Add((id, npc));
             }
 
-            string scene = SceneManager.GetActiveScene().name;
+            string scene = HomeMaps.Current;
             var s = CoopSession.Instance;
+            var sentKeys = new List<string>();
+            foreach (var (_, npc) in list) sentKeys.Add(TemplateKey(npc));
+            LogSet(ref _lastSentSig, $"Sending monsters in {scene}: {KindsOf(sentKeys)}");
             for (int start = 0; start < list.Count || start == 0; start += PerMessage)
             {
                 int n = Mathf.Min(PerMessage, list.Count - start);
@@ -189,7 +229,7 @@ namespace SanthaiCoop
                     w.Write(id);
                     w.Write(TemplateKey(npc));
                     w.Write(t.position.x); w.Write(t.position.y); w.Write(t.position.z);
-                    w.Write((sbyte)(t.localScale.x < 0 ? -1 : 1));
+                    NpcPose.Write(w, npc);
                     var anim = npc.animator;
                     if (anim != null && anim.isActiveAndEnabled && anim.layerCount > 0)
                     {
@@ -213,7 +253,7 @@ namespace SanthaiCoop
             if (!HostMode) return;
             using var r = Protocol.OpenPayload(data);
             if (r.ReadUInt64() != _me) return;                        // meant for another map's controller
-            if (r.ReadString() != SceneManager.GetActiveScene().name) return;
+            if (r.ReadString() != HomeMaps.Current) return;
             int netId = r.ReadInt32();
             float amount = r.ReadSingle();
             if (!_byNetId.TryGetValue(netId, out var npc) || npc == null || !npc.IsAlive || amount <= 0f) return;
@@ -221,6 +261,7 @@ namespace SanthaiCoop
             AddHitter(netId, from);
             float before = npc.HealthPoint;
             float after = before - amount;
+            if (after < 1f) after = 0f; // a sliver of HP left = dead (the game shows whole numbers anyway)
             if (after <= 0f) _remoteKiller[netId] = from; // must be known before the game hands out loot
             if (_remoteHitLogs++ < 10)
                 Plugin.Log.LogInfo($"{CoopSession.Instance?.NameOf(new Steamworks.CSteamID(from))} hit {TemplateKey(npc)} for {amount:0} ({before:0} -> {Mathf.Max(after, 0f):0})");
@@ -229,7 +270,12 @@ namespace SanthaiCoop
                 // Through the game's own damage code: hit animation, damage number, the monster turns to fight, and its
                 // "recently hit" timers start (otherwise it heals straight back). Then set the exact HP the hitter dealt.
                 var pkg = new DamagePackage { Damage = amount, MinimumDamage = amount, PureDamage = true, ActionAfterHit = true, Team = -1 };
-                npc.ApplyDamage(pkg);
+                RemoteHitFrom = from; // the hit effect we pass on is theirs
+                try { npc.ApplyDamage(pkg); } finally { RemoteHitFrom = 0; }
+                // It fights back against whoever hit it (their stand-in here), not us.
+                var proxy = PlayerProxies.ProxyOf(from);
+                var ai = npc != null ? npc.GetComponent<AIController>() : null;
+                if (proxy != null && ai != null && npc.IsAlive) ai.ApplyTarget(proxy);
                 if (npc != null && npc.IsAlive)
                 {
                     npc.HealthPoint = after;
@@ -239,6 +285,25 @@ namespace SanthaiCoop
             catch (System.Exception e) { Plugin.Log.LogWarning($"Remote hit on {npc.name} failed: {e.Message}"); }
         }
         private int _remoteHitLogs;
+
+        /// <summary>Set while a friend's hit is being applied to one of our monsters.</summary>
+        internal static ulong RemoteHitFrom;
+
+        /// <summary>The killing blow's effect goes out after the death: remember who just died (controller: instance -> net id;
+        /// others: net id -> our copy).</summary>
+        private readonly Dictionary<int, int> _justDied = new Dictionary<int, int>();
+        private readonly Dictionary<int, NPCCharacter> _deadCopies = new Dictionary<int, NPCCharacter>();
+
+        internal NPCCharacter CopyForFx(int netId) =>
+            PuppetNpc(netId) ?? (_deadCopies.TryGetValue(netId, out var n) && n != null ? n : null);
+
+        /// <summary>Controller: one of our shared monsters just took a hit: the others in this map see it too.</summary>
+        internal void OnControllerDamaged(NPCCharacter npc, float lost, DamagePackage dm)
+        {
+            if (!HostMode || npc == null) return;
+            if (!_netIdByInstance.TryGetValue(npc.GetInstanceID(), out int netId) && !_justDied.TryGetValue(npc.GetInstanceID(), out netId)) return;
+            FxSync.SendMonsterHit(netId, lost, dm != null && dm.LevelDamage > 0, RemoteHitFrom != 0 ? RemoteHitFrom : _me);
+        }
 
         private void AddHitter(int netId, ulong who)
         {
@@ -299,7 +364,7 @@ namespace SanthaiCoop
             ulong killer = _remoteKiller.TryGetValue(netId, out var k) ? k : s.Me.m_SteamID;
 
             using var w = Protocol.BeginOwned(MsgType.MonsterDeath, _me, out var ms);
-            w.Write(SceneManager.GetActiveScene().name);
+            w.Write(HomeMaps.Current);
             w.Write(netId);
             w.Write(killer);
             var hitters = _hitters.TryGetValue(netId, out var hs) ? hs : new HashSet<ulong> { killer };
@@ -311,6 +376,8 @@ namespace SanthaiCoop
 
             _byNetId.Remove(netId);
             _netIdByInstance.Remove(npc.GetInstanceID());
+            if (_justDied.Count > 50) _justDied.Clear();
+            _justDied[npc.GetInstanceID()] = netId;
             _hitters.Remove(netId);
         }
 
@@ -342,11 +409,12 @@ namespace SanthaiCoop
             {
                 using var r = Protocol.OpenPayload(data);
                 string scene = r.ReadString();
-                if (scene != SceneManager.GetActiveScene().name) return;
+                if (scene != HomeMaps.Current) return;
                 switch ((MsgType)data[0])
                 {
                     case MsgType.MonsterState: ReadStates(r); break;
                     case MsgType.MonsterDeath: ReadDeath(r); break;
+                    case MsgType.MonsterFx: FxSync.ReadMonsterHit(r, CopyForFx); break;
                 }
             }
             catch (System.Exception e) { Plugin.Log.LogWarning($"Bad monster message: {e.Message}"); }
@@ -360,7 +428,7 @@ namespace SanthaiCoop
                 int id = r.ReadInt32();
                 string key = r.ReadString();
                 var pos = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
-                float face = r.ReadSByte();
+                NpcPose.Read(r, out int face, out float speed);
                 int hash = r.ReadInt32();
                 float time = r.ReadSingle();
                 float hp = r.ReadSingle(), hpMax = r.ReadSingle();
@@ -375,6 +443,7 @@ namespace SanthaiCoop
                 }
                 p.Target = pos;
                 p.Face = face;
+                p.Speed = speed;
                 p.LastSeen = Time.unscaledTime;
                 p.Hp = hp; p.HpMax = hpMax;
                 if (p.Anim != null && hash != 0 && hash != p.StateHash && p.Anim.isActiveAndEnabled)
@@ -395,6 +464,8 @@ namespace SanthaiCoop
             for (int i = 0; i < nh; i++) if (r.ReadUInt64() == s.Me.m_SteamID) rewardMe = true;
             if (!_puppets.TryGetValue(id, out var p) || p.Npc == null) return;
             _puppets.Remove(id);
+            if (_deadCopies.Count > 50) _deadCopies.Clear();
+            _deadCopies[id] = p.Npc;
             bool mine = killer == s.Me.m_SteamID;
             var npc = p.Npc;
             npc.LastHit = null; // EXP is handed out by OnSharedMonsterDead
@@ -413,8 +484,11 @@ namespace SanthaiCoop
 
         private Puppet CreatePuppet(int id, string key, Vector3 pos)
         {
+            // A monster that lives in this map first (it is fully set up and shows), the game's own prefab otherwise.
             CollectTemplates();
-            if (!_templates.TryGetValue(key, out var template) || template == null)
+            if ((!_templates.TryGetValue(key, out var template) || template == null) && (template = GameTemplates.Find(key)) != null)
+                _templates[key] = template;
+            if (template == null)
             {
                 if (_missingLogged.Add(key)) Plugin.Log.LogWarning($"Monster '{key}' from the host has no match in this map; not shown.");
                 return null;
@@ -435,6 +509,8 @@ namespace SanthaiCoop
             SceneManager.MoveGameObjectToScene(go, SceneManager.GetActiveScene());
             go.transform.position = pos;
             npc.IsAlive = true;
+            if (!template.scene.IsValid()) GameTemplates.ReplaySpawnStart(go, key);
+            GameTemplates.FixSize(go, key);
             _created++;
             if (_createdKeys.Add(key)) Plugin.Log.LogInfo($"Showing host monster '{key}' (from {(template.scene.IsValid() ? "this map" : "game data")}).");
             return new Puppet { NetId = id, Key = key, Npc = npc, Anim = npc.animator, Body = body, Target = pos, LastSeen = Time.unscaledTime };
@@ -491,6 +567,11 @@ namespace SanthaiCoop
                 }
             }
 
+            var shownKeys = new List<string>();
+            foreach (var p0 in _puppets.Values) if (p0 != null && p0.Npc != null) shownKeys.Add(p0.Key);
+            LogSet(ref _lastShownSig, $"Showing monsters from the map's controller: {KindsOf(shownKeys)}" +
+                                      (_missingLogged.Count > 0 ? " | can't show: " + string.Join(" ", _missingLogged) : ""));
+
             float k = 1f - Mathf.Exp(-15f * Time.deltaTime);
             List<int> gone = null;
             foreach (var kv in _puppets)
@@ -512,8 +593,7 @@ namespace SanthaiCoop
                 var t = p.Npc.transform;
                 t.position = Vector3.Distance(t.position, p.Target) > 6f ? p.Target : Vector3.Lerp(t.position, p.Target, k);
                 if (p.Body != null) { p.Body.position = t.position; p.Body.velocity = Vector2.zero; }
-                var sc = t.localScale;
-                if (Mathf.Sign(sc.x) != Mathf.Sign(p.Face)) { sc.x = -sc.x; t.localScale = sc; }
+                NpcPose.Apply(p.Npc, p.Face, p.Speed);
                 p.Npc.HealthPointMax = p.HpMax;
                 p.Npc.HealthPoint = Mathf.Max(p.Hp, 0.01f);
             }
@@ -569,6 +649,7 @@ namespace SanthaiCoop
                 var ai = go.GetComponent<AIController>();
                 if (ai != null) ai.enabled = true;
                 if (p.Body != null) p.Body.bodyType = RigidbodyType2D.Dynamic;
+                NpcPose.Release(p.Npc);
                 p.Npc.HealthPointMax = p.HpMax;
                 p.Npc.HealthPoint = Mathf.Max(p.Hp, 1f);
                 p.Npc.IsAlive = true;
@@ -620,7 +701,7 @@ namespace SanthaiCoop
             if (s == null || !PuppetMode || amount <= 0f) return;
             using var w = Protocol.BeginOwned(MsgType.MonsterHit, s.Me.m_SteamID, out var ms);
             w.Write(MapController);
-            w.Write(SceneManager.GetActiveScene().name);
+            w.Write(HomeMaps.Current);
             w.Write(puppet.NetId);
             w.Write(amount);
             w.Flush();
@@ -636,7 +717,7 @@ namespace SanthaiCoop
         {
             if (_dumped) return;
             _dumped = true;
-            var sb = new StringBuilder($"NPCs in {SceneManager.GetActiveScene().name} (shared monster = *):\n");
+            var sb = new StringBuilder($"NPCs in {HomeMaps.Current} (shared monster = *):\n");
             foreach (var n in FindObjectsOfType<NPCCharacter>())
                 sb.Append(IsCreature(n) ? " * " : "   ").Append(KeyOf(n.gameObject))
                   .Append($" key={n.NPCKey} team={n.Team} tag={n.tag} pet={n.IsPet} hp={n.HealthPoint:0}/{n.HealthPointMax:0}\n");
@@ -663,10 +744,13 @@ namespace SanthaiCoop
         {
             try
             {
-                float lost = __state - __instance.HealthPoint;
+                float hpAfter = float.IsNaN(_unclampedHp) ? __instance.HealthPoint : _unclampedHp;
+                _unclampedHp = float.NaN;
+                float lost = __state - hpAfter; // full damage, even past 0 (the copy is held at 0.01)
                 if (lost <= 0f) return;
                 var puppet = __instance.GetComponent<MonsterPuppet>();
                 if (puppet != null) { MonsterSync.ReportHit(puppet, lost); return; }
+                if (__instance is NPCCharacter hitNpc) MonsterSync.Instance?.OnControllerDamaged(hitNpc, lost, dm);
                 // Host: remember that we (or our pet/ally) hit it, for the EXP share.
                 var player = Santhai.playerManager != null ? Santhai.playerManager.Player : null;
                 if (__instance is NPCCharacter npc && dm != null && dm.Attacker != null && player != null &&
@@ -680,8 +764,14 @@ namespace SanthaiCoop
         private static void BeforeHpChange(DamageManager __instance)
         {
             if (!MonsterSync.ApplyingDeath && __instance.HealthPoint <= 0f && __instance.GetComponent<MonsterPuppet>() != null)
-                __instance.HealthPoint = 0.01f; // wait for the host's word
+            {
+                _unclampedHp = __instance.HealthPoint; // the real damage still has to reach the controller
+                __instance.HealthPoint = 0.01f;        // wait for the controller's word
+            }
         }
+
+        /// <summary>The puppet's HP just before it was held at 0.01 (NaN = not held this hit).</summary>
+        private static float _unclampedHp = float.NaN;
 
         // ---- host: announce deaths (and who killed it)
 

@@ -157,7 +157,7 @@ namespace SanthaiCoop
             if (player != null)
             {
                 var t = player.transform;
-                w.Write(_scene);
+                w.Write(HomeMaps.MapIdOf(_scene));
                 w.Write(t.position.x); w.Write(t.position.y); w.Write(t.position.z);
                 w.Write((sbyte)(t.lossyScale.x < 0 ? -1 : 1));
 
@@ -391,6 +391,9 @@ namespace SanthaiCoop
                     into.Add((a.Owner, a.ArrivedAt));
         }
 
+        /// <summary>Another player's avatar here (null if not shown).</summary>
+        internal GameObject AvatarRoot(ulong owner) => _avatars.TryGetValue(owner, out var a) && a.Visible ? a.Root : null;
+
         public bool IsAlive(ulong owner) => !_avatars.TryGetValue(owner, out var a) || a.Alive;
 
         public bool TryGetPlayer(ulong owner, out string scene, out Vector3 position)
@@ -438,7 +441,7 @@ namespace SanthaiCoop
                 if (a.Owner == EchoOwner && !echo) { (dead ??= new List<ulong>()).Add(kv.Key); continue; }
                 if (Time.unscaledTime - a.LastStateTime > AvatarTimeout && a.LastStateTime > 0) { a.Destroy(); continue; }
 
-                bool show = player != null && a.HasPlayer && a.Scene == _scene && !Santhai.IsLoadingScene &&
+                bool show = player != null && a.HasPlayer && a.Scene == HomeMaps.MapIdOf(_scene) && !Santhai.IsLoadingScene &&
                             (a.Owner == EchoOwner || CoopFlow.InSharedWorld);
                 if (show && !a.EnsureBuilt(player)) show = false;
                 a.Tick(show, a.Owner == EchoOwner ? EchoOffset : Vector3.zero);
@@ -446,9 +449,34 @@ namespace SanthaiCoop
             if (dead != null) foreach (var id in dead) { _avatars[id].Destroy(); _avatars.Remove(id); _appearanceCache.Remove(id); }
         }
 
+        /// <summary>
+        /// A game panel covers the world (bag, map, settings, quests, a dialog...): name tags and chat bubbles are
+        /// drawn on top of everything, so they hide meanwhile (same panels the game pauses for).
+        /// </summary>
+        internal static bool GameUiCovering
+        {
+            get
+            {
+                var hud = Santhai.HUD;
+                if (hud == null) return false;
+                try
+                {
+                    return (hud.inventory1 != null && hud.inventory1.gameObject.activeSelf) ||
+                           (hud.MiniMap != null && hud.MiniMap.gameObject.activeSelf) ||
+                           (hud.InGameSetting != null && hud.InGameSetting.gameObject.activeSelf) ||
+                           (hud.QuestLoader != null && hud.QuestLoader.gameObject.activeSelf) ||
+                           (hud.RelationshipLoader != null && hud.RelationshipLoader.gameObject.activeSelf) ||
+                           (hud.CompletedThings != null && hud.CompletedThings.gameObject.activeSelf) ||
+                           (hud.HairShop != null && hud.HairShop.gameObject.activeSelf) ||
+                           hud.IsDialogOpenned();
+                }
+                catch { return false; }
+            }
+        }
+
         private void OnGUI()
         {
-            if (_avatars.Count == 0) return;
+            if (_avatars.Count == 0 || GameUiCovering) return;
             var cam = Camera.main;
             if (cam == null) return;
 

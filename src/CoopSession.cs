@@ -205,8 +205,77 @@ namespace SanthaiCoop
 
         public int PlayerCount => InLobby ? Members.Count + 1 : 0;
 
+        // "Invited only" is an invisible lobby (not a private one): nobody sees it, but the join code still works.
         private ELobbyType CurrentLobbyType =>
-            FriendsCanJoin ? ELobbyType.k_ELobbyTypeFriendsOnly : ELobbyType.k_ELobbyTypePrivate;
+            FriendsCanJoin ? ELobbyType.k_ELobbyTypeFriendsOnly : ELobbyType.k_ELobbyTypeInvisible;
+
+        // ---------------------------------------------------------------- join code
+
+        private const string LobbyKeySecret = "join_secret";
+        private const string CodeChars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no 0/O, 1/I
+        private string _codeSecret;
+
+        private static string NewSecret()
+        {
+            var rnd = new System.Random();
+            return new string(new[] { CodeChars[rnd.Next(32)], CodeChars[rnd.Next(32)] });
+        }
+
+        private static string Base32(ulong v, int digits)
+        {
+            var c = new char[digits];
+            for (int i = digits - 1; i >= 0; i--) { c[i] = CodeChars[(int)(v & 31)]; v >>= 5; }
+            return new string(c);
+        }
+
+        private static bool FromBase32(string s, out ulong v)
+        {
+            v = 0;
+            foreach (char ch in s)
+            {
+                int d = CodeChars.IndexOf(ch);
+                if (d < 0) return false;
+                v = (v << 5) | (uint)d;
+            }
+            return true;
+        }
+
+        /// <summary>A normal Steam lobby id: public universe, chat account, lobby + matchmaking-lobby instance flags, 32-bit account.</summary>
+        private static ulong LobbyIdOf(uint account) => (1UL << 56) | (8UL << 52) | (0x60000UL << 32) | account;
+
+        /// <summary>Host: the code friends type to join this world (shown in the Multiplayer panel), e.g. ABC-DEF-GHJ.</summary>
+        public string JoinCode
+        {
+            get
+            {
+                if (!IsHost) return "";
+                string secret = SteamMatchmaking.GetLobbyData(Lobby, LobbyKeySecret);
+                if (string.IsNullOrEmpty(secret)) return "";
+                ulong id = Lobby.m_SteamID;
+                string raw = LobbyIdOf((uint)(id & 0xFFFFFFFF)) == id ? Base32(id & 0xFFFFFFFF, 7) : Base32(id, 13);
+                raw += secret;
+                var sb = new System.Text.StringBuilder();
+                for (int i = 0; i < raw.Length; i++) { if (i > 0 && i % 3 == 0) sb.Append('-'); sb.Append(raw[i]); }
+                return sb.ToString();
+            }
+        }
+
+        /// <summary>Friend: join the world whose code the host gave us. False when the code can't be right.</summary>
+        public bool JoinByCode(string code)
+        {
+            if (!SteamReady || Busy || string.IsNullOrEmpty(code)) return false;
+            var clean = new System.Text.StringBuilder();
+            foreach (char ch in code.ToUpperInvariant())
+                if (char.IsLetterOrDigit(ch)) clean.Append(ch);
+            string s = clean.ToString();
+            if (s.Length != 9 && s.Length != 15) return false;
+            if (!FromBase32(s.Substring(0, s.Length - 2), out ulong v)) return false;
+            ulong lobby = s.Length == 9 ? LobbyIdOf((uint)v) : v;
+            AddEvent("กำลังเข้าโลกด้วยโค้ด...");
+            _codeSecret = s.Substring(s.Length - 2);
+            Join(new CSteamID(lobby));
+            return true;
+        }
 
         public void SetMaxPlayers(int value)
         {
@@ -295,6 +364,7 @@ namespace SanthaiCoop
             SteamMatchmaking.SetLobbyData(lobby, LobbyKeyMod, Plugin.ProtocolVersion.ToString());
             SteamMatchmaking.SetLobbyData(lobby, "mod_version", Plugin.Version);
             SteamMatchmaking.SetLobbyData(lobby, "host_name", SteamFriends.GetPersonaName());
+            SteamMatchmaking.SetLobbyData(lobby, LobbyKeySecret, NewSecret());
             // LobbyEnter_t follows automatically for the creator.
         }
 
@@ -309,9 +379,19 @@ namespace SanthaiCoop
             Busy = false;
             var lobby = new CSteamID(data.m_ulSteamIDLobby);
             var response = (EChatRoomEnterResponse)data.m_EChatRoomEnterResponse;
+            string codeSecret = _codeSecret;
+            _codeSecret = null;
             if (response != EChatRoomEnterResponse.k_EChatRoomEnterResponseSuccess)
             {
-                AddEvent($"Could not join lobby: {response}");
+                AddEvent(codeSecret != null
+                    ? $"เข้าด้วยโค้ดไม่ได้ ({response}) - โค้ดผิด หรือ host ปิดโลกไปแล้ว"
+                    : $"Could not join lobby: {response}");
+                return;
+            }
+            if (codeSecret != null && SteamMatchmaking.GetLobbyData(lobby, LobbyKeySecret) != codeSecret)
+            {
+                SteamMatchmaking.LeaveLobby(lobby);
+                AddEvent("โค้ดไม่ถูกต้อง - ลองตรวจโค้ดกับ host อีกครั้ง");
                 return;
             }
 
@@ -325,7 +405,8 @@ namespace SanthaiCoop
                     string ver = SteamMatchmaking.GetLobbyData(lobby, "mod_version");
                     AddEvent(string.IsNullOrEmpty(theirs)
                         ? "That lobby is not a Santhai Co-op lobby."
-                        : $"Mod version mismatch: host has {ver}, you have {Plugin.Version}. Update so both match.");
+                        : $"Mod version mismatch: host has {ver}, you have {Plugin.Version}. Update so both match. " +
+                          $"(เวอร์ชัน mod ไม่ตรงกัน: host ใช้ {ver} คุณใช้ {Plugin.Version} - ลงเวอร์ชันเดียวกันก่อน)");
                     return;
                 }
             }
@@ -412,6 +493,7 @@ namespace SanthaiCoop
                             PlayerSync.Instance?.OnPeerReady(from);
                             MpWorlds.OnPeerReady(from);
                             if (IsHost) WorldObjectSync.SendRecords(from);
+                            if (IsHost) PlacedSync.SendFull(from);
                         }
                     }
                     break;
@@ -431,6 +513,10 @@ namespace SanthaiCoop
 
                 case MsgType.CharOffer:
                     if (!IsHost && from == HostId && IsReady(peer)) MpWorlds.OnCharOffer(from.m_SteamID, data);
+                    break;
+
+                case MsgType.PlacedFull:
+                    if (!IsHost && from == HostId && IsReady(peer)) PlacedSync.OnFull(data);
                     break;
 
                 case MsgType.MoneyDelta:
@@ -455,6 +541,18 @@ namespace SanthaiCoop
 
                 case MsgType.CharUpload:
                     if (IsHost && IsReady(peer)) MpWorlds.OnCharUpload(from.m_SteamID, data);
+                    break;
+
+                case MsgType.ChestAsk:
+                    if (IsHost && IsReady(peer)) ChestSync.OnAsk(from, data);
+                    break;
+
+                case MsgType.ItemAsk:
+                    if (IsHost && IsReady(peer)) GroundItemSync.OnAsk(from, data);
+                    break;
+
+                case MsgType.CorpseAsk:
+                    if (IsHost && IsReady(peer)) CorpseSync.OnAsk(from, data);
                     break;
 
 
@@ -488,13 +586,32 @@ namespace SanthaiCoop
             {
                 case MsgType.Chat: CoopChat.Instance?.Receive(owner, data); break;
                 case MsgType.ItemSpawn:
+                case MsgType.ItemMove:
+                case MsgType.ItemRest:
                 case MsgType.ItemTaken: GroundItemSync.Receive(owner, data); break;
                 case MsgType.ObjDestroyed:
                 case MsgType.ObjHit: WorldObjectSync.Receive(owner, data); break;
                 case MsgType.MonsterState:
-                case MsgType.MonsterDeath: MonsterSync.Instance?.OnAuthorityMessage(owner, data); break;
+                case MsgType.MonsterDeath:
+                case MsgType.MonsterFx: MonsterSync.Instance?.OnAuthorityMessage(owner, data); break;
+                case MsgType.PlayerFx: FxSync.ReceivePlayerFx(owner, data); break;
+                case MsgType.SleepState:
+                case MsgType.SleepNow: SleepSync.Receive(owner, data); break;
+                case MsgType.HouseState: HouseLevels.Receive(owner, data); break;
                 case MsgType.MonsterHit: MonsterSync.Instance?.OnRemoteHit(owner, data); break;
                 case MsgType.MonsterAttack: PlayerProxies.Receive(owner, data); break;
+                case MsgType.PlacedAdd:
+                case MsgType.PlacedRemove:
+                case MsgType.PlacedData: PlacedSync.Receive(owner, data); break;
+                case MsgType.VillagerState: VillagerSync.Instance?.Receive(owner, data); break;
+                case MsgType.VillagerHold: VillagerSync.Instance?.ReceiveHold(owner, data); break;
+                case MsgType.ChestData: ChestSync.Receive(owner, data); break;
+                case MsgType.BuffBoxes:
+                case MsgType.BuffBoxTaken: BuffBoxSync.Receive(owner, data); break;
+                case MsgType.Looks: LookSync.Receive(owner, data); break;
+                case MsgType.CorpseNew:
+                case MsgType.CorpseTake:
+                case MsgType.CorpseGone: CorpseSync.Receive(owner, data); break;
                 default: PlayerSync.Instance?.Receive(owner, data); break;
             }
         }

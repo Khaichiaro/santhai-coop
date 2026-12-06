@@ -75,7 +75,7 @@ namespace SanthaiCoop
             var scene = SceneManager.GetActiveScene();
             if (scene.handle == _appliedSceneHandle) return;
             _appliedSceneHandle = scene.handle;
-            if (!_records.TryGetValue(scene.name, out var list) || list.Count == 0) return;
+            if (!_records.TryGetValue(HomeMaps.Current, out var list) || list.Count == 0) return;
             int n = 0;
             foreach (var r in list)
             {
@@ -86,7 +86,7 @@ namespace SanthaiCoop
                 SilentDestroy(target, r.GameTime);
                 n++;
             }
-            if (n > 0) Plugin.Log.LogInfo($"Removed {n} object(s) other players destroyed in {scene.name}.");
+            if (n > 0) Plugin.Log.LogInfo($"Removed {n} object(s) other players destroyed in {HomeMaps.Current}.");
         }
 
         // ------------------------------------------------------------------ host: keep them with the world
@@ -229,7 +229,7 @@ namespace SanthaiCoop
         private static System.IO.BinaryWriter Begin(MsgType type, DamageManager dm, out System.IO.MemoryStream ms)
         {
             var w = Protocol.BeginOwned(type, CoopSession.Instance.Me.m_SteamID, out ms);
-            w.Write(SceneManager.GetActiveScene().name);
+            w.Write(HomeMaps.Current);
             w.Write(dm.UID ?? "");
             w.Write(KeyOf(dm.gameObject));
             var p = dm.transform.position;
@@ -240,7 +240,7 @@ namespace SanthaiCoop
         internal static void AnnounceDead(DamageManager dm)
         {
             if (Applying || ApplyingHit || !CoopFlow.InSharedWorld || !IsWorldObject(dm) || !dm.IsAlive) return;
-            string scene = SceneManager.GetActiveScene().name;
+            string scene = HomeMaps.Current;
             AddRecord(scene, dm.UID ?? "", KeyOf(dm.gameObject), dm.transform.position, Now);
             if (!Active) return;
             using var w = Begin(MsgType.ObjDestroyed, dm, out var ms);
@@ -270,7 +270,7 @@ namespace SanthaiCoop
                 var pos = new Vector2(r.ReadSingle(), r.ReadSingle());
                 if ((MsgType)data[0] == MsgType.ObjDestroyed)
                     AddRecord(scene, uid, key, pos, r.ReadInt64()); // remembered even if we're in another map
-                if (scene != SceneManager.GetActiveScene().name) return;
+                if (scene != HomeMaps.Current) return;
                 var target = Find(uid, key, pos);
                 if (target == null) return;
 

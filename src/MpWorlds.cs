@@ -24,7 +24,7 @@ namespace SanthaiCoop
         // ================================================================== registry
 
         [Serializable] internal class Member { public string SteamId; public string CharUid; public string Name; }
-        [Serializable] internal class HostWorld { public string Uid; public int MaxPlayers = 4; public bool SharedMoney; public List<Member> Members = new List<Member>(); }
+        [Serializable] internal class HostWorld { public string Uid; public int MaxPlayers = 4; public bool SharedMoney; public bool HouseNear = true; public List<Member> Members = new List<Member>(); }
         [Serializable] internal class GuestChar { public string Uid; public string WorldUid; public string HostSteamId; public string HostName; }
         [Serializable] private class Registry { public List<HostWorld> Worlds = new List<HostWorld>(); public List<GuestChar> Chars = new List<GuestChar>(); }
 
@@ -58,7 +58,7 @@ namespace SanthaiCoop
             catch (Exception e) { Plugin.Log.LogError($"Could not write {RegistryFile}: {e.Message}"); }
         }
 
-        // One record per line, tab-separated:  W uid maxPlayers sharedMoney | M worldUid steamId charUid name | G uid worldUid hostSteamId hostName
+        // One record per line, tab-separated:  W uid maxPlayers sharedMoney houseNear | M worldUid steamId charUid name | G uid worldUid hostSteamId hostName
         private const char Tab = (char)9;
         private static string Clean(string v) => (v ?? "").Replace(Tab, ' ').Replace((char)10, ' ').Replace((char)13, ' ');
 
@@ -67,7 +67,7 @@ namespace SanthaiCoop
             yield return "# Santhai Co-op multiplayer worlds (W = your world, M = a friend's character in it, G = your character in a friend's world)";
             foreach (var w in r.Worlds)
             {
-                yield return string.Join(Tab.ToString(), "W", w.Uid, w.MaxPlayers.ToString(), w.SharedMoney ? "1" : "0");
+                yield return string.Join(Tab.ToString(), "W", w.Uid, w.MaxPlayers.ToString(), w.SharedMoney ? "1" : "0", w.HouseNear ? "1" : "0");
                 foreach (var m in w.Members) yield return string.Join(Tab.ToString(), "M", w.Uid, m.SteamId, Clean(m.CharUid), Clean(m.Name));
             }
             foreach (var g in r.Chars) yield return string.Join(Tab.ToString(), "G", g.Uid, g.WorldUid, g.HostSteamId, Clean(g.HostName));
@@ -84,7 +84,7 @@ namespace SanthaiCoop
                 switch (f[0])
                 {
                     case "W":
-                        r.Worlds.Add(new HostWorld { Uid = Get(1), MaxPlayers = int.TryParse(Get(2), out int mp) ? mp : 4, SharedMoney = Get(3) == "1" });
+                        r.Worlds.Add(new HostWorld { Uid = Get(1), MaxPlayers = int.TryParse(Get(2), out int mp) ? mp : 4, SharedMoney = Get(3) == "1", HouseNear = Get(4) != "0" });
                         break;
                     case "M":
                         r.Worlds.FirstOrDefault(w => w.Uid == Get(1))?.Members.Add(new Member { SteamId = Get(2), CharUid = Get(3), Name = Get(4) });
@@ -184,8 +184,8 @@ namespace SanthaiCoop
             }
             else
             {
-                Reg.Worlds.Add(new HostWorld { Uid = uid, MaxPlayers = S != null ? S.MaxPlayers : 4, SharedMoney = Plugin.SharedMoneyDefault.Value });
-                S?.Log("Created a new multiplayer world.");
+                Reg.Worlds.Add(new HostWorld { Uid = uid, MaxPlayers = S != null ? S.MaxPlayers : 4, SharedMoney = Plugin.SharedMoneyDefault.Value, HouseNear = Plugin.HouseNearDefault.Value });
+                S?.Log($"Created a new multiplayer world ({(Plugin.HouseNearDefault.Value ? "houses side by side" : "a yard each")}, up to {(S != null ? S.MaxPlayers : 4)} players).");
             }
             SaveReg();
             EnsureOwnFile(uid);
@@ -386,6 +386,8 @@ namespace SanthaiCoop
                 _uploadAt = Time.unscaledTime + 1.5f;
             }
             WorldObjectSync.OnHostSaved(); // our world's destroyed objects (everyone's) go with our save
+            ChestSync.Save();
+            GroundItemSync.Save();
             // Host saved (e.g. walked into a house): everyone saves too, each with their own save screen.
             var s = S;
             if (s != null && s.IsHost && s.InLobby && CoopFlow.InSharedWorld && Time.unscaledTime - _lastSaveBroadcast > 5f)
@@ -554,14 +556,334 @@ namespace SanthaiCoop
                     {
                         Hide(__instance.BTplay); // a character in a friend's world: details only
                     }
+                    // Our multiplayer worlds: the name stays as the game shows it; the world's settings get their own box.
+                    var nameText = __instance.CharacterName;
+                    if (nameText != null)
+                    {
+                        string txt = nameText.text ?? "";
+                        int cut = txt.IndexOf('\n');
+                        if (cut >= 0) nameText.text = txt.Substring(0, cut); // left over from an older version
+                    }
+                    var world = hasSelection && !GuestInLobby ? WorldOf(list[i].UID) : null;
+                    ShowWorldBox(__instance, world);
                 }
-                catch { }
+                catch (Exception e) { if (_boxErrors++ < 3) Plugin.Log.LogWarning($"World info box: {e.Message}"); }
+            }
+
+            private static int _boxErrors;
+
+            // ---- "world settings" box to the right of the character's info panel
+
+            private static GameObject _worldBox;
+            private static UnityEngine.UI.Text _worldText;
+            private static GUICharacterStart _worldBoxFor;
+            private static string _worldBoxText;
+
+            private static void ShowWorldBox(GUICharacterStart page, HostWorld world)
+            {
+                var nameText = page.CharacterName;
+                if (nameText == null) return;
+                // The info panel the name sits in (CharacterInfoTab in the game).
+                var tab = nameText.rectTransform.parent as RectTransform;
+                if (tab == null) return;
+                if (_worldBoxFor != page || _worldBox == null)
+                {
+                    if (_worldBox != null) UnityEngine.Object.Destroy(_worldBox);
+                    _worldBoxFor = page;
+                    _worldBoxText = null;
+                    _worldBox = new GameObject("SanthaiCoop.WorldInfo", typeof(RectTransform), typeof(UnityEngine.UI.Image));
+                    var rt = (RectTransform)_worldBox.transform;
+                    rt.SetParent(tab.parent, false);
+                    rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+                    rt.pivot = new Vector2(0f, 0.5f); // grows right from its left edge, centred on the character
+                    var bg = _worldBox.GetComponent<UnityEngine.UI.Image>();
+                    var tabImg = tab.GetComponent<UnityEngine.UI.Image>();
+                    if (tabImg != null) { bg.sprite = tabImg.sprite; bg.type = tabImg.type; bg.color = tabImg.color; bg.pixelsPerUnitMultiplier = tabImg.pixelsPerUnitMultiplier; }
+                    else bg.color = new Color(0f, 0f, 0f, 0.6f);
+                    bg.raycastTarget = false;
+                    var textGo = new GameObject("Text", typeof(RectTransform), typeof(UnityEngine.UI.Text));
+                    var trt = (RectTransform)textGo.transform;
+                    trt.SetParent(rt, false);
+                    trt.anchorMin = Vector2.zero; trt.anchorMax = Vector2.one;
+                    trt.offsetMin = new Vector2(18f, 10f); trt.offsetMax = new Vector2(-18f, -10f);
+                    _worldText = textGo.GetComponent<UnityEngine.UI.Text>();
+                    _worldText.font = nameText.font;
+                    _worldText.fontSize = Mathf.Max(12, Mathf.RoundToInt(nameText.fontSize * 0.85f));
+                    _worldText.color = nameText.color;
+                    _worldText.alignment = TextAnchor.UpperLeft;
+                    _worldText.supportRichText = true;
+                    _worldText.lineSpacing = 1.2f; // room for Thai marks
+                    _worldText.horizontalOverflow = HorizontalWrapMode.Overflow;
+                    _worldText.verticalOverflow = VerticalWrapMode.Overflow;
+                    _worldText.raycastTarget = false;
+                    Plugin.Log.LogInfo($"World info box added next to {tab.name}.");
+                }
+                bool show = world != null && tab.gameObject.activeInHierarchy;
+                if (_worldBox.activeSelf != show) _worldBox.SetActive(show);
+                if (!show) return;
+
+                // To the right of the character model (it stands in the world: find it on screen).
+                var box = (RectTransform)_worldBox.transform;
+                var parent = (RectTransform)box.parent;
+                if (!PlaceRightOfModel(page, parent, box)) { _worldBox.SetActive(false); return; }
+
+                string names = "";
+                foreach (var m in world.Members) if (!string.IsNullOrEmpty(m.Name)) names += (names.Length > 0 ? ", " : "") + m.Name;
+                string text = "เงิน: " + (world.SharedMoney ? "ใช้ร่วมกัน" : "แยกกัน") + "\n" +
+                              "บ้าน: " + (world.HouseNear ? "ใกล้กัน" : "ไกลกัน") + "\n" +
+                              $"จำนวนคน: {world.MaxPlayers}" +
+                              (names.Length > 0 ? "\nเพื่อนในโลกนี้: " + names : "");
+                if (text == _worldBoxText) return;
+                _worldBoxText = text;
+                _worldText.text = text;
+                box.sizeDelta = new Vector2(_worldText.preferredWidth + 36f, _worldText.preferredHeight + 20f);
+            }
+
+            /// <summary>Puts the box's left edge just right of the character model, level with its middle.</summary>
+            private static bool PlaceRightOfModel(GUICharacterStart page, RectTransform parent, RectTransform box)
+            {
+                var model = page.Previewer != null ? page.Previewer.gameObject : null;
+                var cam = Camera.main;
+                if (model == null || cam == null) return false;
+                bool any = false;
+                var b = new Bounds();
+                foreach (var sr in model.GetComponentsInChildren<SpriteRenderer>())
+                {
+                    if (!sr.enabled || !sr.gameObject.activeInHierarchy || sr.sprite == null) continue;
+                    if (!any) { b = sr.bounds; any = true; } else b.Encapsulate(sr.bounds);
+                }
+                if (!any) return false;
+                var screen = cam.WorldToScreenPoint(new Vector3(b.max.x, b.center.y, b.center.z));
+                var canvas = parent.GetComponentInParent<Canvas>();
+                var uiCam = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.worldCamera : null;
+                if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(parent, screen, uiCam, out var local)) return false;
+                var r = parent.rect;
+                box.anchoredPosition = new Vector2(local.x + 30f - r.center.x, local.y - r.center.y);
+                return true;
             }
 
             private static void Hide(GameObject go) { if (go != null && go.activeSelf) go.SetActive(false); }
 
             private static readonly List<GameObject> _modeControls = new List<GameObject>();
             private static GUICharacterCreator _modeFor;
+
+            // ---- host creating a multiplayer world: "เงินใช้ร่วมกัน" checkbox above "โหมดเอาจริง" (fixed per world)
+
+            // ---- host creating a multiplayer world: our option rows above "โหมดเอาจริง" (fixed per world)
+
+            private class OptionRow
+            {
+                public GameObject Row, Check, Label;
+                public Component Text;
+                public System.Func<bool> Ticked;
+                public System.Func<string> Caption;
+            }
+
+            private static readonly List<OptionRow> _rows = new List<OptionRow>();
+            private static GUICharacterCreator _moneyFor;
+
+            private static string Th(string th, string en) => Santhai.Language == Santhai.GameLanguage.TH ? th : en;
+
+            private static void EnsureMoneyRow(GUICharacterCreator c)
+            {
+                if (_moneyFor == c && _rows.Count > 0) return;
+                _moneyFor = c;
+                foreach (var r in _rows)
+                {
+                    if (r.Check != null && (r.Row == null || !r.Check.transform.IsChildOf(r.Row.transform))) UnityEngine.Object.Destroy(r.Check);
+                    if (r.Row != null) UnityEngine.Object.Destroy(r.Row);
+                    if (r.Label != null) UnityEngine.Object.Destroy(r.Label);
+                }
+                _rows.Clear();
+
+                UnityEngine.UI.Button mode = null;
+                foreach (var b in c.GetComponentsInChildren<UnityEngine.UI.Button>(true))
+                {
+                    var ev = b.onClick;
+                    for (int k = 0; k < ev.GetPersistentEventCount(); k++)
+                        if (ev.GetPersistentMethodName(k) == "SelectedGameMode") { mode = b; break; }
+                    if (mode != null) break;
+                }
+                if (mode == null) { Plugin.Log.LogWarning("Create page: no game-mode checkbox found; world options not added."); return; }
+
+                var src = (RectTransform)mode.transform;
+                const float step = 98f; // one row, like "โหมดเอาจริง" -> "ยอดมนุษย์"
+                Vector2 slot = src.anchoredPosition;
+                var tickSrc = c.EnabledImg != null ? c.EnabledImg.transform as RectTransform : null;
+                Vector2 tickSlot = tickSrc != null ? tickSrc.anchoredPosition : Vector2.zero;
+                var labelSrc = NearestLabel(c, src);
+                Vector2 labelSlot = labelSrc != null ? ((RectTransform)labelSrc.transform).anchoredPosition : Vector2.zero;
+
+                var defs = new List<(System.Func<string> caption, System.Func<bool> ticked, System.Action click, bool hasTick)>
+                {
+                    (() => Th("เงินใช้ร่วมกัน", "Shared money"), () => Plugin.SharedMoneyDefault.Value,
+                        () => Plugin.SharedMoneyDefault.Value = !Plugin.SharedMoneyDefault.Value, true),
+                    (() => Th("บ้านใกล้กัน", "Houses side by side"), () => Plugin.HouseNearDefault.Value,
+                        () => Plugin.HouseNearDefault.Value = !Plugin.HouseNearDefault.Value, true),
+                    (() => Th($"จำนวนคน: {CoopSession.Instance?.MaxPlayers ?? Plugin.MaxPlayersCap} (กดเพื่อเปลี่ยน)", $"Players: {CoopSession.Instance?.MaxPlayers ?? Plugin.MaxPlayersCap} (click to change)"), () => false,
+                        () =>
+                        {
+                            var s = CoopSession.Instance;
+                            if (s == null) return;
+                            int n = s.MaxPlayers + 1;
+                            if (n > Plugin.MaxPlayersCap) n = Plugin.MinPlayers;
+                            s.SetMaxPlayers(n);
+                        }, false),
+                };
+                // Our rows take the top slots; the game's mode rows below move down (there's no room above).
+                ShiftColumnDown(c, src, step * defs.Count);
+
+                for (int i = 0; i < defs.Count; i++)
+                {
+                    var d = defs[i];
+                    var off = new Vector2(0f, -step * i);
+                    var row = new OptionRow { Ticked = d.ticked, Caption = d.caption };
+                    row.Row = UnityEngine.Object.Instantiate(mode.gameObject, src.parent, false);
+                    row.Row.name = "SanthaiCoop.WorldOption" + i;
+                    ((RectTransform)row.Row.transform).anchoredPosition = slot + off;
+                    var btn = row.Row.GetComponent<UnityEngine.UI.Button>();
+                    btn.onClick = new UnityEngine.UI.Button.ButtonClickedEvent();
+                    var click = d.click;
+                    btn.onClick.AddListener(() => { click(); Santhai.PlayButtonSound(muliply: false, "WorldOption"); });
+
+                    var tick = c.EnabledImg != null ? c.EnabledImg.transform : null;
+                    if (tick != null && tick.IsChildOf(src)) row.Check = row.Row.transform.Find(PlayerSync.PathOf(tick, src))?.gameObject;
+                    else if (tick != null)
+                    {
+                        row.Check = UnityEngine.Object.Instantiate(tick.gameObject, tick.parent, false);
+                        ((RectTransform)row.Check.transform).anchoredPosition = tickSlot + off;
+                    }
+                    if (!d.hasTick && row.Check != null) { row.Check.SetActive(false); row.Check = null; }
+
+                    Component label = null;
+                    foreach (var t in row.Row.GetComponentsInChildren<UnityEngine.UI.Text>(true)) { label = t; break; }
+                    if (label == null)
+                        foreach (var t in row.Row.GetComponentsInChildren<TMPro.TMP_Text>(true)) { label = t; break; }
+                    if (label == null && labelSrc != null)
+                    {
+                        row.Label = UnityEngine.Object.Instantiate(labelSrc.gameObject, labelSrc.transform.parent, false);
+                        ((RectTransform)row.Label.transform).anchoredPosition = labelSlot + off;
+                        label = (Component)row.Label.GetComponent<UnityEngine.UI.Text>() ?? row.Label.GetComponent<TMPro.TMP_Text>();
+                    }
+                    if (label != null)
+                        foreach (var mb in label.GetComponents<MonoBehaviour>())
+                            if (mb != null && mb.GetType().Name == "TextFromLanguage") UnityEngine.Object.DestroyImmediate(mb);
+                    row.Text = label;
+                    _rows.Add(row);
+                }
+                Plugin.Log.LogInfo($"Create page: {_rows.Count} world options added (money, houses, players).");
+            }
+
+            private static void SetRowText(OptionRow r)
+            {
+                string text = r.Caption();
+                if (r.Text is UnityEngine.UI.Text ut) { if (ut.text != text) ut.text = text; }
+                else if (r.Text is TMPro.TMP_Text tt) { if (tt.text != text) tt.text = text; }
+            }
+
+            /// <summary>The checkbox's label when it isn't inside it: a visible text to its right, on the same line.</summary>
+            private static Component NearestLabel(GUICharacterCreator c, RectTransform box)
+            {
+                if (box.GetComponentInChildren<UnityEngine.UI.Text>(true) != null || box.GetComponentInChildren<TMPro.TMP_Text>(true) != null) return null;
+                float row = Mathf.Abs(box.TransformVector(new Vector3(0f, 98f, 0f)).y);
+                Component best = null; float bestD = float.MaxValue;
+                void Consider(Component t, string text)
+                {
+                    if (!t.gameObject.activeInHierarchy || string.IsNullOrEmpty(text) || text.Length < 3) return;
+                    var d = t.transform.position - box.position;
+                    if (d.x <= 0f || Mathf.Abs(d.y) > row * 0.4f) return;
+                    if (d.x < bestD) { bestD = d.x; best = t; }
+                }
+                foreach (var t in c.GetComponentsInChildren<UnityEngine.UI.Text>(true)) Consider(t, t.text);
+                foreach (var t in c.GetComponentsInChildren<TMPro.TMP_Text>(true)) Consider(t, t.text);
+                return best;
+            }
+
+            /// <summary>
+            /// Moves the left column from the mode checkbox down (its label, tick, the "ยอดมนุษย์" row) by one row,
+            /// once per page. Only things at the box's height or lower and roughly in its column are moved.
+            /// </summary>
+            private static readonly List<RectTransform> _column = new List<RectTransform>();
+            private static readonly List<Vector2> _columnHome = new List<Vector2>();
+            private static float _columnStep;
+            private static bool _columnDown, _hooked;
+
+            /// <summary>Column down while our option shows (multiplayer world), back to normal otherwise.</summary>
+            private static void SetColumnDown(bool down)
+            {
+                if (!_hooked) { Canvas.willRenderCanvases += EnforceColumn; _hooked = true; }
+                if (down == _columnDown) return;
+                _columnDown = down;
+                EnforceColumn();
+            }
+
+            /// <summary>
+            /// The page puts its mode rows back every frame (animation), so the positions are applied again right
+            /// before the UI is drawn.
+            /// </summary>
+            private static void EnforceColumn()
+            {
+                for (int i = 0; i < _column.Count; i++)
+                {
+                    var rt = _column[i];
+                    if (rt == null) continue;
+                    var want = _columnDown ? _columnHome[i] - new Vector2(0f, _columnStep) : _columnHome[i];
+                    if (rt.anchoredPosition != want) rt.anchoredPosition = want;
+                }
+            }
+
+            /// <summary>
+            /// Moves the game's mode rows down one row: the "โหมดเอาจริง" checkbox, its label and tick, and the
+            /// "ยอดมนุษย์" row. Only these known pieces (a broad search also caught the stats panel).
+            /// </summary>
+            private static void ShiftColumnDown(GUICharacterCreator c, RectTransform box, float step)
+            {
+                SetColumnDown(false);
+                _column.Clear();
+                _columnHome.Clear();
+                _columnStep = step;
+                void Add(Transform t)
+                {
+                    if (t is RectTransform rt && !_column.Contains(rt))
+                    {
+                        // skip anything already inside a piece we move
+                        foreach (var other in _column) if (rt.IsChildOf(other)) return;
+                        _column.Add(rt);
+                        _columnHome.Add(rt.anchoredPosition);
+                    }
+                }
+                Add(box);
+                var label = NearestLabel(c, box);
+                if (label != null) Add(label.transform);
+                if (c.EnabledImg != null && !c.EnabledImg.transform.IsChildOf(box)) Add(c.EnabledImg.transform);
+                if (c.AdvancedSelector != null) Add(c.AdvancedSelector.transform);
+                if (c.AdvancedIcon != null) Add(c.AdvancedIcon.transform);
+                SetColumnDown(true);
+
+            }
+
+            [HarmonyPostfix, HarmonyPatch(typeof(GUICharacterCreator), "Update")]
+            private static void AfterCreatorMoney(GUICharacterCreator __instance)
+            {
+                try
+                {
+                    bool show = MpPage && !GuestInLobby;
+                    if (show) EnsureMoneyRow(__instance);
+                    if (_moneyFor == __instance) SetColumnDown(show);
+                    foreach (var r in _rows)
+                    {
+                        if (r.Row != null && r.Row.activeSelf != show) r.Row.SetActive(show);
+                        if (r.Label != null && r.Label.activeSelf != show) r.Label.SetActive(show);
+                        if (r.Check != null)
+                        {
+                            bool on = show && r.Ticked();
+                            if (r.Check.activeSelf != on) r.Check.SetActive(on);
+                        }
+                        if (show) SetRowText(r);
+                    }
+                }
+                catch (Exception e) { Plugin.Log.LogWarning($"Money option: {e.Message}"); }
+            }
 
             /// <summary>Friend creating a character for a host's world: no game-mode choice (always normal).</summary>
             [HarmonyPostfix, HarmonyPatch(typeof(GUICharacterCreator), "Update")]
@@ -609,6 +931,9 @@ namespace SanthaiCoop
         private void OnApplicationQuit()
         {
             try { WorldObjectSync.OnHostSaved(); } catch { }
+            try { ChestSync.Save(); } catch { }
+            try { GroundItemSync.Save(); } catch { }
+            PlacedSync.OnQuit();
         }
 
         private void Update()
@@ -616,6 +941,17 @@ namespace SanthaiCoop
             try { MpWorlds.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"MP tick: {e.Message}"); }
             try { WorldObjectSync.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"Object records: {e.Message}"); }
             try { MoneySync.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"Shared money: {e.Message}"); }
+            try { ChestSync.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"Chests: {e.Message}"); }
+            try { GroundItemSync.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"Ground items: {e.Message}"); }
+            try { BuffBoxSync.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"Buff boxes: {e.Message}"); }
+            try { LookSync.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"Looks: {e.Message}"); }
+            try { CorpseSync.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"Corpses: {e.Message}"); }
+            try { FxSync.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"Effects: {e.Message}"); }
+            try { HouseLevels.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"House levels: {e.Message}"); }
+            try { HouseYard.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"Yard houses: {e.Message}"); }
+            try { HomeMaps.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"House maps: {e.Message}"); }
+            try { SleepSync.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"Sleep: {e.Message}"); }
+            try { PlacedSync.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"World objects: {e.Message}"); }
         }
     }
 }

@@ -1,3 +1,6 @@
+using System.Collections;
+using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using HarmonyLib;
 using UnityEngine;
@@ -6,88 +9,219 @@ using UnityEngine.SceneManagement;
 namespace SanthaiCoop
 {
     /// <summary>
-    /// Shared items on the ground (only while in the host's world, same map):
-    /// whoever drops an item (monster loot, a dropped stack, harvest) tells everyone, and a copy appears on their machine;
-    /// whoever picks one up tells everyone, and it disappears for the others. Items are matched by the game's ItemUID.
-    /// Copies are never saved into anyone's map save.
+    /// Shared items on the ground (only while in the host's world):
+    /// - whoever drops an item (monster loot, a dropped stack, harvest) tells everyone; a copy appears for whoever is
+    ///   in that map. Whoever picks one up tells everyone, and it disappears for the others. Matched by ItemUID.
+    /// - The host keeps a list of what lies in every map (worlds\&lt;world&gt;\ground-items.txt), so someone who walks
+    ///   into a map later still finds the items there, also after a save.
+    /// - Walking over an item picks it up (the game only does that on a fresh touch and never for dropped stacks);
+    ///   your own dropped stack only once you've stepped away from it.
+    /// - A friend's game neither loads its own ground items into the host's world nor saves the host's into its save.
     /// </summary>
     internal static class GroundItemSync
     {
+        private const char Sep = (char)31;
+
         /// <summary>True while we create a copy of someone else's item (so it isn't announced again).</summary>
         private static bool _applying;
 
-        private static bool Active => CoopFlow.InSharedWorld && CoopSession.Instance != null && CoopSession.Instance.Peers.Count > 0;
+        private class Rec
+        {
+            public string Key, Addition, Upgraded, Gem;
+            public int Num;
+            public float X, Y, Life, Extra;
+            public float Left; // seconds of life left; only counts down while someone is in that map
+        }
+
+        private static readonly Dictionary<string, Dictionary<string, Rec>> _maps = new Dictionary<string, Dictionary<string, Rec>>(); // host
+        private static readonly List<ItemDrop> _toAnnounce = new List<ItemDrop>();
+        /// <summary>Items we dropped that are still flying / rolling: our physics is the real one, the others follow it.</summary>
+        private static readonly List<(ItemDrop d, float since)> _settling = new List<(ItemDrop, float)>();
+        private static float _nextStream;
+        /// <summary>Copies of someone else's item in flight: where its owner's physics has it now.</summary>
+        private static readonly Dictionary<string, (Vector3 pos, float rot, bool rest)> _flight = new Dictionary<string, (Vector3, float, bool)>();
+
+        private static CoopSession S => CoopSession.Instance;
+        private static bool Active => CoopFlow.InSharedWorld && S != null && S.Peers.Count > 0;
+        private static bool IsHost => S != null && S.IsHost;
+        private static string SceneName => HomeMaps.Current;
+
+        internal static bool GuestInHostWorld
+        {
+            get
+            {
+                var s = S;
+                return s != null && s.InLobby && !s.IsHost && CoopFlow.Instance != null &&
+                       CoopFlow.Instance.Stage == CoopFlow.ClientStage.InHostWorld;
+            }
+        }
 
         // ------------------------------------------------------------------ send
 
-        internal static void AnnounceDrop(ItemDrop drop)
+        private static void Write(BinaryWriter w, string scene, string uid, Rec r)
         {
-            if (_applying || drop == null || drop.Item == null || !Active) return;
+            w.Write(scene); w.Write(uid);
+            w.Write(r.Key ?? ""); w.Write(r.Num);
+            w.Write(r.X); w.Write(r.Y);
+            w.Write(r.Life);
+            w.Write(r.Addition ?? ""); w.Write(r.Upgraded ?? ""); w.Write(r.Gem ?? "");
+            w.Write(r.Extra);
+        }
+
+        private static Rec RecOf(ItemDrop d) => new Rec
+        {
+            Key = d.Item.ItemKey ?? "", Num = d.Number, X = d.transform.position.x, Y = d.transform.position.y,
+            Life = d.LifeTime, Addition = d.AdditionData ?? "", Upgraded = d.UpgradedData ?? "", Gem = d.GemData ?? "", Extra = d.Data,
+            Left = d.LifeTime > 0f ? d.LifeTime : 60f,
+        };
+
+        private static void Announce(ItemDrop drop)
+        {
+            if (drop == null || drop.Item == null || !CoopFlow.InSharedWorld || S == null) return;
             if (string.IsNullOrEmpty(drop.ItemUID)) drop.ItemUID = Santhai.GetUniqueID();
-            var s = CoopSession.Instance;
-            using var w = Protocol.BeginOwned(MsgType.ItemSpawn, s.Me.m_SteamID, out var ms);
-            w.Write(SceneManager.GetActiveScene().name);
-            w.Write(drop.ItemUID);
-            w.Write(drop.Item.ItemKey ?? "");
-            w.Write(drop.Number);
-            var p = drop.transform.position;
-            w.Write(p.x); w.Write(p.y);
-            w.Write(drop.LifeTime);
-            w.Write(drop.AdditionData ?? "");
-            w.Write(drop.UpgradedData ?? "");
-            w.Write(drop.GemData ?? "");
-            w.Write(drop.Data);
+            var rec = RecOf(drop);
+            if (IsHost) Remember(SceneName, drop.ItemUID, rec);
+            if (S.Peers.Count == 0) return;
+            using var w = Protocol.BeginOwned(MsgType.ItemSpawn, S.Me.m_SteamID, out var ms);
+            Write(w, SceneName, drop.ItemUID, rec);
             w.Flush();
-            s.SendOwned(ms.ToArray(), reliable: true);
+            S.SendOwned(ms.ToArray(), reliable: true);
         }
 
         internal static void AnnouncePickup(ItemDrop drop)
         {
-            if (_applying || drop == null || string.IsNullOrEmpty(drop.ItemUID) || !Active) return;
-            var s = CoopSession.Instance;
-            using var w = Protocol.BeginOwned(MsgType.ItemTaken, s.Me.m_SteamID, out var ms);
-            w.Write(SceneManager.GetActiveScene().name);
+            if (_applying || drop == null || string.IsNullOrEmpty(drop.ItemUID) || !CoopFlow.InSharedWorld || S == null) return;
+            _toAnnounce.Remove(drop);
+            _settling.RemoveAll(x => x.d == drop);
+            if (IsHost) Forget(SceneName, drop.ItemUID);
+            if (S.Peers.Count == 0) return;
+            using var w = Protocol.BeginOwned(MsgType.ItemTaken, S.Me.m_SteamID, out var ms);
+            w.Write(SceneName);
             w.Write(drop.ItemUID);
             w.Flush();
-            s.SendOwned(ms.ToArray(), reliable: true);
+            S.SendOwned(ms.ToArray(), reliable: true);
         }
 
         // ------------------------------------------------------------------ receive
 
         internal static void Receive(ulong owner, byte[] data)
         {
-            if (!CoopFlow.InSharedWorld) return;
             try
             {
                 using var r = Protocol.OpenPayload(data);
                 string scene = r.ReadString();
-                if (scene != SceneManager.GetActiveScene().name) return;
                 string uid = r.ReadString();
-                if ((MsgType)data[0] == MsgType.ItemTaken) { RemoveLocal(uid); return; }
-
-                string key = r.ReadString();
-                int num = r.ReadInt32();
-                var pos = new Vector3(r.ReadSingle(), r.ReadSingle(), 0f);
-                float life = r.ReadSingle();
-                string addition = r.ReadString(), upgraded = r.ReadString(), gem = r.ReadString();
-                float extra = r.ReadSingle();
-                if (Find(uid) != null || Santhai.itemManager == null) return;
-
-                _applying = true;
-                ItemDrop copy;
-                try
+                if ((MsgType)data[0] == MsgType.ItemMove || (MsgType)data[0] == MsgType.ItemRest)
                 {
-                    copy = string.IsNullOrEmpty(upgraded)
-                        ? Santhai.itemManager.DropItem(key, num, pos, false, false, life > 0f ? life : 60f, addition)
-                        : Santhai.itemManager.DropItemWithUpgradedData(key, num, pos, false, false, life > 0f ? life : 60f, addition, upgraded, extra, false, false);
+                    var pos = new Vector3(r.ReadSingle(), r.ReadSingle(), 0f);
+                    float rot = r.ReadSingle();
+                    bool rest = (MsgType)data[0] == MsgType.ItemRest;
+                    if (IsHost && _maps.TryGetValue(scene, out var m) && m.TryGetValue(uid, out var rr)) { rr.X = pos.x; rr.Y = pos.y; if (rest) _dirty = true; }
+                    if (CoopFlow.InSharedWorld && scene == SceneName) _flight[uid] = (pos, rot, rest);
+                    return;
                 }
-                finally { _applying = false; }
-                if (copy == null) return;
-                copy.ItemUID = uid;
-                copy.GemData = gem;
-                copy.CanSave = false;
+                if ((MsgType)data[0] == MsgType.ItemTaken)
+                {
+                    if (IsHost) Forget(scene, uid);
+                    if (CoopFlow.InSharedWorld && scene == SceneName) RemoveLocal(uid);
+                    return;
+                }
+                var rec = new Rec { Key = r.ReadString(), Num = r.ReadInt32(), X = r.ReadSingle(), Y = r.ReadSingle(), Life = r.ReadSingle() };
+                rec.Addition = r.ReadString(); rec.Upgraded = r.ReadString(); rec.Gem = r.ReadString(); rec.Extra = r.ReadSingle();
+                rec.Left = rec.Life > 0f ? rec.Life : 60f;
+                if (IsHost) Remember(scene, uid, rec);
+                if (CoopFlow.InSharedWorld && scene == SceneName && !Santhai.IsLoadingScene) SpawnCopy(uid, rec);
             }
             catch (System.Exception e) { Plugin.Log.LogWarning($"Bad ground-item message: {e.Message}"); }
+        }
+
+        private static void SpawnCopy(string uid, Rec rec, float lifeLeft = -1f)
+        {
+            if (Find(uid) != null || Santhai.itemManager == null) return;
+            float life = lifeLeft > 0f ? lifeLeft : (rec.Life > 0f ? rec.Life : 60f);
+            var pos = new Vector3(rec.X, rec.Y, 0f);
+            _applying = true;
+            ItemDrop copy;
+            try
+            {
+                copy = string.IsNullOrEmpty(rec.Upgraded)
+                    ? Santhai.itemManager.DropItem(rec.Key, rec.Num, pos, false, false, life, rec.Addition)
+                    : Santhai.itemManager.DropItemWithUpgradedData(rec.Key, rec.Num, pos, false, false, life, rec.Addition, rec.Upgraded, rec.Extra, false, false);
+            }
+            finally { _applying = false; }
+            if (copy == null) return;
+            _toAnnounce.Remove(copy);
+            copy.ItemUID = uid;
+            copy.GemData = rec.Gem;
+            copy.Droping = false;
+            Pin(copy, pos);
+        }
+
+        /// <summary>Holds a copy exactly where it lies for its owner (no falling through a slope it was dropped over).</summary>
+        private static void Pin(ItemDrop d, Vector3 pos)
+        {
+            d.transform.position = pos;
+            var rb = d.RigidBody != null ? d.RigidBody : d.GetComponent<Rigidbody2D>();
+            if (rb != null)
+            {
+                rb.velocity = Vector2.zero; rb.angularVelocity = 0f;
+                rb.bodyType = RigidbodyType2D.Kinematic; rb.gravityScale = 0f; rb.freezeRotation = true;
+                rb.position = pos;
+            }
+            if (d.Collidor != null) d.Collidor.isTrigger = true;
+        }
+
+        /// <summary>Owner: send where our flying items are (10x a second), and once more, reliably, where they come to rest.</summary>
+        private static void StreamFlights()
+        {
+            if (_settling.Count == 0 || Time.unscaledTime < _nextStream) return;
+            _nextStream = Time.unscaledTime + 0.1f;
+            for (int i = _settling.Count - 1; i >= 0; i--)
+            {
+                var (d, since) = _settling[i];
+                if (d == null) { _settling.RemoveAt(i); continue; }
+                float age = Time.unscaledTime - since;
+                var rb = d.RigidBody;
+                bool still = rb == null || rb.bodyType != RigidbodyType2D.Dynamic || rb.velocity.sqrMagnitude < 0.01f;
+                bool rest = (still && age > 0.5f) || age > 5f;
+                SendFlight(d, rest);
+                if (rest) _settling.RemoveAt(i);
+            }
+        }
+
+        private static void SendFlight(ItemDrop d, bool rest)
+        {
+            if (!CoopFlow.InSharedWorld || S == null || string.IsNullOrEmpty(d.ItemUID)) return;
+            var p = d.transform.position;
+            if (IsHost && _maps.TryGetValue(SceneName, out var m) && m.TryGetValue(d.ItemUID, out var rec)) { rec.X = p.x; rec.Y = p.y; }
+            if (S.Peers.Count == 0) return;
+            using var w = Protocol.BeginOwned(rest ? MsgType.ItemRest : MsgType.ItemMove, S.Me.m_SteamID, out var ms);
+            w.Write(SceneName); w.Write(d.ItemUID);
+            w.Write(p.x); w.Write(p.y); w.Write(d.transform.eulerAngles.z);
+            w.Flush();
+            S.SendOwned(ms.ToArray(), reliable: rest);
+        }
+
+        /// <summary>Copies follow their owner's flight (smoothed), then sit exactly where it landed.</summary>
+        private static void MoveCopies()
+        {
+            if (_flight.Count == 0) return;
+            float k = 1f - Mathf.Exp(-20f * Time.deltaTime);
+            List<string> done = null;
+            foreach (var d in Object.FindObjectsOfType<ItemDrop>())
+            {
+                if (d == null || string.IsNullOrEmpty(d.ItemUID) || !_flight.TryGetValue(d.ItemUID, out var f)) continue;
+                var at = d.transform.position;
+                var to = new Vector3(f.pos.x, f.pos.y, at.z);
+                var p = f.rest || Vector2.Distance(at, to) > 4f ? to : Vector3.Lerp(at, to, k);
+                var rot = Quaternion.Euler(0f, 0f, f.rot);
+                d.transform.SetPositionAndRotation(p, f.rest ? rot : Quaternion.Slerp(d.transform.rotation, rot, k));
+                var rb = d.RigidBody;
+                if (rb != null) { rb.position = p; rb.velocity = Vector2.zero; }
+                if (f.rest) (done ??= new List<string>()).Add(d.ItemUID);
+            }
+            if (done != null) foreach (var u in done) _flight.Remove(u);
+            if (_flight.Count > 200) _flight.Clear();
         }
 
         private static ItemDrop Find(string uid)
@@ -105,6 +239,268 @@ namespace SanthaiCoop
             Object.Destroy(d.gameObject);
         }
 
+        /// <summary>Host: a friend walked into a map; send what lies there.</summary>
+        internal static void OnAsk(Steamworks.CSteamID from, byte[] data)
+        {
+            try
+            {
+                using var r = new BinaryReader(new MemoryStream(data, 1, data.Length - 1));
+                string scene = r.ReadString();
+                if (CoopFlow.InSharedWorld && scene == SceneName) RefreshFromLive();
+                if (!_maps.TryGetValue(scene, out var map)) return;
+                Prune(map);
+                foreach (var kv in map)
+                {
+                    using var w = Protocol.BeginOwned(MsgType.ItemSpawn, S.Me.m_SteamID, out var ms);
+                    var rec = kv.Value;
+                    float left = Mathf.Max(10f, rec.Left);
+                    Write(w, scene, kv.Key, new Rec
+                    {
+                        Key = rec.Key, Num = rec.Num, X = rec.X, Y = rec.Y, Life = left,
+                        Addition = rec.Addition, Upgraded = rec.Upgraded, Gem = rec.Gem, Extra = rec.Extra,
+                    });
+                    w.Flush();
+                    var bytes = ms.ToArray();
+                    SteamTransport.Send(from, bytes, bytes.Length, reliable: true);
+                }
+            }
+            catch (System.Exception e) { Plugin.Log.LogWarning($"Ground items (ask): {e.Message}"); }
+        }
+
+        // ------------------------------------------------------------------ host list
+
+        private static void Remember(string scene, string uid, Rec rec)
+        {
+            if (string.IsNullOrEmpty(scene) || string.IsNullOrEmpty(uid)) return;
+            if (!_maps.TryGetValue(scene, out var map)) _maps[scene] = map = new Dictionary<string, Rec>();
+            map[uid] = rec;
+            _dirty = true;
+        }
+
+        private static void Forget(string scene, string uid)
+        {
+            if (_maps.TryGetValue(scene ?? "", out var map) && map.Remove(uid)) _dirty = true;
+        }
+
+        private static void Prune(Dictionary<string, Rec> map)
+        {
+            List<string> old = null;
+            foreach (var kv in map) if (kv.Value.Left <= 0f) (old ??= new List<string>()).Add(kv.Key);
+            if (old != null) { foreach (var k in old) map.Remove(k); _dirty = true; }
+        }
+
+        /// <summary>Host: where items here really lie now (they fall and roll after being dropped).</summary>
+        private static void RefreshFromLive()
+        {
+            if (!_maps.TryGetValue(SceneName, out var map)) return;
+            foreach (var d in Object.FindObjectsOfType<ItemDrop>())
+                if (d != null && !string.IsNullOrEmpty(d.ItemUID) && map.TryGetValue(d.ItemUID, out var rec))
+                { rec.X = d.transform.position.x; rec.Y = d.transform.position.y; }
+        }
+
+        // ------------------------------------------------------------------ tick
+
+        private static int _sceneHandle = -1;
+        private static bool _mapDone;
+        private static float _nextPick;
+        private static readonly Dictionary<ItemDrop, float> _firstSeen = new Dictionary<ItemDrop, float>();
+        private static readonly HashSet<ItemDrop> _waitStepAway = new HashSet<ItemDrop>();
+        private static readonly Dictionary<ItemDrop, float> _retryAt = new Dictionary<ItemDrop, float>();
+
+        private static float _nextAge;
+        private static readonly List<(ulong, float)> _who = new List<(ulong, float)>();
+
+        /// <summary>Host: items only age in maps someone is standing in (like the game, where unloaded maps wait).</summary>
+        private static void Age()
+        {
+            if (!IsHost || _maps.Count == 0 || Time.unscaledTime < _nextAge) return;
+            float dt = Time.unscaledTime - (_nextAge - 1f);
+            _nextAge = Time.unscaledTime + 1f;
+            if (dt > 5f) dt = 1f;
+            foreach (var m in _maps)
+            {
+                bool occupied = CoopFlow.InSharedWorld && !Santhai.IsLoadingScene && m.Key == SceneName;
+                if (!occupied && PlayerSync.Instance != null) { _who.Clear(); PlayerSync.Instance.OthersInScene(m.Key, _who); occupied = _who.Count > 0; }
+                if (!occupied) continue;
+                foreach (var r in m.Value.Values) r.Left -= dt;
+                Prune(m.Value);
+            }
+        }
+
+        internal static void Tick()
+        {
+            TrackWorld();
+            Age();
+            if (_toAnnounce.Count > 0)
+            {
+                // Announced a frame later: the game sets the item's id/flags right after creating it.
+                var list = new List<ItemDrop>(_toAnnounce);
+                _toAnnounce.Clear();
+                // Several pieces dropped at once can share one id (the game copies the stack's id): give each its own.
+                var taken = new Dictionary<string, ItemDrop>();
+                foreach (var d in Object.FindObjectsOfType<ItemDrop>())
+                    if (d != null && !string.IsNullOrEmpty(d.ItemUID) && !list.Contains(d)) taken[d.ItemUID] = d;
+                foreach (var d in list)
+                {
+                    if (d == null) continue;
+                    if (string.IsNullOrEmpty(d.ItemUID) || taken.ContainsKey(d.ItemUID))
+                        d.ItemUID = Santhai.GetUniqueID() + "-" + Random.Range(0, 1 << 30).ToString("X");
+                    taken[d.ItemUID] = d;
+                    Announce(d);
+                    _settling.Add((d, Time.unscaledTime));
+                }
+            }
+            StreamFlights();
+            MoveCopies();
+            if (!CoopFlow.InSharedWorld || Santhai.IsLoadingScene) { _sceneHandle = -1; return; }
+
+            var scene = SceneManager.GetActiveScene();
+            if (scene.handle != _sceneHandle) { _sceneHandle = scene.handle; _mapDone = false; _firstSeen.Clear(); _waitStepAway.Clear(); _retryAt.Clear(); }
+            if (!_mapDone && Time.timeSinceLevelLoad > 3f)
+            {
+                _mapDone = true;
+                OnMapReady();
+            }
+            WalkOverPickup();
+        }
+
+        private static void OnMapReady()
+        {
+            if (IsHost)
+            {
+                // Items friends left here while we were away (ours from the save are already lying here).
+                if (!_maps.TryGetValue(SceneName, out var map)) return;
+                Prune(map);
+                foreach (var kv in new List<KeyValuePair<string, Rec>>(map))
+                    SpawnCopy(kv.Key, kv.Value, Mathf.Max(10f, kv.Value.Left));
+                return;
+            }
+            using var ms = new MemoryStream();
+            using var w = new BinaryWriter(ms);
+            w.Write((byte)MsgType.ItemAsk);
+            w.Write(SceneName);
+            w.Flush();
+            S.SendToHost(ms.ToArray(), reliable: true);
+        }
+
+        private static readonly AccessTools.FieldRef<ItemDrop, bool> Picked = AccessTools.FieldRefAccess<ItemDrop, bool>("picked");
+
+        private static void WalkOverPickup()
+        {
+            if (Time.unscaledTime < _nextPick) return;
+            _nextPick = Time.unscaledTime + 0.1f;
+            var pm = Santhai.playerManager;
+            var player = pm != null ? pm.Player : null;
+            if (player == null || !player.IsAlive || !Santhai.AutoPicking) return;
+            if (Santhai.HUD != null && Santhai.HUD.IsDialogOpenned()) return;
+            var col = player.GetComponent<Collider2D>();
+            Bounds b = col != null ? col.bounds : new Bounds(player.transform.position + Vector3.up * 0.5f, new Vector3(0.6f, 1.2f, 1f));
+            b.Expand(new Vector3(0.5f, 0.4f, 100f));
+            Bounds far = b; far.Expand(new Vector3(1.5f, 1f, 0f));
+            float now = Time.unscaledTime;
+            foreach (var d in Object.FindObjectsOfType<ItemDrop>())
+            {
+                if (d == null || d.Item == null || !d.IsPickAble || Picked(d)) continue;
+                if (!_firstSeen.TryGetValue(d, out float seen))
+                {
+                    _firstSeen[d] = seen = now;
+                    // Our own dropped stack (or one we were standing on when it appeared): only after stepping away.
+                    if (d.Droping && b.Contains(d.transform.position)) _waitStepAway.Add(d);
+                }
+                var p = d.transform.position;
+                if (_waitStepAway.Contains(d)) { if (!far.Contains(p)) _waitStepAway.Remove(d); continue; }
+                if (now - seen < 0.6f || !b.Contains(p)) continue;
+                if (_retryAt.TryGetValue(d, out float retry) && now < retry) continue;
+                _retryAt[d] = now + 2f; // bag full etc.: don't spam
+                d.Select(player.gameObject);
+            }
+            if (_firstSeen.Count > 400)
+            {
+                var dead = new List<ItemDrop>();
+                foreach (var k in _firstSeen.Keys) if (k == null) dead.Add(k);
+                foreach (var k in dead) { _firstSeen.Remove(k); _retryAt.Remove(k); _waitStepAway.Remove(k); }
+            }
+        }
+
+        // ------------------------------------------------------------------ host: keep them with the world
+
+        private static string _world = "";
+        private static bool _dirty;
+        private static float _nextAutoSave;
+        private static string StoreFile(string world) => Path.Combine(MpWorlds.WorldDir(world), "ground-items.txt");
+
+        private static void TrackWorld()
+        {
+            string world = S != null && S.InLobby && !S.IsHost ? "" : MpWorlds.CurrentWorldUid ?? "";
+            if (world == _world)
+            {
+                if (_dirty && !string.IsNullOrEmpty(_world) && Time.unscaledTime >= _nextAutoSave) { _nextAutoSave = Time.unscaledTime + 60f; Save(); }
+                return;
+            }
+            if (!string.IsNullOrEmpty(_world)) Save();
+            _maps.Clear(); _dirty = false;
+            _world = world;
+            if (string.IsNullOrEmpty(world)) return;
+            string file = StoreFile(world);
+            if (!File.Exists(file)) return;
+            try
+            {
+                var ci = CultureInfo.InvariantCulture;
+                int n = 0;
+                foreach (var line in File.ReadAllLines(file))
+                {
+                    var f = line.Split(Sep);
+                    if (f.Length < 12) continue;
+                    var rec = new Rec { Key = f[2], Addition = f[7], Upgraded = f[8], Gem = f[9] };
+                    int.TryParse(f[3], out rec.Num);
+                    float.TryParse(f[4], NumberStyles.Float, ci, out rec.X);
+                    float.TryParse(f[5], NumberStyles.Float, ci, out rec.Y);
+                    float.TryParse(f[6], NumberStyles.Float, ci, out rec.Life);
+                    float.TryParse(f[10], NumberStyles.Float, ci, out rec.Extra);
+                    float.TryParse(f[11], NumberStyles.Float, ci, out float left);
+                    rec.Left = Mathf.Max(10f, left);
+                    if (!_maps.TryGetValue(f[0], out var map)) _maps[f[0]] = map = new Dictionary<string, Rec>();
+                    map[f[1]] = rec;
+                    n++;
+                }
+                _dirty = false;
+                Plugin.Log.LogInfo($"Loaded {n} ground item(s) for this multiplayer world.");
+            }
+            catch (System.Exception e) { Plugin.Log.LogWarning($"Could not load ground items: {e.Message}"); }
+        }
+
+        /// <summary>Host: write what lies in every map next to the world's other data.</summary>
+        internal static void Save()
+        {
+            if (string.IsNullOrEmpty(_world) || MpWorlds.WorldOf(_world) == null) return;
+            try
+            {
+                if (CoopFlow.InSharedWorld && !Santhai.IsLoadingScene) RefreshFromLive();
+                var ci = CultureInfo.InvariantCulture;
+                var lines = new List<string>();
+                foreach (var m in _maps)
+                {
+                    Prune(m.Value);
+                    foreach (var kv in m.Value)
+                    {
+                        var r = kv.Value;
+                        lines.Add(string.Join(Sep.ToString(), m.Key, kv.Key, r.Key, r.Num.ToString(), r.X.ToString(ci), r.Y.ToString(ci),
+                            r.Life.ToString(ci), Clean(r.Addition), Clean(r.Upgraded), Clean(r.Gem), r.Extra.ToString(ci),
+                            r.Left.ToString(ci)));
+                    }
+                }
+                Directory.CreateDirectory(MpWorlds.WorldDir(_world));
+                string file = StoreFile(_world);
+                File.WriteAllLines(file + ".tmp", lines);
+                if (File.Exists(file)) File.Delete(file);
+                File.Move(file + ".tmp", file);
+                _dirty = false;
+            }
+            catch (System.Exception e) { Plugin.Log.LogWarning($"Could not save ground items: {e.Message}"); }
+        }
+
+        private static string Clean(string s) => (s ?? "").Replace(Sep, ' ').Replace("\r", "").Replace("\n", "");
+
         // ------------------------------------------------------------------ hooks
 
         [HarmonyPatch]
@@ -114,12 +510,16 @@ namespace SanthaiCoop
             [HarmonyPatch(typeof(ItemManager), nameof(ItemManager.DropItem),
                 typeof(ItemData), typeof(int), typeof(Vector3), typeof(bool), typeof(bool), typeof(float), typeof(string),
                 typeof(Vector2), typeof(bool), typeof(bool), typeof(string), typeof(string))]
-            private static void AfterDrop(ItemDrop __result) => Safe(() => AnnounceDrop(__result));
+            private static void AfterDrop(ItemDrop __result) => Queue(__result);
 
             [HarmonyPostfix, HarmonyPatch(typeof(ItemManager), "dropItemByUpgradedData")]
-            private static void AfterDropUpgraded(ItemDrop __result) => Safe(() => AnnounceDrop(__result));
+            private static void AfterDropUpgraded(ItemDrop __result) => Queue(__result);
 
-            private static readonly AccessTools.FieldRef<ItemDrop, bool> Picked = AccessTools.FieldRefAccess<ItemDrop, bool>("picked");
+            private static void Queue(ItemDrop d)
+            {
+                if (_applying || d == null || !CoopFlow.InSharedWorld) return;
+                if (!_toAnnounce.Contains(d)) _toAnnounce.Add(d);
+            }
 
             [HarmonyPrefix, HarmonyPatch(typeof(ItemDrop), nameof(ItemDrop.Select))]
             private static void BeforePick(ItemDrop __instance, out bool __state) => __state = Picked(__instance);
@@ -129,6 +529,20 @@ namespace SanthaiCoop
             {
                 if (!__state && Picked(__instance)) Safe(() => AnnouncePickup(__instance));
             }
+
+            /// <summary>A friend's own map save must not leak into the host's world, nor the host's items into its save.</summary>
+            [HarmonyPrefix, HarmonyPatch(typeof(GameSave), "SaveItemOnScene")]
+            private static bool BeforeSaveItems() => !GuestInHostWorld && !HomeMaps.InOthersHouse;
+
+            [HarmonyPrefix, HarmonyPatch(typeof(GameSave), "loadItemOnScene")]
+            private static bool BeforeLoadItems(ref IEnumerator __result)
+            {
+                if (!GuestInHostWorld && !HomeMaps.InOthersHouse) return true;
+                __result = Nothing();
+                return false;
+            }
+
+            private static IEnumerator Nothing() { yield break; }
 
             private static void Safe(System.Action a)
             {

@@ -22,6 +22,7 @@ namespace SanthaiCoop
         // latest from host
         public bool HasHostState { get; private set; }
         public long HostGameTime { get; private set; }
+        private float _hostRate;
         public bool HostRaining { get; private set; }
         public float HostRainLeft { get; private set; }
         public bool CommandsAllowed { get; private set; }
@@ -97,6 +98,17 @@ namespace SanthaiCoop
         public void OnWorldState(byte[] data)
         {
             Protocol.ReadWorldState(data, out long time, out bool raining, out float left, out bool allow);
+            // How fast the host's game clock runs (game seconds per real second): game time is much faster than real.
+            if (HasHostState && time > HostGameTime)
+            {
+                float dt = Time.unscaledTime - _hostStateAt;
+                if (dt > 0.2f)
+                {
+                    float rate = (time - HostGameTime) / dt;
+                    if (rate > 0f && rate < 10000f) _hostRate = _hostRate <= 0f ? rate : Mathf.Lerp(_hostRate, rate, 0.3f);
+                }
+            }
+            else if (time < HostGameTime) _hostRate = 0f; // clock jumped back (new day / load): measure again
             HostGameTime = time;
             HostRaining = raining;
             HostRainLeft = left;
@@ -111,7 +123,7 @@ namespace SanthaiCoop
             if (timer != null)
             {
                 // The host's clock kept ticking since the message was sent.
-                long target = HostGameTime + (long)(Time.unscaledTime - _hostStateAt);
+                long target = HostGameTime + (long)((Time.unscaledTime - _hostStateAt) * (_hostRate > 0f ? _hostRate : 1f));
                 if (System.Math.Abs(timer.GameTime - target) > MaxDriftSeconds) timer.GameTime = target;
             }
 

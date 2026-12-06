@@ -19,7 +19,7 @@ namespace SanthaiCoop
         private Font _font;
         private GameObject _panel;
 
-        private Text _status, _hostButtonText, _maxPlayersText, _privacyText, _autoText, _commandsText, _players;
+        private Text _status, _hostButtonText, _maxPlayersText, _privacyText, _commandsText, _players;
         private Button _inviteButton;
         private Text _guestHint;
         // Host settings rows (hidden for a friend in someone else's lobby) and the friend's own rows.
@@ -167,23 +167,29 @@ namespace SanthaiCoop
             _hostButtonText = hostBtn.GetComponentInChildren<Text>();
             _inviteButton = AddButton(window, "เชิญเพื่อน (Steam)", new Vector2(215, 150), new Vector2(400, 76), OnInviteClicked);
 
-            // Row 2: max players
-            HostOnly(AddText(window, "ผู้เล่นสูงสุด", 32, new Vector2(-230, 65), new Vector2(420, 60), TextAnchor.MiddleLeft, Color.white));
-            HostOnly(AddButton(window, "-", new Vector2(110, 65), new Vector2(76, 70), () => ChangeMax(-1)));
-            _maxPlayersText = HostOnly(AddText(window, "", 36, new Vector2(215, 65), new Vector2(120, 60), TextAnchor.MiddleCenter, Color.white));
-            HostOnly(AddButton(window, "+", new Vector2(320, 65), new Vector2(76, 70), () => ChangeMax(+1)));
+            // Row 2: this world's settings (chosen on the create-world page, fixed per world)
+            HostOnly(AddText(window, "ตั้งค่าโลก", 32, new Vector2(-230, 65), new Vector2(420, 60), TextAnchor.MiddleLeft, Color.white));
+            _maxPlayersText = HostOnly(AddText(window, "", 26, new Vector2(215, 65), new Vector2(420, 60), TextAnchor.MiddleCenter, Color.white));
 
             // Row 3: who can join
             HostOnly(AddText(window, "ใครเข้าได้", 32, new Vector2(-230, -15), new Vector2(420, 60), TextAnchor.MiddleLeft, Color.white));
             _privacyText = HostOnly(AddButton(window, "", new Vector2(215, -15), new Vector2(400, 70), OnPrivacyClicked)).GetComponentInChildren<Text>();
 
-            // Row 4: money mode (chosen when a multiplayer world is created)
-            HostOnly(AddText(window, "เงิน (ตั้งตอนสร้างโลกใหม่)", 32, new Vector2(-230, -95), new Vector2(420, 60), TextAnchor.MiddleLeft, Color.white));
-            _autoText = HostOnly(AddButton(window, "", new Vector2(215, -95), new Vector2(400, 70), OnMoneyClicked)).GetComponentInChildren<Text>();
+            // Row 4: allow chat commands (/tp) for friends  (money mode is chosen on the create-world page)
+            HostOnly(AddText(window, "อนุญาตคำสั่ง (/tp วาร์ป)", 32, new Vector2(-230, -95), new Vector2(420, 60), TextAnchor.MiddleLeft, Color.white));
+            _commandsText = HostOnly(AddButton(window, "", new Vector2(215, -95), new Vector2(400, 70), OnCommandsClicked)).GetComponentInChildren<Text>();
 
-            // Row 5: allow chat commands (/tp) for friends
-            HostOnly(AddText(window, "อนุญาตคำสั่ง (/tp วาร์ป)", 32, new Vector2(-230, -175), new Vector2(420, 60), TextAnchor.MiddleLeft, Color.white));
-            _commandsText = HostOnly(AddButton(window, "", new Vector2(215, -175), new Vector2(400, 70), OnCommandsClicked)).GetComponentInChildren<Text>();
+            // Row 5: join code. Host in a world: shows it (+ copy). Not in any world: type a friend's code.
+            _codeRow = NewUI("CodeRow", window).gameObject;
+            var codeRow = (RectTransform)_codeRow.transform;
+            codeRow.sizeDelta = new Vector2(900, 80);
+            codeRow.anchoredPosition = new Vector2(0, -175);
+            _codeLabel = AddText(codeRow, "", 32, new Vector2(-230, 0), new Vector2(420, 60), TextAnchor.MiddleLeft, Color.white);
+            _codeShown = AddText(codeRow, "", 40, new Vector2(60, 0), new Vector2(320, 60), TextAnchor.MiddleCenter, new Color(1f, 0.93f, 0.55f));
+            _codeCopy = AddButton(codeRow, "คัดลอก", new Vector2(330, 0), new Vector2(180, 70), OnCopyCode);
+            _codeInput = AddInput(codeRow, new Vector2(60, 0), new Vector2(320, 64), "XXX-XXX-XXX");
+            _codeJoin = AddButton(codeRow, "เข้าด้วยโค้ด", new Vector2(345, 0), new Vector2(210, 70), OnJoinCode);
+            _lastEvent = AddText(window, "", 24, new Vector2(0, -222), new Vector2(900, 34), TextAnchor.MiddleCenter, new Color(1f, 0.85f, 0.6f));
 
             // Friend in someone else's world: how to get in (own character, host's world).
             _guestHint = GuestOnly(AddText(window, "", 30, new Vector2(0, -20), new Vector2(880, 200), TextAnchor.MiddleCenter, Color.white));
@@ -232,12 +238,25 @@ namespace SanthaiCoop
             }
 
             _hostButtonText.text = !s.InLobby ? "เปิดโลก" : s.IsHost ? "ปิดโลก" : "ออกจากโลกเพื่อน";
+
+            _codeRow.SetActive(!guest);
+            bool hosting = s.InLobby && s.IsHost;
+            _codeLabel.text = hosting ? "โค้ดเข้าร่วม" : "มีโค้ดจากเพื่อน?";
+            _codeShown.gameObject.SetActive(hosting);
+            _codeCopy.gameObject.SetActive(hosting);
+            _codeInput.gameObject.SetActive(!s.InLobby);
+            _codeJoin.gameObject.SetActive(!s.InLobby);
+            if (hosting) _codeShown.text = string.IsNullOrEmpty(s.JoinCode) ? "..." : s.JoinCode;
+            _codeJoin.interactable = s.SteamReady && !s.Busy;
+            // Latest connection news (wrong code, version mismatch...) while not in a world.
+            string last = s.Events.Count > 0 ? s.Events[s.Events.Count - 1] : "";
+            int cut = last.IndexOf("] ");
+            _lastEvent.text = s.InLobby ? "" : cut >= 0 ? last.Substring(cut + 2) : last;
             _inviteButton.interactable = s.InLobby;
-            _maxPlayersText.text = s.MaxPlayers.ToString();
+            var w = MpWorlds.CurrentWorld;
+            _maxPlayersText.text = w == null ? $"{s.MaxPlayers} คน (ตั้งตอนสร้างโลก)"
+                : $"{w.MaxPlayers} คน · {(w.HouseNear ? "บ้านใกล้กัน" : "บ้านไกลกัน")} · {(w.SharedMoney ? "เงินร่วม" : "เงินแยก")}";
             _privacyText.text = s.FriendsCanJoin ? "เพื่อนทุกคน" : "เฉพาะคนที่เชิญ";
-            var world = MpWorlds.CurrentWorld;
-            bool shared = world != null ? world.SharedMoney : Plugin.SharedMoneyDefault.Value;
-            _autoText.text = (shared ? "ใช้ร่วมกัน" : "แยกตัวใครตัวมัน") + (world != null ? " (โลกนี้)" : "");
             _commandsText.text = Plugin.AllowCommands.Value ? "เปิด (เพื่อนใช้ /tp ได้)" : "ปิด";
 
             if (!s.InLobby) _players.text = "";
@@ -266,6 +285,51 @@ namespace SanthaiCoop
 
         private void OnInviteClicked() => CoopSession.Instance?.InviteFriends();
 
+        private GameObject _codeRow;
+        private Text _codeLabel, _codeShown, _lastEvent;
+        private Button _codeCopy, _codeJoin;
+        private InputField _codeInput;
+
+        private void OnCopyCode()
+        {
+            var s = CoopSession.Instance;
+            if (s == null || string.IsNullOrEmpty(s.JoinCode)) return;
+            GUIUtility.systemCopyBuffer = s.JoinCode;
+            s.Log("คัดลอกโค้ดแล้ว - ส่งให้เพื่อนกรอกในหน้า Multiplayer");
+        }
+
+        private void OnJoinCode()
+        {
+            var s = CoopSession.Instance;
+            if (s == null) return;
+            if (!s.JoinByCode(_codeInput.text)) s.Log("โค้ดไม่ถูกต้อง (ต้องเป็นแบบ XXX-XXX-XXX)");
+            Refresh();
+        }
+
+        /// <summary>A plain text box in the game's look (dark field, the game's font).</summary>
+        private InputField AddInput(RectTransform parent, Vector2 pos, Vector2 size, string placeholder)
+        {
+            var rt = NewUI("Input", parent);
+            rt.anchoredPosition = pos;
+            rt.sizeDelta = size;
+            var bg = rt.gameObject.AddComponent<Image>();
+            bg.color = new Color(0.08f, 0.06f, 0.05f, 1f);
+            var outline = rt.gameObject.AddComponent<Outline>();
+            outline.effectColor = new Color(0.55f, 0.43f, 0.29f, 1f);
+            var input = rt.gameObject.AddComponent<InputField>();
+
+            var hint = AddText(rt, placeholder, 34, Vector2.zero, size - new Vector2(20, 0), TextAnchor.MiddleCenter, new Color(1f, 1f, 1f, 0.3f));
+            var text = AddText(rt, "", 38, Vector2.zero, size - new Vector2(20, 0), TextAnchor.MiddleCenter, Color.white);
+            text.supportRichText = false;
+            text.horizontalOverflow = HorizontalWrapMode.Overflow;
+            input.textComponent = text;
+            input.placeholder = hint;
+            input.characterLimit = 19;
+            input.targetGraphic = bg;
+            input.onValidateInput += (string t, int i, char c) => char.IsLetterOrDigit(c) || c == '-' ? char.ToUpperInvariant(c) : ' ';
+            return input;
+        }
+
         private void ChangeMax(int delta)
         {
             var s = CoopSession.Instance;
@@ -286,13 +350,6 @@ namespace SanthaiCoop
         private void OnCommandsClicked()
         {
             Plugin.AllowCommands.Value = !Plugin.AllowCommands.Value;
-            Refresh();
-        }
-
-        private void OnMoneyClicked()
-        {
-            if (MpWorlds.CurrentWorld != null) { CoopChat.Instance?.System("โหมดเงินตั้งได้ตอนสร้างโลกใหม่เท่านั้น"); return; }
-            Plugin.SharedMoneyDefault.Value = !Plugin.SharedMoneyDefault.Value;
             Refresh();
         }
 
