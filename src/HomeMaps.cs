@@ -48,7 +48,8 @@ namespace SanthaiCoop
         {
             var s = S;
             if (s == null || !s.InLobby || string.IsNullOrEmpty(scene) || !CoopFlow.InSharedSession) return false;
-            return (HouseNear ? NearScenes : FarScenes).Contains(scene);
+            // My Field (the Magnate's warp skill): everyone has their own, whichever house layout.
+            return scene == "skillfield" || (HouseNear ? NearScenes : FarScenes).Contains(scene);
         }
 
         /// <summary>Whose house copy we are in (only meaningful in a house map).</summary>
@@ -105,9 +106,18 @@ namespace SanthaiCoop
         /// <summary>A map load starts: whose copy will it be?</summary>
         private static void OnChangeScene(string enter)
         {
+            // Just came back from dying and already going out (a door): the game would keep putting us at the bed's
+            // spot for a few seconds - also in the next map (we came out somewhere wrong, then got moved to the door).
+            var pm = Santhai.playerManager;
+            if (pm != null && pm.SleepRespawn && Time.unscaledTime - SleepSync.RespawnedAt > 1f && Time.unscaledTime - SleepSync.RespawnedAt < 10f && CoopFlow.InSharedSession)
+            {
+                pm.SleepRespawn = false;
+                Plugin.Log.LogInfo("Leaving the house right after coming back: not held at the bed any more.");
+            }
             string from = SceneManager.GetActiveScene().name;
             ulong was = Owner;
             if (_pending != 0) { _owner = _pending == Me ? 0 : _pending; _pending = 0; }
+            else if (enter == "skillfield") _owner = 0; // the My Field skill: always into our own field
             else if (!(IsHouseScene(from) && IsHouseScene(enter))) _owner = 0; // left the house maps: back to our own next time
             if (IsHouseScene(enter) || was != Owner)
                 Plugin.Log.LogInfo($"Entering {MapIdOf(enter)}" + (Owner != Me ? $" ({S?.NameOf(new CSteamID(Owner))}'s house)" : ""));

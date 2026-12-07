@@ -67,6 +67,8 @@ namespace SanthaiCoop
             public int StateHash;
             public float LastSeen;
             public float Hp, HpMax;
+            public float ActUntil; // the attack trigger we set is taken back after this
+            public int Flips, States; public float CountFrom; public bool Warned; // shaking check
         }
 
         private void Awake() => Instance = this;
@@ -171,6 +173,7 @@ namespace SanthaiCoop
 
         private void Update()
         {
+            Watchdog.Step = "MonsterSync";
             if (CoopFlow.LocalInWorld && !Santhai.IsLoadingScene && Time.timeSinceLevelLoad > 3f) DumpOnce();
             UpdateController();
             if (_puppetsFrom != MapController && _puppets.Count > 0)
@@ -256,6 +259,7 @@ namespace SanthaiCoop
             if (r.ReadString() != HomeMaps.Current) return;
             int netId = r.ReadInt32();
             float amount = r.ReadSingle();
+            int critLevel = r.BaseStream.Position < r.BaseStream.Length ? r.ReadInt32() : 0;
             if (!_byNetId.TryGetValue(netId, out var npc) || npc == null || !npc.IsAlive || amount <= 0f) return;
 
             AddHitter(netId, from);
@@ -269,7 +273,7 @@ namespace SanthaiCoop
             {
                 // Through the game's own damage code: hit animation, damage number, the monster turns to fight, and its
                 // "recently hit" timers start (otherwise it heals straight back). Then set the exact HP the hitter dealt.
-                var pkg = new DamagePackage { Damage = amount, MinimumDamage = amount, PureDamage = true, ActionAfterHit = true, Team = -1 };
+                var pkg = new DamagePackage { Damage = amount, MinimumDamage = amount, PureDamage = true, ActionAfterHit = true, Team = -1, LevelDamage = critLevel };
                 RemoteHitFrom = from; // the hit effect we pass on is theirs
                 try { npc.ApplyDamage(pkg); } finally { RemoteHitFrom = 0; }
                 // It fights back against whoever hit it (their stand-in here), not us.
@@ -303,6 +307,51 @@ namespace SanthaiCoop
             if (!HostMode || npc == null) return;
             if (!_netIdByInstance.TryGetValue(npc.GetInstanceID(), out int netId) && !_justDied.TryGetValue(npc.GetInstanceID(), out netId)) return;
             FxSync.SendMonsterHit(netId, lost, dm != null && dm.LevelDamage > 0, RemoteHitFrom != 0 ? RemoteHitFrom : _me);
+        }
+
+        // ---- attacks: the moment a monster strikes, its copies on the others' screens strike too
+
+        /// <summary>Controller: one of our shared monsters just attacked.</summary>
+        internal void OnLocalAttack(NPCCharacter npc)
+        {
+            if (!HostMode || npc == null || !_netIdByInstance.TryGetValue(npc.GetInstanceID(), out int netId)) return;
+            var s = CoopSession.Instance;
+            if (s == null) return;
+            using var w = Protocol.BeginOwned(MsgType.MonsterAct, _me, out var ms);
+            w.Write(HomeMaps.Current);
+            w.Write(netId);
+            w.Write(npc.ActionType);
+            w.Flush();
+            s.SendOwned(ms.ToArray(), reliable: true);
+        }
+
+        /// <summary>Puppet: the controller's monster attacked - our copy plays the same attack (and its sound).</summary>
+        internal void OnMonsterAct(ulong owner, byte[] data)
+        {
+            if (!PuppetMode || owner != MapController) return;
+            try
+            {
+                using var r = Protocol.OpenPayload(data);
+                if (r.ReadString() != HomeMaps.Current) return;
+                int netId = r.ReadInt32(), type = r.ReadInt32();
+                var npc = PuppetNpc(netId);
+                if (npc == null) return;
+                var anim = npc.animator;
+                if (anim != null && anim.isActiveAndEnabled)
+                {
+                    anim.SetInteger("ActionType", type);
+                    anim.SetTrigger("Action");
+                    // A trigger nothing takes stays set, and the copy keeps jumping into the attack between the
+                    // controller's poses (shaking until the map is entered again): take it back shortly.
+                    if (_puppets.TryGetValue(netId, out var pp)) pp.ActUntil = Time.unscaledTime + 0.3f;
+                }
+                if (npc.AttackSound != null && npc.AttackSound.Length > 0 && npc.CanPlayAttackSound)
+                {
+                    var clip = npc.AttackSound[Random.Range(0, npc.AttackSound.Length)];
+                    if (clip != null) Santhai.Play3DSound(clip, npc.transform.position, Santhai.SFXVolume, 10);
+                }
+            }
+            catch (System.Exception e) { Plugin.Log.LogWarning($"Monster attack: {e.Message}"); }
         }
 
         private void AddHitter(int netId, ulong who)
@@ -440,6 +489,17 @@ namespace SanthaiCoop
                     p = CreatePuppet(id, key, pos);
                     if (p == null) continue;
                     _puppets[id] = p;
+                }
+                if (face != 0 && p.Face != 0 && face != p.Face) p.Flips++;
+                if (hash != 0 && hash != p.StateHash) p.States++;
+                if (Time.unscaledTime - p.CountFrom > 3f)
+                {
+                    if (!p.Warned && (p.Flips >= 8 || p.States >= 15))
+                    {
+                        p.Warned = true;
+                        Plugin.Log.LogWarning($"Copy of '{p.Key}' may be shaking: in 3 s the controller turned it {p.Flips}x, changed its pose {p.States}x (now {hash}).");
+                    }
+                    p.Flips = 0; p.States = 0; p.CountFrom = Time.unscaledTime;
                 }
                 p.Target = pos;
                 p.Face = face;
@@ -594,6 +654,11 @@ namespace SanthaiCoop
                 t.position = Vector3.Distance(t.position, p.Target) > 6f ? p.Target : Vector3.Lerp(t.position, p.Target, k);
                 if (p.Body != null) { p.Body.position = t.position; p.Body.velocity = Vector2.zero; }
                 NpcPose.Apply(p.Npc, p.Face, p.Speed);
+                if (p.ActUntil > 0f && Time.unscaledTime > p.ActUntil)
+                {
+                    p.ActUntil = 0f;
+                    if (p.Anim != null && p.Anim.isActiveAndEnabled) p.Anim.ResetTrigger("Action");
+                }
                 p.Npc.HealthPointMax = p.HpMax;
                 p.Npc.HealthPoint = Mathf.Max(p.Hp, 0.01f);
             }
@@ -695,7 +760,7 @@ namespace SanthaiCoop
         }
 
         /// <summary>Friend: we hit a puppet; the host applies it to the real monster.</summary>
-        internal static void ReportHit(MonsterPuppet puppet, float amount)
+        internal static void ReportHit(MonsterPuppet puppet, float amount, int critLevel = 0)
         {
             var s = CoopSession.Instance;
             if (s == null || !PuppetMode || amount <= 0f) return;
@@ -704,6 +769,7 @@ namespace SanthaiCoop
             w.Write(HomeMaps.Current);
             w.Write(puppet.NetId);
             w.Write(amount);
+            w.Write(critLevel); // a critical hit shows as one for everyone
             w.Flush();
             s.SendOwned(ms.ToArray(), reliable: true);
         }
@@ -739,6 +805,19 @@ namespace SanthaiCoop
         [HarmonyPrefix, HarmonyPatch(typeof(DamageManager), nameof(DamageManager.ApplyDamage))]
         private static void BeforeDamage(DamageManager __instance, out float __state) => __state = __instance.HealthPoint;
 
+        private static readonly AccessTools.FieldRef<NPCCharacter, float> AtkTime = AccessTools.FieldRefAccess<NPCCharacter, float>("atkTimeTmp");
+
+        [HarmonyPrefix, HarmonyPatch(typeof(NPCCharacter), nameof(NPCCharacter.Attack))]
+        private static void BeforeAttack(NPCCharacter __instance, out float __state) => __state = __instance != null ? AtkTime(__instance) : 0f;
+
+        /// <summary>The game's monster struck (its attack timer restarted): the others' copies strike too.</summary>
+        [HarmonyPostfix, HarmonyPatch(typeof(NPCCharacter), nameof(NPCCharacter.Attack))]
+        private static void AfterAttack(NPCCharacter __instance, float __state)
+        {
+            try { if (__instance != null && AtkTime(__instance) != __state) MonsterSync.Instance?.OnLocalAttack(__instance); }
+            catch (System.Exception e) { Plugin.Log.LogWarning($"Monster attack report failed: {e.Message}"); }
+        }
+
         [HarmonyPostfix, HarmonyPatch(typeof(DamageManager), nameof(DamageManager.ApplyDamage))]
         private static void AfterDamage(DamageManager __instance, DamagePackage dm, float __state)
         {
@@ -749,7 +828,7 @@ namespace SanthaiCoop
                 float lost = __state - hpAfter; // full damage, even past 0 (the copy is held at 0.01)
                 if (lost <= 0f) return;
                 var puppet = __instance.GetComponent<MonsterPuppet>();
-                if (puppet != null) { MonsterSync.ReportHit(puppet, lost); return; }
+                if (puppet != null) { MonsterSync.ReportHit(puppet, lost, dm != null ? dm.LevelDamage : 0); return; }
                 if (__instance is NPCCharacter hitNpc) MonsterSync.Instance?.OnControllerDamaged(hitNpc, lost, dm);
                 // Host: remember that we (or our pet/ally) hit it, for the EXP share.
                 var player = Santhai.playerManager != null ? Santhai.playerManager.Player : null;
@@ -800,18 +879,44 @@ namespace SanthaiCoop
 
         // ---- loot only on the killer's machine, straight into the bag
 
+        private static bool _extraBossDrop;
+
         [HarmonyPrefix, HarmonyPatch(typeof(DropOnDead), nameof(DropOnDead.DropItem))]
-        private static bool BeforeDrop(DropOnDead __instance)
+        private static bool BeforeDrop(DropOnDead __instance, out bool __state)
         {
+            __state = false;
+            if (_extraBossDrop) { MonsterSync.DirectLoot = false; return true; } // a share for the others: on the ground
             var npc = __instance.GetComponentInParent<NPCCharacter>();
             if (npc == null || MonsterSync.Instance == null) return true;
             bool allow = MonsterSync.Instance.LootDecision(npc, out bool direct);
             MonsterSync.DirectLoot = allow && direct;
+            __state = allow && CoopFlow.InSharedWorld;
             return allow;
         }
 
+        /// <summary>
+        /// A boss that drops its loot straight away (no corpse to carve): one share per player in the map - the
+        /// killer's as the game gives it, the others' on the ground for them (they're shared ground items).
+        /// </summary>
         [HarmonyPostfix, HarmonyPatch(typeof(DropOnDead), nameof(DropOnDead.DropItem))]
-        private static void AfterDrop() => MonsterSync.DirectLoot = false;
+        private static void AfterDrop(DropOnDead __instance, bool __state)
+        {
+            MonsterSync.DirectLoot = false;
+            if (!__state || _extraBossDrop) return;
+            try
+            {
+                var npc = __instance.GetComponentInParent<NPCCharacter>();
+                if (npc == null || CorpseSync.BossReason(npc) == null || PlayerSync.Instance == null) return;
+                var others = new List<(ulong, float)>();
+                PlayerSync.Instance.OthersInScene(HomeMaps.Current, others);
+                if (others.Count == 0) return;
+                _extraBossDrop = true;
+                try { for (int i = 0; i < others.Count; i++) __instance.DropItem(); }
+                finally { _extraBossDrop = false; MonsterSync.DirectLoot = false; }
+                Plugin.Log.LogInfo($"Boss {npc.NPCKey} dropped loot: {others.Count} more share(s) on the ground for the others here.");
+            }
+            catch (System.Exception e) { Plugin.Log.LogWarning($"Boss loot share: {e.Message}"); }
+        }
 
         /// <summary>Loot a corpse drops when it appears: killer only, into the bag.</summary>
         [HarmonyPrefix, HarmonyPatch(typeof(DropOnStart), nameof(DropOnStart.DropItem))]

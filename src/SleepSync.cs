@@ -29,8 +29,38 @@ namespace SanthaiCoop
         private static bool _myBedOld; // SleepBed (true) or Sleep (false)
         private static Vector3 _myBedAt;
         private static string _myBedScene;
+        private static ulong _myBedOwner;
+
+        // ------------------------------------------------------------------ where we wake up after dying
+
+        /// <summary>When we last died and came back (the game holds us by the bed for a few seconds after).</summary>
+        internal static float RespawnedAt = -999f;
+
+        private static string SpawnKey => "SanthaiCoop_SpawnOwner_" + (Santhai.playerManager != null ? Santhai.playerManager.PlayerUID : "");
+
+        /// <summary>We slept in a house (ours or a friend's): dying brings us back to that house.</summary>
+        private static void RememberSpawn(ulong owner)
+        {
+            if (Santhai.playerManager == null) return;
+            PlayerPrefs.SetString(SpawnKey, owner == 0 || owner == Me ? "" : owner.ToString());
+            Plugin.Log.LogInfo(owner == 0 || owner == Me ? "Spawn point: our own house." : $"Spawn point: {S?.NameOf(new CSteamID(owner))}'s house.");
+        }
+
+        /// <summary>Dying: back to the house we last slept in (the game goes to "the house"; which copy is ours to say).</summary>
+        private static void BeforeRespawn()
+        {
+            if (!CoopFlow.InSharedSession || Santhai.playerManager == null) return;
+            ulong owner = 0;
+            ulong.TryParse(PlayerPrefs.GetString(SpawnKey, ""), out owner);
+            bool there = owner != 0 && S != null && (owner == S.HostId.m_SteamID || S.Members.Exists(m => m.m_SteamID == owner));
+            HomeMaps.SetNextOwner(there ? owner : Me);
+            RespawnedAt = Time.unscaledTime;
+            Plugin.Log.LogInfo($"Respawning at {(there ? S.NameOf(new CSteamID(owner)) + "'s" : "our own")} house.");
+        }
         private static float _nextHint;
         private static float _inBedSince;
+        private static bool _settled;
+        private static Vector3 _lieAt;
         /// <summary>Set while the shared sleep runs: the game's own sleep (and its time jump) may go ahead.</summary>
         internal static bool Running;
         private static readonly HashSet<string> _blockedLogged = new HashSet<string>();
@@ -61,8 +91,27 @@ namespace SanthaiCoop
                     Say($"{S.NameOf(new CSteamID(kv.Key))} นอนเตียงนี้อยู่ - นอนไม่ได้");
                     return false;
                 }
-            _myBed = bed; _myBedOld = sleepBed; _myBedAt = bed.transform.position; _myBedScene = scene; _inBedSince = Time.unscaledTime;
+            // Where we lie: our own spot (the bed object's centre can be far from where the game lays us).
+            _myBed = bed; _myBedOld = sleepBed; _myBedScene = scene; _inBedSince = Time.unscaledTime; _settled = false;
+            _myBedAt = p != null ? p.transform.position : bed.transform.position;
+            _myBedOwner = HomeMaps.IsHouseScene(SceneManager.GetActiveScene().name) ? HomeMaps.Owner : 0;
+            // Lie down like the game does when sleeping (the others see it), but no fade and no night passing yet.
+            try { if (p != null) p.Rest(2, needGround: false); } catch { }
             SetMine(true, scene, bed.transform.position);
+            return false;
+        }
+
+        /// <summary>A bed another player lies in: no sleep button on it (until they get up).</summary>
+        internal static bool BedTaken(InteractiveTrigger t)
+        {
+            if (t == null || _inBed.Count == 0 || !Shared) return false;
+            string m = t.ActiveMethod ?? "";
+            if (m.IndexOf("Sleep", System.StringComparison.OrdinalIgnoreCase) < 0) return false;
+            string scene = HomeMaps.Current;
+            // The bed the game hands to "sleep" is the trigger's Self (what we tell the others), not the trigger itself.
+            var at = (Vector2)(t.Self != null ? t.Self.transform.position : t.transform.position);
+            foreach (var kv in _inBed)
+                if (kv.Key != Me && kv.Value.Scene == scene && Vector2.Distance(kv.Value.Pos, at) < 1.5f) return true;
             return false;
         }
 
@@ -80,10 +129,13 @@ namespace SanthaiCoop
 
         private static string Count() => $"{_inBed.Count}/{Everyone().Count}";
 
+        /// <summary>Everyone playing in the world right now (someone still in the menu or picking a character isn't waited for).</summary>
         private static List<ulong> Everyone()
         {
             var list = new List<ulong> { Me };
-            if (S != null) foreach (var m in S.Members) list.Add(m.m_SteamID);
+            if (S != null && PlayerSync.Instance != null)
+                foreach (var m in S.Members)
+                    if (PlayerSync.Instance.InWorld(m.m_SteamID)) list.Add(m.m_SteamID);
             return list;
         }
 
@@ -129,8 +181,11 @@ namespace SanthaiCoop
             _inBed.Clear();
             var bed = _myBed;
             bool old = _myBedOld;
+            bool wasInBed = _myBedScene != null && HomeMaps.Current == _myBedScene;
             _myBed = null;
-            if (bed == null || Santhai.HUD == null) { Plugin.Log.LogInfo("The night passes (we were not in a bed here)."); return; }
+            if (!wasInBed || Santhai.HUD == null) { Plugin.Log.LogInfo("The night passes (we were not in a bed here)."); return; }
+            if (bed == null && Santhai.playerManager != null && Santhai.playerManager.Player != null) bed = Santhai.playerManager.Player.gameObject; // the game only logs its name
+            RememberSpawn(_myBedOwner);
             Running = true;
             try
             {
@@ -147,15 +202,35 @@ namespace SanthaiCoop
             List<ulong> gone = null;
             foreach (var id in _inBed.Keys) if (id != Me && !Everyone().Contains(id)) (gone ??= new List<ulong>()).Add(id);
             if (gone != null) { foreach (var id in gone) _inBed.Remove(id); CheckAll(); }
-            if (_myBed == null && !_inBed.ContainsKey(Me)) return;
+            if (PlayerSync.Instance != null) PlayerSync.Instance.SetResting(_inBed.Keys);
+            if (!_inBed.ContainsKey(Me)) return;
             var p = Santhai.playerManager != null ? Santhai.playerManager.Player : null;
-            float away = p != null ? Vector2.Distance(p.transform.position, _myBedAt) : 0f;
-            // The game moves us when we lie down: only walking well away (after a moment) gets us out of bed.
-            bool left = _myBed == null || p == null || HomeMaps.Current != _myBedScene ||
-                        (Time.unscaledTime - _inBedSince > 2f && away > 3.5f);
+            if (p == null || Santhai.IsLoadingScene) return; // (a map load: judged once it stands)
+            // In bed = lying down (the game puts us onto the bed, then gets us up when we move). Out of bed: we got up,
+            // or left the map. (Not by distance: the game moves us onto the bed, several steps from where we pressed.)
+            // The game first takes us onto the bed (we may walk there); after that, where we lie is fixed. Walking
+            // away from that spot = up. Until then we stay lying (the game sometimes stands us up by itself).
+            float since = Time.unscaledTime - _inBedSince;
+            if (since > 1.5f && !_settled) { _settled = true; _lieAt = p.transform.position; }
+            // (Left / right only: lying down the game sometimes drops us off the bed onto the floor below.)
+            bool walked = _settled && Mathf.Abs(p.transform.position.x - _lieAt.x) > 1.5f;
+            bool left = HomeMaps.Current != _myBedScene || walked;
+            // (Never while a key / button is held: that is the player getting up.)
+            if (!left && _settled && !Input.anyKey && p.Status != null &&
+                (p.Status.RestLevel != 2 || Mathf.Abs(p.transform.position.y - _lieAt.y) > 0.3f))
+                try
+                {
+                    // back onto the bed, lying
+                    p.transform.position = _lieAt;
+                    var rb = p.GetComponent<Rigidbody2D>();
+                    if (rb != null) { rb.velocity = Vector2.zero; rb.position = _lieAt; }
+                    p.Rest(2, needGround: false);
+                }
+                catch { }
             if (left)
             {
-                Plugin.Log.LogInfo($"Out of bed: {(_myBed == null ? "bed gone" : p == null ? "no player" : HomeMaps.Current != _myBedScene ? "left the map" : $"walked {away:0.0} away")}.");
+                Plugin.Log.LogInfo($"Out of bed: {(HomeMaps.Current != _myBedScene ? "left the map" : "walked away")}.");
+                _settled = false;
                 _myBed = null; SetMine(false, _myBedScene, _myBedAt); return;
             }
             if (Time.unscaledTime >= _nextHint)
@@ -173,6 +248,30 @@ namespace SanthaiCoop
             private static bool BeforeTimeTravel(float time)
             {
                 try { return AllowTimeTravel(time); } catch { return true; }
+            }
+
+            [HarmonyPostfix, HarmonyPatch(typeof(InteractiveTrigger), nameof(InteractiveTrigger.IsAvairable))]
+            private static void AfterAvailable(InteractiveTrigger __instance, ref bool __result)
+            {
+                try { if (__result && BedTaken(__instance)) __result = false; } catch { }
+            }
+
+            [HarmonyPrefix, HarmonyPatch(typeof(PlayerManager), nameof(PlayerManager.Respawn))]
+            private static void BeforePlayerRespawn()
+            {
+                try { BeforeRespawn(); } catch (System.Exception e) { Plugin.Log.LogWarning($"Respawn: {e.Message}"); }
+            }
+
+            /// <summary>Sleeping alone (no friends online) in a house still sets where we wake up after dying.</summary>
+            [HarmonyPostfix, HarmonyPatch(typeof(PlayerHUD), nameof(PlayerHUD.SleepBed))]
+            private static void AfterSleepBed() { if (!Shared && CoopFlow.InSharedSession) RememberSpawnHere(); }
+
+            [HarmonyPostfix, HarmonyPatch(typeof(PlayerHUD), nameof(PlayerHUD.Sleep))]
+            private static void AfterSleep() { if (!Shared && CoopFlow.InSharedSession) RememberSpawnHere(); }
+
+            private static void RememberSpawnHere()
+            {
+                try { RememberSpawn(HomeMaps.IsHouseScene(SceneManager.GetActiveScene().name) ? HomeMaps.Owner : 0); } catch { }
             }
 
             [HarmonyPrefix, HarmonyPatch(typeof(PlayerHUD), nameof(PlayerHUD.SleepBed))]

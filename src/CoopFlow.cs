@@ -87,6 +87,18 @@ namespace SanthaiCoop
             }
         }
 
+        /// <summary>A friend loading into, or playing in, the host's world (also during the first load).</summary>
+        public static bool ClientInHostSession
+        {
+            get
+            {
+                var s = CoopSession.Instance;
+                var f = Instance;
+                if (s == null || !s.InLobby || s.IsHost || f == null || Santhai.playerManager == null) return false;
+                return f.Stage == ClientStage.InHostWorld || (f.Stage == ClientStage.ChooseCharacter && f._enteringHostWorld);
+            }
+        }
+
         /// <summary>A friend in a lobby may only start a character into the host's world (never their own).</summary>
         public static bool CanStartCharacter(out string whyNot)
         {
@@ -104,6 +116,7 @@ namespace SanthaiCoop
 
         private void Update()
         {
+            Watchdog.Step = "CoopFlow";
             if (Time.unscaledTime < _nextTick) return;
             _nextTick = Time.unscaledTime + 0.3f;
 

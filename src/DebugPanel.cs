@@ -1,3 +1,4 @@
+using HarmonyLib;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -83,9 +84,10 @@ namespace SanthaiCoop
                     {
                         var j = jobs[k];
                         if (j == null) continue;
-                        bool mine = j.JobIndex == st.JobIndex;
+                        // The game's own rule: the job in slot k is job number k + 1 (the entry's JobIndex field is off by one).
+                        int idx = k + 1;
+                        bool mine = idx == st.JobIndex;
                         string name = (mine ? "● " : "") + Name(j, 1);
-                        int idx = j.JobIndex;
                         GUI.enabled = !mine;
                         if (GUILayout.Button(name, _button, GUILayout.Height(34))) SwitchJob(idx);
                         GUI.enabled = true;
@@ -96,6 +98,10 @@ namespace SanthaiCoop
                 if (GUILayout.Button("เลื่อนขั้นอาชีพ (Class II)", _button, GUILayout.Height(34))) ClassTwo();
                 GUI.enabled = true;
             }
+
+            var tm = Santhai.timer;
+            GUILayout.Label($"เวลา {(tm != null && tm.WorldDate != null ? tm.WorldDate.deltaHour.ToString("0.0") : "-")} ชม. / ตรวจบ้าน", _title);
+            Row(("เวลา +3 ชม.", () => AddHours(3)), ("ตรวจแสงบ้าน (log)", () => Done(HouseYard.DumpLights())));
 
             GUILayout.EndScrollView();
             if (!string.IsNullOrEmpty(_last)) GUILayout.Label(_last, _label);
@@ -120,6 +126,17 @@ namespace SanthaiCoop
             Santhai.PlayButtonSound(muliply: false, "Debug");
         }
 
+        /// <summary>Moves the clock only (no sleeping, no growing): for looking at day/night things.</summary>
+        private void AddHours(int h)
+        {
+            var s = CoopSession.Instance;
+            if (s != null && s.InLobby && !s.IsHost) { _last = "เพื่อนเปลี่ยนเวลาไม่ได้ (ใช้เวลาของ host)"; return; }
+            var tm = Santhai.timer;
+            tm.GameTime += (long)(tm.SecPerDay / 24f * h);
+            AccessTools.Method(typeof(GameTimer), "DateUpdate")?.Invoke(tm, null);
+            Done($"เวลา +{h} ชม.");
+        }
+
         private void Money(int n) { Player.Inventory.AddMoney(n); Done($"เงิน +{n:N0}"); }
         private void Level(int n) { Player.ApplyNextLevel(n); Done($"เลเวล +{n}"); }
         private void JobLevel(int n)
@@ -133,14 +150,14 @@ namespace SanthaiCoop
         {
             bool en = Santhai.Language == Santhai.GameLanguage.EN;
             string n = cls == 2 ? (en ? j.NameEngClass2 : j.NameClass2) : (en ? j.NameEng : j.Name);
-            return string.IsNullOrEmpty(n) ? (en ? j.NameEng : j.Name) ?? ("Job " + j.JobIndex) : n;
+            return string.IsNullOrEmpty(n) ? (en ? j.NameEng : j.Name) ?? "Job" : n;
         }
 
         private static string JobNameOf(int index, int cls)
         {
             if (index <= 0) return "ไม่มี";
             var jobs = Santhai.gameData?.Skills?.JobName;
-            if (jobs != null) foreach (var j in jobs) if (j != null && j.JobIndex == index) return Name(j, cls);
+            if (jobs != null && index - 1 < jobs.Length && jobs[index - 1] != null) return Name(jobs[index - 1], cls);
             return "อาชีพ " + index;
         }
 

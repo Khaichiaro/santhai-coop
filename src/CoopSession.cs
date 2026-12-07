@@ -65,6 +65,7 @@ namespace SanthaiCoop
 
         private void Update()
         {
+            Watchdog.Step = "CoopSession";
             if (!SteamReady)
             {
                 if (Time.unscaledTime >= _nextSteamCheck)
@@ -494,6 +495,7 @@ namespace SanthaiCoop
                             MpWorlds.OnPeerReady(from);
                             if (IsHost) WorldObjectSync.SendRecords(from);
                             if (IsHost) PlacedSync.SendFull(from);
+                            if (IsHost) PickSync.SendFull(from);
                         }
                     }
                     break;
@@ -598,6 +600,18 @@ namespace SanthaiCoop
                 case MsgType.SleepState:
                 case MsgType.SleepNow: SleepSync.Receive(owner, data); break;
                 case MsgType.HouseState: HouseLevels.Receive(owner, data); break;
+                case MsgType.EffectSpawn:
+                case MsgType.EffectGone:
+                case MsgType.EffectMove:
+                case MsgType.EffectSound:
+                case MsgType.EffectText:
+                case MsgType.EffectSpeech: EffectSync.Receive(owner, data); break;
+                case MsgType.PickState:
+                case MsgType.PickFull: PickSync.Receive(owner, data); break;
+                case MsgType.MonsterAct: MonsterSync.Instance?.OnMonsterAct(owner, data); break;
+                case MsgType.ObjFall: WorldObjectSync.ReceiveFall(owner, data); break;
+                case MsgType.RainCall:
+                case MsgType.FertGive: FarmSkills.Receive(owner, data); break;
                 case MsgType.MonsterHit: MonsterSync.Instance?.OnRemoteHit(owner, data); break;
                 case MsgType.MonsterAttack: PlayerProxies.Receive(owner, data); break;
                 case MsgType.PlacedAdd:

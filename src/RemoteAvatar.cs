@@ -20,6 +20,10 @@ namespace SanthaiCoop
         public float ArrivedAt;
         /// <summary>The player's character is alive (dead players aren't monster targets).</summary>
         public bool Alive = true;
+        /// <summary>Lying in bed: hold the pose still once it has settled.</summary>
+        public bool Resting;
+        public float RestingSince;
+        private bool Settled => Resting && Time.unscaledTime - RestingSince > 1f;
 
         // latest network state
         public bool HasPlayer;
@@ -80,7 +84,7 @@ namespace SanthaiCoop
                 }
 
                 Root = clone;
-                _poseParts = null;
+                _poseParts = null; _shadow = null;
                 _shown = null;
                 _hand = _weapon = null;
                 _gripInit = false;
@@ -105,6 +109,8 @@ namespace SanthaiCoop
         {
             typeof(Transform), typeof(SpriteRenderer), typeof(Animator), typeof(UnityEngine.Rendering.SortingGroup),
             typeof(MeshRenderer), typeof(MeshFilter), typeof(SpriteMask),
+            // the player's own effects (buff dust, auras, gem glow): switched on/off like the owner's
+            typeof(ParticleSystem), typeof(ParticleSystemRenderer),
         };
 
         private static void Strip(GameObject go)
@@ -116,6 +122,7 @@ namespace SanthaiCoop
                 foreach (var c in go.GetComponentsInChildren<Component>(true))
                 {
                     if (c == null || Array.IndexOf(Keep, c.GetType()) >= 0) continue;
+                    if (EffectSync.IsLight(c.GetType())) continue; // auras, glows: switched on/off with their object
                     if (c is Transform) continue;
                     try { UnityEngine.Object.DestroyImmediate(c); any = true; } catch { /* retried next pass */ }
                 }
@@ -152,13 +159,14 @@ namespace SanthaiCoop
             _face = r.ReadSByte() < 0 ? -1f : 1f;
 
             float animSpeed = r.ReadSingle();
+            bool still = Settled; // lying in bed: keep the settled look, read and drop the rest
             int layers = r.ReadByte();
             for (int i = 0; i < layers; i++)
             {
                 int hash = r.ReadInt32();
                 float time = r.ReadSingle();
-                if (_animator == null || !_animator.isActiveAndEnabled || i >= _animator.layerCount || i >= _layerHash.Length) continue;
-                if (_layerHash[i] != hash)
+                if (still || _animator == null || !_animator.isActiveAndEnabled || i >= _animator.layerCount || i >= _layerHash.Length) continue;
+                if (_layerHash[i] != hash && !(Settled && _layerHash[i] != 0))
                 {
                     _layerHash[i] = hash;
                     if (_animator.HasState(i, hash)) _animator.Play(hash, i, time);
@@ -169,7 +177,7 @@ namespace SanthaiCoop
             for (int i = 0; i < paramCount; i++)
             {
                 float v = r.ReadSingle();
-                if (ps == null || i >= ps.Length || !_animator.isActiveAndEnabled) continue;
+                if (still || ps == null || i >= ps.Length || !_animator.isActiveAndEnabled) continue;
                 switch (ps[i].type)
                 {
                     case AnimatorControllerParameterType.Float: _animator.SetFloat(ps[i].nameHash, v); break;
@@ -177,11 +185,12 @@ namespace SanthaiCoop
                     case AnimatorControllerParameterType.Bool: _animator.SetBool(ps[i].nameHash, v != 0f); break;
                 }
             }
-            if (_animator != null) _animator.speed = animSpeed;
+            if (_animator != null && !still) _animator.speed = animSpeed;
 
             int poses = r.ReadUInt16();
+            bool keep = Settled && _pose.Length == poses * 3;
             if (_pose.Length != poses * 3) _pose = new float[poses * 3];
-            for (int i = 0; i < _pose.Length; i++) _pose[i] = r.ReadSingle();
+            for (int i = 0; i < _pose.Length; i++) { float v = r.ReadSingle(); if (!keep) _pose[i] = v; }
             _hasPose = poses > 0;
             _hasWeaponRel = r.ReadBoolean();
             if (_hasWeaponRel)
@@ -279,6 +288,8 @@ namespace SanthaiCoop
                 {
                     string path = r.ReadString();
                     bool active = r.ReadBoolean();
+                    bool hasPs = r.ReadBoolean();
+                    bool emitting = hasPs && r.ReadBoolean();
                     bool hasSr = r.ReadBoolean();
                     string spriteName = null; bool srEnabled = false; Color32 color = default; bool flipX = false, flipY = false; int order = 0;
                     if (hasSr)
@@ -294,6 +305,15 @@ namespace SanthaiCoop
                     if (!_byPath.TryGetValue(path, out var t) || t == null) continue;
                     seen.Add(t);
                     if (t.gameObject.activeSelf != active) t.gameObject.SetActive(active);
+                    if (hasPs)
+                    {
+                        var ps = t.GetComponent<ParticleSystem>();
+                        if (ps != null)
+                        {
+                            if (emitting && !ps.isEmitting) ps.Play(false);
+                            else if (!emitting && ps.isEmitting) ps.Stop(false, ParticleSystemStopBehavior.StopEmitting);
+                        }
+                    }
                     if (!hasSr) continue;
                     var sr = t.GetComponent<SpriteRenderer>();
                     if (sr == null) continue;
@@ -346,6 +366,7 @@ namespace SanthaiCoop
 
             Vector3 target = _target + offset;
             var tr = Root.transform;
+            if (Settled && (tr.position - target).sqrMagnitude < 4f) target = tr.position; // lying still
             if (_snap || (tr.position - target).sqrMagnitude > 25f) // teleports / scene changes jump straight there
             {
                 tr.position = target;
@@ -356,10 +377,39 @@ namespace SanthaiCoop
                 tr.position = Vector3.Lerp(tr.position, target, 1f - Mathf.Exp(-15f * Time.deltaTime));
             }
             tr.localScale = new Vector3(_baseScale.x * _face, _baseScale.y, _baseScale.z);
+            PlaceShadow();
+        }
+
+        private Transform _shadow;
+
+        /// <summary>The shadow lies on the ground under the player, like the game puts the player's own there.</summary>
+        private void PlaceShadow()
+        {
+            if (_shadow == null && !_byPath.TryGetValue("shadow", out _shadow)) return;
+            if (_shadow == null) return;
+            var p = Root.transform.position;
+            var hit = Physics2D.Raycast(new Vector2(p.x, p.y + 0.2f), Vector2.down, 6f, 1 << 8);
+            if (hit.collider != null)
+            {
+                _shadow.position = new Vector3(hit.point.x, hit.point.y, _shadow.position.z);
+                _shadow.up = hit.normal;
+            }
+            else
+            {
+                _shadow.position = new Vector3(p.x, p.y, _shadow.position.z);
+                _shadow.rotation = Quaternion.identity;
+            }
         }
 
         /// <summary>World point just above the avatar's head, for the name tag.</summary>
         public Vector3 HeadPoint() => HeadPointOf(Root);
+
+        private static bool OnEffect(Transform t, Transform root)
+        {
+            for (var p = t; p != null && p != root; p = p.parent)
+                if (p.name.StartsWith("SanthaiCoop") || p.GetComponent<ParticleSystem>() != null) return true;
+            return false;
+        }
 
         public static Vector3 HeadPointOf(GameObject root)
         {
@@ -368,6 +418,8 @@ namespace SanthaiCoop
             foreach (var sr in root.GetComponentsInChildren<SpriteRenderer>(false))
             {
                 if (!sr.enabled || sr.sprite == null) continue;
+                // Not the effects on the body (a skill's warp light, a buff...): the name would float high above.
+                if (OnEffect(sr.transform, root.transform)) continue;
                 if (first) { bounds = sr.bounds; first = false; }
                 else bounds.Encapsulate(sr.bounds);
             }

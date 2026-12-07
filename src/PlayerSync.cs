@@ -98,6 +98,7 @@ namespace SanthaiCoop
 
         private void Update()
         {
+            Watchdog.Step = "PlayerSync";
             var s = CoopSession.Instance;
             bool online = s != null && s.InLobby && s.Peers.Count > 0;
             bool echo = Plugin.EchoTest.Value;
@@ -283,6 +284,9 @@ namespace SanthaiCoop
                 if (t == root) continue;
                 w.Write(PathOf(t, root));
                 w.Write(t.gameObject.activeSelf);
+                var ps = t.GetComponent<ParticleSystem>();
+                w.Write(ps != null);
+                if (ps != null) w.Write(ps.isEmitting);
                 var sr = t.GetComponent<SpriteRenderer>();
                 w.Write(sr != null);
                 if (sr != null)
@@ -395,6 +399,28 @@ namespace SanthaiCoop
         internal GameObject AvatarRoot(ulong owner) => _avatars.TryGetValue(owner, out var a) && a.Visible ? a.Root : null;
 
         public bool IsAlive(ulong owner) => !_avatars.TryGetValue(owner, out var a) || a.Alive;
+
+        /// <summary>Players lying in bed: their avatar holds still (no small back-and-forth from network updates).</summary>
+        internal void SetResting(IEnumerable<ulong> ids)
+        {
+            var set = new HashSet<ulong>(ids);
+            foreach (var a in _avatars.Values)
+            {
+                bool r = set.Contains(a.Owner);
+                if (r != a.Resting) { a.Resting = r; a.RestingSince = Time.unscaledTime; }
+            }
+        }
+
+        /// <summary>
+        /// This player is playing in the world (also while a map of theirs loads: no news then for a while). Someone in
+        /// the main menu or picking a character says so (no player) and doesn't count.
+        /// </summary>
+        public bool InWorld(ulong owner) =>
+            _avatars.TryGetValue(owner, out var a) && a.HasPlayer && Time.unscaledTime - a.LastStateTime < 45f;
+
+        /// <summary>This player's game sent its state in the last few seconds (they are in a world, not in a menu).</summary>
+        public bool HeardRecently(ulong owner) =>
+            _avatars.TryGetValue(owner, out var a) && a.HasPlayer && Time.unscaledTime - a.LastStateTime < 5f;
 
         public bool TryGetPlayer(ulong owner, out string scene, out Vector3 position)
         {

@@ -21,7 +21,6 @@ namespace SanthaiCoop
 
         private Text _status, _hostButtonText, _maxPlayersText, _privacyText, _commandsText, _players;
         private Button _inviteButton;
-        private Text _guestHint;
         // Host settings rows (hidden for a friend in someone else's lobby) and the friend's own rows.
         private readonly System.Collections.Generic.List<GameObject> _hostOnly = new System.Collections.Generic.List<GameObject>();
         private readonly System.Collections.Generic.List<GameObject> _guestOnly = new System.Collections.Generic.List<GameObject>();
@@ -152,53 +151,54 @@ namespace SanthaiCoop
 
             // Window
             var window = NewUI("Window", root);
-            window.sizeDelta = new Vector2(980f, 700f);
+            window.sizeDelta = new Vector2(980f, 920f);
             var bg = window.gameObject.AddComponent<Image>();
             bg.color = new Color(0.17f, 0.12f, 0.09f, 0.96f);   // dark wood, matches the game's popups
             var outline = window.gameObject.AddComponent<Outline>();
             outline.effectColor = new Color(0.55f, 0.43f, 0.29f, 1f);
             outline.effectDistance = new Vector2(4f, -4f);
 
-            AddText(window, "Multiplayer", 48, new Vector2(0, 300), new Vector2(900, 70), TextAnchor.MiddleCenter, new Color(1f, 0.93f, 0.75f));
-            _status = AddText(window, "", 30, new Vector2(0, 235), new Vector2(900, 50), TextAnchor.MiddleCenter, Color.white);
+            AddText(window, "Multiplayer", 48, new Vector2(0, 410), new Vector2(900, 70), TextAnchor.MiddleCenter, new Color(1f, 0.93f, 0.75f));
+            _status = AddText(window, "", 30, new Vector2(0, 345), new Vector2(900, 50), TextAnchor.MiddleCenter, Color.white);
 
             // Row 1: open / close world + invite
-            var hostBtn = AddButton(window, "เปิดโลก", new Vector2(-215, 150), new Vector2(400, 76), OnHostClicked);
+            var hostBtn = AddButton(window, "เปิดโลก", new Vector2(-215, 260), new Vector2(400, 76), OnHostClicked);
             _hostButtonText = hostBtn.GetComponentInChildren<Text>();
-            _inviteButton = AddButton(window, "เชิญเพื่อน (Steam)", new Vector2(215, 150), new Vector2(400, 76), OnInviteClicked);
+            _inviteButton = AddButton(window, "เชิญเพื่อน (Steam)", new Vector2(215, 260), new Vector2(400, 76), OnInviteClicked);
 
             // Row 2: this world's settings (chosen on the create-world page, fixed per world)
-            HostOnly(AddText(window, "ตั้งค่าโลก", 32, new Vector2(-230, 65), new Vector2(420, 60), TextAnchor.MiddleLeft, Color.white));
-            _maxPlayersText = HostOnly(AddText(window, "", 26, new Vector2(215, 65), new Vector2(420, 60), TextAnchor.MiddleCenter, Color.white));
+            HostOnly(AddText(window, "ตั้งค่าโลก", 32, new Vector2(-230, 175), new Vector2(420, 60), TextAnchor.MiddleLeft, Color.white));
+            _maxPlayersText = HostOnly(AddText(window, "", 26, new Vector2(215, 175), new Vector2(420, 60), TextAnchor.MiddleCenter, Color.white));
 
             // Row 3: who can join
-            HostOnly(AddText(window, "ใครเข้าได้", 32, new Vector2(-230, -15), new Vector2(420, 60), TextAnchor.MiddleLeft, Color.white));
-            _privacyText = HostOnly(AddButton(window, "", new Vector2(215, -15), new Vector2(400, 70), OnPrivacyClicked)).GetComponentInChildren<Text>();
+            HostOnly(AddText(window, "ใครเข้าได้", 32, new Vector2(-230, 95), new Vector2(420, 60), TextAnchor.MiddleLeft, Color.white));
+            _privacyText = HostOnly(AddButton(window, "", new Vector2(215, 95), new Vector2(400, 70), OnPrivacyClicked)).GetComponentInChildren<Text>();
 
             // Row 4: allow chat commands (/tp) for friends  (money mode is chosen on the create-world page)
-            HostOnly(AddText(window, "อนุญาตคำสั่ง (/tp วาร์ป)", 32, new Vector2(-230, -95), new Vector2(420, 60), TextAnchor.MiddleLeft, Color.white));
-            _commandsText = HostOnly(AddButton(window, "", new Vector2(215, -95), new Vector2(400, 70), OnCommandsClicked)).GetComponentInChildren<Text>();
+            HostOnly(AddText(window, "อนุญาตคำสั่ง (/tp วาร์ป)", 32, new Vector2(-230, 15), new Vector2(420, 60), TextAnchor.MiddleLeft, Color.white));
+            _commandsText = HostOnly(AddButton(window, "", new Vector2(215, 15), new Vector2(400, 70), OnCommandsClicked)).GetComponentInChildren<Text>();
 
             // Row 5: join code. Host in a world: shows it (+ copy). Not in any world: type a friend's code.
             _codeRow = NewUI("CodeRow", window).gameObject;
             var codeRow = (RectTransform)_codeRow.transform;
             codeRow.sizeDelta = new Vector2(900, 80);
-            codeRow.anchoredPosition = new Vector2(0, -175);
+            codeRow.anchoredPosition = new Vector2(0, -65);
             _codeLabel = AddText(codeRow, "", 32, new Vector2(-230, 0), new Vector2(420, 60), TextAnchor.MiddleLeft, Color.white);
             _codeShown = AddText(codeRow, "", 40, new Vector2(60, 0), new Vector2(320, 60), TextAnchor.MiddleCenter, new Color(1f, 0.93f, 0.55f));
             _codeCopy = AddButton(codeRow, "คัดลอก", new Vector2(330, 0), new Vector2(180, 70), OnCopyCode);
             _codeInput = AddInput(codeRow, new Vector2(60, 0), new Vector2(320, 64), "XXX-XXX-XXX");
             _codeJoin = AddButton(codeRow, "เข้าด้วยโค้ด", new Vector2(345, 0), new Vector2(210, 70), OnJoinCode);
-            _lastEvent = AddText(window, "", 24, new Vector2(0, -222), new Vector2(900, 34), TextAnchor.MiddleCenter, new Color(1f, 0.85f, 0.6f));
+            _lastEvent = AddText(window, "", 24, new Vector2(0, -112), new Vector2(900, 34), TextAnchor.MiddleCenter, new Color(1f, 0.85f, 0.6f));
 
-            // Friend in someone else's world: how to get in (own character, host's world).
-            _guestHint = GuestOnly(AddText(window, "", 30, new Vector2(0, -20), new Vector2(880, 200), TextAnchor.MiddleCenter, Color.white));
+            // Friend in someone else's world: who is in it (Steam pictures + names).
+            _faces = NewUI("Faces", window);
+            _faces.sizeDelta = new Vector2(900, 220);
 
             // Players
-            _players = AddText(window, "", 24, new Vector2(0, -250), new Vector2(900, 60), TextAnchor.UpperLeft, new Color(0.9f, 0.9f, 0.85f));
+            _players = AddText(window, "", 24, new Vector2(0, -360), new Vector2(900, 60), TextAnchor.UpperLeft, new Color(0.9f, 0.9f, 0.85f));
             // Close
-            AddButton(window, "เริ่มเกม", new Vector2(-150, -312), new Vector2(260, 70), OnStartClicked);
-            AddButton(window, "ปิด", new Vector2(150, -312), new Vector2(260, 70), () => _panel.SetActive(false));
+            _startButton = AddButton(window, "เริ่มเกม", new Vector2(-150, -422), new Vector2(260, 70), OnStartClicked);
+            AddButton(window, "ปิด", new Vector2(150, -422), new Vector2(260, 70), () => _panel.SetActive(false));
 
             _panel.SetActive(false);
         }
@@ -225,17 +225,13 @@ namespace SanthaiCoop
             bool guest = s.InLobby && !s.IsHost;
             foreach (var go in _hostOnly) go.SetActive(!guest);
             foreach (var go in _guestOnly) go.SetActive(guest);
-            if (guest)
-            {
-                string host = s.NameOf(s.HostId);
-                bool ready = CoopFlow.CanStartCharacter(out _);
-                bool hasChar = MpWorlds.GuestCharForLobby() != null;
-                _guestHint.text = !ready || string.IsNullOrEmpty(MpWorlds.LobbyWorldUid)
-                    ? $"รอ {host} เข้าโลก Multiplayer ก่อน...\n(อยากเล่นโลกตัวเอง ให้กด \"ออกจากโลกเพื่อน\")"
-                    : hasChar
-                        ? $"{host} อยู่ในโลกแล้ว - คุณมีตัวละครในโลกนี้อยู่แล้ว\nกด \"เริ่มเกม\" ด้านล่าง → \"เริ่มเกม\" เพื่อเข้าโลก\n(ตัวละครนี้เซฟอยู่ในโลกของ {host})"
-                        : $"{host} อยู่ในโลกแล้ว - คุณยังไม่มีตัวละครในโลกนี้\nกด \"เริ่มเกม\" ด้านล่าง → \"สร้าง +\" สร้างตัวใหม่ → \"เริ่มเกม\"\n(ตัวละครจะเซฟอยู่ในโลกของ {host})";
-            }
+            // A friend starts only once the host is in the world.
+            bool hostIn = !guest || (CoopFlow.CanStartCharacter(out _) && !string.IsNullOrEmpty(MpWorlds.LobbyWorldUid));
+            _startButton.gameObject.SetActive(hostIn);
+            // Who is in the world (Steam pictures): a friend has the middle free, the host shows them under its settings.
+            _faces.gameObject.SetActive(s.InLobby);
+            _faces.anchoredPosition = new Vector2(0, guest ? 40 : -190);
+            if (s.InLobby) RefreshFaces(s);
 
             _hostButtonText.text = !s.InLobby ? "เปิดโลก" : s.IsHost ? "ปิดโลก" : "ออกจากโลกเพื่อน";
 
@@ -278,6 +274,68 @@ namespace SanthaiCoop
             if (s.InLobby) s.Leave(byUser: true);
             else s.Host();
             Refresh();
+        }
+
+        // ------------------------------------------------------------------ who is here (Steam pictures)
+
+        private RectTransform _faces;
+        private Button _startButton;
+        private string _facesSig;
+        private readonly System.Collections.Generic.Dictionary<ulong, Texture2D> _avatars = new System.Collections.Generic.Dictionary<ulong, Texture2D>();
+
+        private void RefreshFaces(CoopSession s)
+        {
+            var ids = new System.Collections.Generic.List<Steamworks.CSteamID> { s.HostId };
+            if (s.Me != s.HostId) ids.Add(s.Me);
+            foreach (var m in s.Members) if (!ids.Contains(m)) ids.Add(m);
+            var sig = new StringBuilder();
+            foreach (var id in ids) sig.Append(id.m_SteamID).Append(Avatar(id) != null ? "+" : "-").Append(s.NameOf(id)).Append('|');
+            if (sig.ToString() == _facesSig) return;
+            _facesSig = sig.ToString();
+
+            for (int i = _faces.childCount - 1; i >= 0; i--) Destroy(_faces.GetChild(i).gameObject);
+            const float size = 110f, gap = 170f;
+            float x0 = -(ids.Count - 1) * gap / 2f;
+            for (int i = 0; i < ids.Count; i++)
+            {
+                var id = ids[i];
+                var frame = NewUI("Face", _faces);
+                frame.sizeDelta = new Vector2(size + 8f, size + 8f);
+                frame.anchoredPosition = new Vector2(x0 + i * gap, 30f);
+                frame.gameObject.AddComponent<Image>().color = new Color(0.55f, 0.43f, 0.29f, 1f);
+                var pic = NewUI("Picture", frame);
+                pic.sizeDelta = new Vector2(size, size);
+                var img = pic.gameObject.AddComponent<RawImage>();
+                img.raycastTarget = false;
+                var tex = Avatar(id);
+                if (tex != null) img.texture = tex; else img.color = new Color(0.1f, 0.08f, 0.06f, 1f);
+                string who = s.NameOf(id) + (id == s.HostId ? "\n(host)" : id == s.Me ? "\n(คุณ)" : "");
+                AddText(_faces, who, 24, new Vector2(x0 + i * gap, -75f), new Vector2(gap - 10f, 60f), TextAnchor.UpperCenter, new Color(1f, 0.93f, 0.75f));
+            }
+        }
+
+        /// <summary>The player's Steam picture (null until Steam has it; asked again on the next refresh).</summary>
+        private Texture2D Avatar(Steamworks.CSteamID id)
+        {
+            if (_avatars.TryGetValue(id.m_SteamID, out var have) && have != null) return have;
+            try
+            {
+                int h = Steamworks.SteamFriends.GetLargeFriendAvatar(id);
+                if (h <= 0) { Steamworks.SteamFriends.RequestUserInformation(id, false); return null; }
+                if (!Steamworks.SteamUtils.GetImageSize(h, out uint w, out uint hh) || w == 0 || hh == 0) return null;
+                var raw = new byte[w * hh * 4];
+                if (!Steamworks.SteamUtils.GetImageRGBA(h, raw, raw.Length)) return null;
+                // Steam gives rows top first; a texture starts at the bottom.
+                var flip = new byte[raw.Length];
+                int row = (int)w * 4;
+                for (int y = 0; y < hh; y++) Buffer.BlockCopy(raw, y * row, flip, ((int)hh - 1 - y) * row, row);
+                var tex = new Texture2D((int)w, (int)hh, TextureFormat.RGBA32, false);
+                tex.LoadRawTextureData(flip);
+                tex.Apply();
+                _avatars[id.m_SteamID] = tex;
+                return tex;
+            }
+            catch (Exception e) { Plugin.Log.LogWarning($"Steam picture: {e.Message}"); return null; }
         }
 
         private T HostOnly<T>(T c) where T : Component { _hostOnly.Add(c.gameObject); return c; }

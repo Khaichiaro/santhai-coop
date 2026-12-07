@@ -21,6 +21,7 @@ namespace SanthaiCoop
 
         private static readonly Dictionary<ulong, bool> _upgraded = new Dictionary<ulong, bool>();
         private static bool? _sent;
+        private static float _sentFarm = -1f;
         private static float _nextCheck, _resendAt;
 
         private static bool LocalUpgraded => Santhai.playerManager != null && Santhai.playerManager.IsEvented(Flag);
@@ -38,11 +39,14 @@ namespace SanthaiCoop
             // Inside someone else's house: its look follows their latest state.
             if (HomeMaps.InOthersHouse) { var inside = Object.FindObjectOfType<UpgradeHouse>(); if (inside != null) inside.Upgrade(); }
             bool now = LocalUpgraded;
-            if (_sent == now && Time.unscaledTime < _resendAt) return; // also now and then, for players who just came
+            float farm = CropOwners.LocalSkill;
+            if (_sent == now && Mathf.Approximately(_sentFarm, farm) && Time.unscaledTime < _resendAt) return; // also now and then, for players who just came
             _sent = now;
+            _sentFarm = farm;
             _resendAt = Time.unscaledTime + 10f;
             using var w = Protocol.BeginOwned(MsgType.HouseState, Me, out var ms);
             w.Write(now);
+            w.Write(farm); // our farming skill: crops we plant grow at our speed on every screen
             w.Flush();
             s.SendOwned(ms.ToArray(), reliable: true);
         }
@@ -53,6 +57,7 @@ namespace SanthaiCoop
             {
                 using var r = Protocol.OpenPayload(data);
                 bool up = r.ReadBoolean();
+                if (r.BaseStream.Position < r.BaseStream.Length) CropOwners.SetSkill(owner, r.ReadSingle());
                 if (!_upgraded.TryGetValue(owner, out bool was) || was != up)
                     Plugin.Log.LogInfo($"{S.NameOf(new Steamworks.CSteamID(owner))}'s house: {(up ? "upgraded" : "not upgraded")}.");
                 _upgraded[owner] = up;

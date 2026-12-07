@@ -41,6 +41,7 @@ namespace SanthaiCoop
         private readonly HashSet<NPCCharacter> _copies = new HashSet<NPCCharacter>();
         private GameObject _holder;
         private float _followSince;
+        private float _heardSince = -1f;
 
         /// <summary>Controller: the villagers we report (id -> ours).</summary>
         internal IEnumerable<KeyValuePair<string, NPCCharacter>> ControlledVillagers
@@ -55,14 +56,21 @@ namespace SanthaiCoop
         private void Awake() => Instance = this;
 
         /// <summary>Friendly NPCs that belong to the map (not monsters, pets or followers).</summary>
-        private static bool IsVillager(NPCCharacter n)
+        private static bool IsVillager(NPCCharacter n) => NotVillager(n) == null;
+
+        /// <summary>Why an NPC is not shared as a villager (null = it is one).</summary>
+        private static string NotVillager(NPCCharacter n)
         {
-            if (n == null || n.IsPlayer || string.IsNullOrEmpty(n.NPCKey) || MonsterSync.IsCreature(n)) return false;
-            if (n.IsPet && n.Team != 0) return false; // a player's own pet (chick...); map animals (chickens) are team 0
+            if (n == null || n.IsPlayer || string.IsNullOrEmpty(n.NPCKey)) return "not an npc";
+            if (MonsterSync.IsCreature(n)) return "a monster";
+            if (n.IsPet && n.Team != 0) return "a player's pet"; // map animals (chickens) are team 0
             var ai = n.GetComponent<AIController>();
-            if (ai == null || ai.IsFollowerNPC) return false;
-            return n.tag == "NPC" || n.tag == "Interactable";
+            if (ai == null) return "no AI";
+            if (ai.IsFollowerNPC) return "a follower";
+            return n.tag == "NPC" || n.tag == "Interactable" ? null : "tag " + n.tag;
         }
+
+        private readonly HashSet<string> _skipLogged = new HashSet<string>();
 
         /// <summary>Controller's id for a villager: its kind plus its object id there (stable for the session).</summary>
         private static string IdOf(NPCCharacter n) => n.NPCKey + "#" + n.GetInstanceID();
@@ -76,10 +84,18 @@ namespace SanthaiCoop
             bool newMap = scene.handle != _indexedScene;
             if (!newMap && Time.unscaledTime < _nextIndex) return;
             _nextIndex = Time.unscaledTime + 2f; // villagers can appear later (spawned by the game)
-            if (newMap) { _pinned.Clear(); _noTemplateLogged.Clear(); _indexedScene = scene.handle; _following.Clear(); _hidden.Clear(); _copies.Clear(); _templates.Clear(); _holds.Clear(); _frozen.Clear(); _retryAfter.Clear(); }
+            if (newMap) { _skipLogged.Clear(); _heardSince = -1f; _pinned.Clear(); _noTemplateLogged.Clear(); _indexedScene = scene.handle; _following.Clear(); _hidden.Clear(); _copies.Clear(); _templates.Clear(); _holds.Clear(); _frozen.Clear(); _retryAfter.Clear(); }
             _local.Clear();
             foreach (var n in FindObjectsOfType<NPCCharacter>(true))
-                if (n.gameObject.scene == scene && IsVillager(n)) _local.Add(n);
+            {
+                if (n == null || n.GetComponent<MonsterPuppet>() != null) continue;
+                // A villager that walks from map to map may be kept outside the map's own objects.
+                bool here = n.gameObject.scene == scene || (n.gameObject.scene.name == "DontDestroyOnLoad" && n.gameObject.activeInHierarchy);
+                string why = here ? NotVillager(n) : "in " + n.gameObject.scene.name;
+                if (why == null) { _local.Add(n); continue; }
+                if (!string.IsNullOrEmpty(n.NPCKey) && !n.IsPlayer && why != "a monster" && _skipLogged.Add(n.NPCKey))
+                    Plugin.Log.LogInfo($"Villager '{n.NPCKey}' ({n.name}) not shared here: {why}.");
+            }
         }
 
         private bool IsFollowing(NPCCharacter n)
@@ -90,6 +106,7 @@ namespace SanthaiCoop
 
         private void Update()
         {
+            Watchdog.Step = "VillagerSync";
             bool control = MonsterSync.MapController != 0 && !MonsterSync.PuppetMode;
             bool follow = MonsterSync.PuppetMode;
             if (!control && !follow) { ReleaseAll(); ReleaseHolds(); return; }
@@ -146,6 +163,7 @@ namespace SanthaiCoop
                 Reindex();
                 using var r = Protocol.OpenPayload(data);
                 if (r.ReadString() != HomeMaps.Current) return;
+                if (_heardSince < 0f) _heardSince = Time.unscaledTime; // the controller told us its villagers here (maybe none)
                 int n = r.ReadUInt16();
                 for (int i = 0; i < n; i++)
                 {
@@ -193,7 +211,8 @@ namespace SanthaiCoop
         private void Drive()
         {
             // Ours that the controller doesn't have (after a moment to pair up): hidden while we follow.
-            if (_following.Count > 0 && Time.unscaledTime - _followSince > 2f)
+            // (Also when the controller has none here at all: ours that it doesn't have don't stand around.)
+            if ((_following.Count > 0 && Time.unscaledTime - _followSince > 2f) || (_heardSince >= 0f && Time.unscaledTime - _heardSince > 2f))
                 foreach (var n in _local)
                     if (n != null && n.gameObject.activeSelf && !IsFollowing(n) && !_pinned.Contains(n)) { n.gameObject.SetActive(false); _hidden.Add(n); }
 
@@ -268,6 +287,7 @@ namespace SanthaiCoop
         /// <summary>We control the map again (or are alone): villagers think for themselves.</summary>
         private void ReleaseAll()
         {
+            _heardSince = -1f;
             foreach (var n in _hidden) if (n != null) n.gameObject.SetActive(true);
             _hidden.Clear();
             if (_following.Count == 0) return;

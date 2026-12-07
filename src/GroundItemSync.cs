@@ -31,7 +31,11 @@ namespace SanthaiCoop
             public int Num;
             public float X, Y, Life, Extra;
             public float Left; // seconds of life left; only counts down while someone is in that map
+            public long Born;  // host's game time when it was dropped (it goes after 3 game days)
         }
+
+        private const float DaysOnGround = 3f;
+        private static long Now => Santhai.timer != null ? Santhai.timer.GameTime : 0;
 
         private static readonly Dictionary<string, Dictionary<string, Rec>> _maps = new Dictionary<string, Dictionary<string, Rec>>(); // host
         private static readonly List<ItemDrop> _toAnnounce = new List<ItemDrop>();
@@ -273,6 +277,8 @@ namespace SanthaiCoop
         {
             if (string.IsNullOrEmpty(scene) || string.IsNullOrEmpty(uid)) return;
             if (!_maps.TryGetValue(scene, out var map)) _maps[scene] = map = new Dictionary<string, Rec>();
+            if (map.TryGetValue(uid, out var was) && was.Born > 0) rec.Born = was.Born; // the same item again (moved, re-sent)
+            if (rec.Born <= 0) rec.Born = Now;
             map[uid] = rec;
             _dirty = true;
         }
@@ -313,6 +319,10 @@ namespace SanthaiCoop
         /// <summary>Host: items only age in maps someone is standing in (like the game, where unloaded maps wait).</summary>
         private static void Age()
         {
+            // Items on the ground don't expire in the game (their "life" is only saved with them): nor here. They
+            // stay until someone picks them up. (Counting it down lost items after people went in and out of houses.)
+            return;
+#pragma warning disable CS0162
             if (!IsHost || _maps.Count == 0 || Time.unscaledTime < _nextAge) return;
             float dt = Time.unscaledTime - (_nextAge - 1f);
             _nextAge = Time.unscaledTime + 1f;
@@ -325,12 +335,50 @@ namespace SanthaiCoop
                 foreach (var r in m.Value.Values) r.Left -= dt;
                 Prune(m.Value);
             }
+#pragma warning restore CS0162
+        }
+
+        private static float _nextExpire;
+
+        /// <summary>Host: items lie on the ground for 3 days of the host's game time, then go for everyone.</summary>
+        private static void Expire()
+        {
+            if (!IsHost || _maps.Count == 0 || Time.unscaledTime < _nextExpire || Santhai.timer == null || Santhai.timer.SecPerDay <= 0f) return;
+            _nextExpire = Time.unscaledTime + 5f;
+            long now = Now, life = (long)(Santhai.timer.SecPerDay * DaysOnGround);
+            if (now <= 0) return;
+            int n = 0;
+            foreach (var m in _maps)
+            {
+                List<string> old = null;
+                foreach (var kv in m.Value)
+                {
+                    if (kv.Value.Born <= 0) { kv.Value.Born = now; _dirty = true; continue; } // from before this rule: counts from now
+                    if (now - kv.Value.Born >= life) (old ??= new List<string>()).Add(kv.Key);
+                }
+                if (old == null) continue;
+                foreach (var uid in old)
+                {
+                    m.Value.Remove(uid);
+                    _dirty = true; n++;
+                    if (CoopFlow.InSharedWorld && !Santhai.IsLoadingScene && m.Key == SceneName) RemoveLocal(uid);
+                    if (S != null && S.Peers.Count > 0)
+                    {
+                        using var w = Protocol.BeginOwned(MsgType.ItemTaken, S.Me.m_SteamID, out var ms);
+                        w.Write(m.Key); w.Write(uid);
+                        w.Flush();
+                        S.SendOwned(ms.ToArray(), reliable: true);
+                    }
+                }
+            }
+            if (n > 0) Plugin.Log.LogInfo($"Ground items: {n} lay there for {DaysOnGround:0} days and went.");
         }
 
         internal static void Tick()
         {
             TrackWorld();
             Age();
+            Expire();
             if (_toAnnounce.Count > 0)
             {
                 // Announced a frame later: the game sets the item's id/flags right after creating it.
@@ -459,6 +507,7 @@ namespace SanthaiCoop
                     float.TryParse(f[10], NumberStyles.Float, ci, out rec.Extra);
                     float.TryParse(f[11], NumberStyles.Float, ci, out float left);
                     rec.Left = Mathf.Max(10f, left);
+                    if (f.Length > 12) long.TryParse(f[12], out rec.Born); // older files: counts from now
                     if (!_maps.TryGetValue(f[0], out var map)) _maps[f[0]] = map = new Dictionary<string, Rec>();
                     map[f[1]] = rec;
                     n++;
@@ -486,7 +535,7 @@ namespace SanthaiCoop
                         var r = kv.Value;
                         lines.Add(string.Join(Sep.ToString(), m.Key, kv.Key, r.Key, r.Num.ToString(), r.X.ToString(ci), r.Y.ToString(ci),
                             r.Life.ToString(ci), Clean(r.Addition), Clean(r.Upgraded), Clean(r.Gem), r.Extra.ToString(ci),
-                            r.Left.ToString(ci)));
+                            r.Left.ToString(ci), r.Born.ToString(ci)));
                     }
                 }
                 Directory.CreateDirectory(MpWorlds.WorldDir(_world));
@@ -543,6 +592,33 @@ namespace SanthaiCoop
             }
 
             private static IEnumerator Nothing() { yield break; }
+
+            /// <summary>
+            /// The game deletes an item it finds inside the ground. Long items (weapons, tools) dropped onto a slope,
+            /// or a copy put where its owner's lies, can end up there: put it back on top of the ground instead.
+            /// </summary>
+            [HarmonyPrefix, HarmonyPatch(typeof(ItemDrop), "underGroundChecker")]
+            private static bool BeforeUnderGround(ItemDrop __instance)
+            {
+                try
+                {
+                    if (!CoopFlow.InSharedSession || __instance == null) return true;
+                    var p = __instance.transform.position;
+                    bool inside = false;
+                    foreach (var h in Physics2D.RaycastAll(new Vector2(p.x, p.y + 0.1f), Vector2.up, 0f, 256))
+                        if (h.collider != null && h.collider.tag != "Blocker") { inside = true; break; }
+                    if (!inside) return false;
+                    var top = Physics2D.Raycast(new Vector2(p.x, p.y + 8f), Vector2.down, 16f, 256);
+                    if (top.collider == null) return true; // nowhere to put it: the game's way
+                    var at = new Vector3(p.x, top.point.y + 0.35f, p.z);
+                    __instance.transform.position = at;
+                    var rb = __instance.RigidBody;
+                    if (rb != null) { rb.position = at; rb.velocity = Vector2.zero; rb.angularVelocity = 0f; }
+                    Plugin.Log.LogInfo($"Item {(__instance.Item != null ? __instance.Item.ItemKey : "?")} was inside the ground: put back on it.");
+                    return false;
+                }
+                catch { return true; }
+            }
 
             private static void Safe(System.Action a)
             {

@@ -24,7 +24,7 @@ namespace SanthaiCoop
         // ================================================================== registry
 
         [Serializable] internal class Member { public string SteamId; public string CharUid; public string Name; }
-        [Serializable] internal class HostWorld { public string Uid; public int MaxPlayers = 4; public bool SharedMoney; public bool HouseNear = true; public List<Member> Members = new List<Member>(); }
+        [Serializable] internal class HostWorld { public string Uid; public int MaxPlayers = 4; public bool SharedMoney; public bool HouseNear = true; public int WaterHours; public List<Member> Members = new List<Member>(); }
         [Serializable] internal class GuestChar { public string Uid; public string WorldUid; public string HostSteamId; public string HostName; }
         [Serializable] private class Registry { public List<HostWorld> Worlds = new List<HostWorld>(); public List<GuestChar> Chars = new List<GuestChar>(); }
 
@@ -67,7 +67,7 @@ namespace SanthaiCoop
             yield return "# Santhai Co-op multiplayer worlds (W = your world, M = a friend's character in it, G = your character in a friend's world)";
             foreach (var w in r.Worlds)
             {
-                yield return string.Join(Tab.ToString(), "W", w.Uid, w.MaxPlayers.ToString(), w.SharedMoney ? "1" : "0", w.HouseNear ? "1" : "0");
+                yield return string.Join(Tab.ToString(), "W", w.Uid, w.MaxPlayers.ToString(), w.SharedMoney ? "1" : "0", w.HouseNear ? "1" : "0", w.WaterHours.ToString());
                 foreach (var m in w.Members) yield return string.Join(Tab.ToString(), "M", w.Uid, m.SteamId, Clean(m.CharUid), Clean(m.Name));
             }
             foreach (var g in r.Chars) yield return string.Join(Tab.ToString(), "G", g.Uid, g.WorldUid, g.HostSteamId, Clean(g.HostName));
@@ -84,7 +84,7 @@ namespace SanthaiCoop
                 switch (f[0])
                 {
                     case "W":
-                        r.Worlds.Add(new HostWorld { Uid = Get(1), MaxPlayers = int.TryParse(Get(2), out int mp) ? mp : 4, SharedMoney = Get(3) == "1", HouseNear = Get(4) != "0" });
+                        r.Worlds.Add(new HostWorld { Uid = Get(1), MaxPlayers = int.TryParse(Get(2), out int mp) ? mp : 4, SharedMoney = Get(3) == "1", HouseNear = Get(4) != "0", WaterHours = int.TryParse(Get(5), out int wh) ? Mathf.Clamp(wh, 0, 24) : 0 });
                         break;
                     case "M":
                         r.Worlds.FirstOrDefault(w => w.Uid == Get(1))?.Members.Add(new Member { SteamId = Get(2), CharUid = Get(3), Name = Get(4) });
@@ -184,7 +184,7 @@ namespace SanthaiCoop
             }
             else
             {
-                Reg.Worlds.Add(new HostWorld { Uid = uid, MaxPlayers = S != null ? S.MaxPlayers : 4, SharedMoney = Plugin.SharedMoneyDefault.Value, HouseNear = Plugin.HouseNearDefault.Value });
+                Reg.Worlds.Add(new HostWorld { Uid = uid, MaxPlayers = S != null ? S.MaxPlayers : 4, SharedMoney = Plugin.SharedMoneyDefault.Value, HouseNear = Plugin.HouseNearDefault.Value, WaterHours = Mathf.Clamp(Plugin.WaterHoursDefault.Value, 0, 24) });
                 S?.Log($"Created a new multiplayer world ({(Plugin.HouseNearDefault.Value ? "houses side by side" : "a yard each")}, up to {(S != null ? S.MaxPlayers : 4)} players).");
             }
             SaveReg();
@@ -631,6 +631,7 @@ namespace SanthaiCoop
                 foreach (var m in world.Members) if (!string.IsNullOrEmpty(m.Name)) names += (names.Length > 0 ? ", " : "") + m.Name;
                 string text = "เงิน: " + (world.SharedMoney ? "ใช้ร่วมกัน" : "แยกกัน") + "\n" +
                               "บ้าน: " + (world.HouseNear ? "ใกล้กัน" : "ไกลกัน") + "\n" +
+                              "ดินชื้นนานสุด: " + CropWater.HoursText(world.WaterHours) + "\n" +
                               $"จำนวนคน: {world.MaxPlayers}" +
                               (names.Length > 0 ? "\nเพื่อนในโลกนี้: " + names : "");
                 if (text == _worldBoxText) return;
@@ -720,6 +721,8 @@ namespace SanthaiCoop
                         () => Plugin.SharedMoneyDefault.Value = !Plugin.SharedMoneyDefault.Value, true),
                     (() => Th("บ้านใกล้กัน", "Houses side by side"), () => Plugin.HouseNearDefault.Value,
                         () => Plugin.HouseNearDefault.Value = !Plugin.HouseNearDefault.Value, true),
+                    (() => Th($"ดินชื้นนานสุด: {CropWater.HoursText(Plugin.WaterHoursDefault.Value)} (กดเพื่อเปลี่ยน)", $"Crops stay wet: {CropWater.HoursText(Plugin.WaterHoursDefault.Value)} (click to change)"), () => false,
+                        () => Plugin.WaterHoursDefault.Value = CropWater.NextHours(Plugin.WaterHoursDefault.Value), false),
                     (() => Th($"จำนวนคน: {CoopSession.Instance?.MaxPlayers ?? Plugin.MaxPlayersCap} (กดเพื่อเปลี่ยน)", $"Players: {CoopSession.Instance?.MaxPlayers ?? Plugin.MaxPlayersCap} (click to change)"), () => false,
                         () =>
                         {
@@ -771,7 +774,7 @@ namespace SanthaiCoop
                     row.Text = label;
                     _rows.Add(row);
                 }
-                Plugin.Log.LogInfo($"Create page: {_rows.Count} world options added (money, houses, players).");
+                Plugin.Log.LogInfo($"Create page: {_rows.Count} world options added (money, houses, crops, players).");
             }
 
             private static void SetRowText(OptionRow r)
@@ -938,20 +941,27 @@ namespace SanthaiCoop
 
         private void Update()
         {
-            try { MpWorlds.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"MP tick: {e.Message}"); }
-            try { WorldObjectSync.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"Object records: {e.Message}"); }
-            try { MoneySync.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"Shared money: {e.Message}"); }
-            try { ChestSync.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"Chests: {e.Message}"); }
-            try { GroundItemSync.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"Ground items: {e.Message}"); }
-            try { BuffBoxSync.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"Buff boxes: {e.Message}"); }
-            try { LookSync.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"Looks: {e.Message}"); }
-            try { CorpseSync.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"Corpses: {e.Message}"); }
-            try { FxSync.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"Effects: {e.Message}"); }
-            try { HouseLevels.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"House levels: {e.Message}"); }
-            try { HouseYard.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"Yard houses: {e.Message}"); }
-            try { HomeMaps.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"House maps: {e.Message}"); }
-            try { SleepSync.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"Sleep: {e.Message}"); }
-            try { PlacedSync.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"World objects: {e.Message}"); }
+            Watchdog.Beat();
+            try { Watchdog.CheckInput(); } catch { }
+            Watchdog.Step = "MpWorlds"; try { MpWorlds.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"MP tick: {e.Message}"); }
+            Watchdog.Step = "WorldObjectSync"; try { WorldObjectSync.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"Object records: {e.Message}"); }
+            Watchdog.Step = "MoneySync"; try { MoneySync.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"Shared money: {e.Message}"); }
+            Watchdog.Step = "ChestSync"; try { ChestSync.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"Chests: {e.Message}"); }
+            Watchdog.Step = "GroundItemSync"; try { GroundItemSync.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"Ground items: {e.Message}"); }
+            Watchdog.Step = "BuffBoxSync"; try { BuffBoxSync.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"Buff boxes: {e.Message}"); }
+            Watchdog.Step = "LookSync"; try { LookSync.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"Looks: {e.Message}"); }
+            Watchdog.Step = "CorpseSync"; try { CorpseSync.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"Corpses: {e.Message}"); }
+            Watchdog.Step = "FxSync"; try { FxSync.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"Effects: {e.Message}"); }
+            Watchdog.Step = "EffectSync"; try { EffectSync.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"Action effects: {e.Message}"); }
+            Watchdog.Step = "HouseLevels"; try { HouseLevels.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"House levels: {e.Message}"); }
+            Watchdog.Step = "HouseYard"; try { HouseYard.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"Yard houses: {e.Message}"); }
+            Watchdog.Step = "HomeMaps"; try { HomeMaps.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"House maps: {e.Message}"); }
+            Watchdog.Step = "SleepSync"; try { SleepSync.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"Sleep: {e.Message}"); }
+            Watchdog.Step = "PickSync"; try { PickSync.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"Picked things: {e.Message}"); }
+            Watchdog.Step = "CropOwners"; try { CropOwners.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"Crop planters: {e.Message}"); }
+            Watchdog.Step = "CropWater"; try { CropWater.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"Crop water: {e.Message}"); }
+            Watchdog.Step = "PlacedSync"; try { PlacedSync.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"World objects: {e.Message}"); }
+            Watchdog.Step = "game";
         }
     }
 }

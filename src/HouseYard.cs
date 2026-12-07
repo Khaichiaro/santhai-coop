@@ -22,6 +22,9 @@ namespace SanthaiCoop
     {
         private const string Yard = "home";
         private const string Road = "outland";
+        /// <summary>My Field (the Magnate's warp skill): everyone's own, with warps to the others' fields by its well.</summary>
+        private const string Field = "skillfield";
+        private const string LobbyKeyFields = "fields";
         private const string LobbyKeyMembers = "house_members";
         /// <summary>Room left free at a yard's edge doors (the ways out of the map).</summary>
         private const float EdgeMargin = 8f;
@@ -123,6 +126,7 @@ namespace SanthaiCoop
             var s = S;
             if (s == null || !s.InLobby) { _builtFor = -1; return; }
             if (s.IsHost) Publish();
+            FieldsTick(s);
             TryBuild(SceneManager.GetActiveScene());
             MirrorTick();
             // The game put us somewhere else than the door we came out of: move there (once, right after arriving).
@@ -139,14 +143,14 @@ namespace SanthaiCoop
         {
             if (!CoopFlow.InSharedSession || S == null || !S.InLobby || !scene.isLoaded) return;
             if (scene.handle == _builtFor) return;
-            if (scene.name != Yard && !(scene.name == Road && !HomeMaps.HouseNear)) { if (scene == SceneManager.GetActiveScene()) _builtFor = -1; return; }
+            if (scene.name != Yard && scene.name != Field && !(scene.name == Road && !HomeMaps.HouseNear)) { if (scene == SceneManager.GetActiveScene()) _builtFor = -1; return; }
             _builtFor = scene.handle;
             _made.Clear(); _doors.Clear(); _gameDoor = null; _standAt = null;
             _mirrorObjs.Clear(); _mirrorSprites.Clear(); _mirrorLights.Clear();
             _ownerGroups.Clear(); _groupMap = null; _upgradeds = new UpgradedHouse[0]; _gameUpgradeSign = null;
             try
             {
-                if (scene.name == Yard) BuildYard(); else BuildRoad();
+                if (scene.name == Yard) BuildYard(); else if (scene.name == Field) BuildField(); else BuildRoad();
                 ChooseArrivalDoor();
             }
             catch (System.Exception e) { Plugin.Log.LogWarning($"Houses ({scene.name}): {e}"); }
@@ -236,13 +240,20 @@ namespace SanthaiCoop
                 var copy = Picture(house, house.transform.position + offset);
                 copy.name = house.name + " (SanthaiCoop " + (sl != null ? sl.Owner.ToString() : "empty") + ")";
                 _made.Add(copy);
-                OverGround(copy);
+                var raise = OverGround(copy);
                 foreach (var l in lights)
                 {
                     if (l == null) continue;
                     var lc = Picture(l, l.transform.position + offset);
                     lc.name = l.name + " (SanthaiCoop)";
                     _made.Add(lc);
+                    // The lit windows are drawn on the house: when the copy is drawn higher (over the ground), so are they.
+                    if (raise.HasValue)
+                        foreach (var r in lc.GetComponentsInChildren<Renderer>(true))
+                        {
+                            r.sortingLayerID = raise.Value.layer;
+                            r.sortingOrder = r.sortingOrder + raise.Value.by;
+                        }
                 }
                 _groupMap = null;
                 // Our own house copy: a working upgrade sign (shows when our quests say so, like the game's).
@@ -260,6 +271,89 @@ namespace SanthaiCoop
                 var b = hb; b.center += offset;
                 Sign(b, sl != null ? sl.Name : "ว่าง", copy.transform);
             }
+        }
+
+        // ------------------------------------------------------------------ My Field (skillfield)
+
+        private static string WorldUid => S != null && S.IsHost ? MpWorlds.CurrentWorld?.Uid ?? "" : MpWorlds.LobbyWorldUid ?? "";
+        private static string FieldPref(ulong id) => "SanthaiCoop_Field_" + WorldUid + "_" + id;
+        private static string FieldsPref => "SanthaiCoop_Fields_" + WorldUid;
+        private static string _myFieldSaid, _fieldsPublished;
+        private static readonly HashSet<ulong> _fieldOwners = new HashSet<ulong>();
+        private static float _nextFieldCheck;
+
+        /// <summary>
+        /// Who has a field (has used My Field in this world): each player says so in their lobby entry, the host keeps
+        /// the list for the world (also for players not online now) and gives it to everyone.
+        /// </summary>
+        private static void FieldsTick(CoopSession s)
+        {
+            if (Time.unscaledTime < _nextFieldCheck || !s.Lobby.IsValid() || string.IsNullOrEmpty(WorldUid)) return;
+            _nextFieldCheck = Time.unscaledTime + 1f;
+            // In our own field: we have one.
+            if (SceneManager.GetActiveScene().name == Field && HomeMaps.Owner == Me && !Santhai.IsLoadingScene && PlayerPrefs.GetInt(FieldPref(Me), 0) == 0)
+            {
+                PlayerPrefs.SetInt(FieldPref(Me), 1);
+                PlayerPrefs.Save();
+                Plugin.Log.LogInfo("My Field: we have a field now; the others get a warp to it.");
+            }
+            string mine = PlayerPrefs.GetInt(FieldPref(Me), 0) == 1 ? "1" : "";
+            if (mine != _myFieldSaid) { _myFieldSaid = mine; SteamMatchmaking.SetLobbyMemberData(s.Lobby, "coop_field", mine); }
+            if (!s.IsHost) return;
+            _fieldOwners.Clear();
+            foreach (var part in PlayerPrefs.GetString(FieldsPref, "").Split(';'))
+                if (ulong.TryParse(part, out ulong id)) _fieldOwners.Add(id);
+            bool grew = false;
+            if (mine == "1") grew |= _fieldOwners.Add(Me);
+            foreach (var m in s.Members)
+                if (SteamMatchmaking.GetLobbyMemberData(s.Lobby, m, "coop_field") == "1") grew |= _fieldOwners.Add(m.m_SteamID);
+            string v = string.Join(";", new List<ulong>(_fieldOwners).ConvertAll(x => x.ToString()).ToArray());
+            if (grew) { PlayerPrefs.SetString(FieldsPref, v); PlayerPrefs.Save(); }
+            if (v != _fieldsPublished) { _fieldsPublished = v; SteamMatchmaking.SetLobbyData(s.Lobby, LobbyKeyFields, v); }
+        }
+
+        private static HashSet<ulong> FieldOwners()
+        {
+            var set = new HashSet<ulong>();
+            if (S == null) return set;
+            if (S.IsHost) set.UnionWith(_fieldOwners);
+            else foreach (var part in (SteamMatchmaking.GetLobbyData(S.Lobby, LobbyKeyFields) ?? "").Split(';'))
+                    if (ulong.TryParse(part, out ulong id)) set.Add(id);
+            if (PlayerPrefs.GetInt(FieldPref(Me), 0) == 1) set.Add(Me);
+            return set;
+        }
+
+        private static void BuildField()
+        {
+            DumpDoors();
+            foreach (var t in Object.FindObjectsOfType<TeleportOnPress>())
+                if (t.EnterScene != Field && !string.IsNullOrEmpty(t.EnterScene)) { _gameDoor = t; break; }
+            if (_gameDoor == null) { Plugin.Log.LogWarning("My Field: no way out found here; no warps to the others' fields."); return; }
+            ulong fieldOwner = HomeMaps.Owner;
+            _gameDoorOwner = Me; // the way out: back to our own places
+            Register(_gameDoor, Me);
+            var slots = Slots(out _);
+            var owners = FieldOwners();
+            owners.Add(fieldOwner);
+            var others = new List<Slot>();
+            foreach (var id in owners) if (id != fieldOwner) others.Add(new Slot { Owner = id, Name = NameOf(slots, id) });
+
+            // Next to the field's well (else next to the way out).
+            Bounds anchor = new Bounds(_gameDoor.transform.position + new Vector3(0f, 1.2f, 0f), new Vector3(1.5f, 2.4f, 0f));
+            string what = "the way out";
+            foreach (var sr in Object.FindObjectsOfType<SpriteRenderer>())
+            {
+                if (sr == null || !sr.enabled || sr.sprite == null) continue;
+                string n = (sr.name + "/" + (sr.transform.parent != null ? sr.transform.parent.name : "") + "/" + sr.sprite.name).ToLowerInvariant();
+                if (!n.Contains("well") && !n.Contains("บ่อ")) continue;
+                anchor = sr.bounds; what = $"the well ('{sr.name}')";
+                break;
+            }
+            var decor = WarpDecor(_gameDoor, null);
+            Plugin.Log.LogInfo($"My Field ({S.NameOf(new CSteamID(fieldOwner))}'s): way out at {_gameDoor.transform.position.x:0.0} -> {_gameDoor.EnterScene}; " +
+                               $"{others.Count} warp(s) to the others' fields next to {what} at {anchor.center.x:0.0}: {string.Join(", ", others.ConvertAll(x => x.Name).ToArray())}");
+            Sign(anchor, NameOf(slots, fieldOwner), null);
+            if (others.Count > 0) BuildWarps(anchor, decor, others, others.Count, DoorKind.Field);
         }
 
         // ------------------------------------------------------------------ the road (houses far apart)
@@ -343,7 +437,7 @@ namespace SanthaiCoop
 
         // ------------------------------------------------------------------ copies
 
-        internal enum DoorKind { House, Portal, Road }
+        internal enum DoorKind { House, Portal, Road, Field }
 
         private static string PairKey(ulong a, ulong b) =>
             b == 0 ? "coopwarp_none" : "coopwarp_" + System.Math.Min(a, b) + "_" + System.Math.Max(a, b);
@@ -369,6 +463,12 @@ namespace SanthaiCoop
                 // out of the other (the game puts you at the door that leads back where you came from).
                 door.EnterScene = Yard;
                 door.EnterSceneKey = PairKey(_gameDoorOwner, tag.Owner);
+            }
+            else if (kind == DoorKind.Field)
+            {
+                // Field to field, in pairs too: out of their warp back to this field.
+                door.EnterScene = Field;
+                door.EnterSceneKey = "coopfield_" + System.Math.Min(HomeMaps.Owner, tag.Owner) + "_" + System.Math.Max(HomeMaps.Owner, tag.Owner);
             }
             Register(door, tag.Owner);
             _made.Add(door.gameObject);
@@ -432,7 +532,7 @@ namespace SanthaiCoop
                 if (r is SpriteRenderer sr && sr.sprite == null) continue;
                 // The whole little group it belongs to (the circle can be a few effects together).
                 var g = t;
-                while (g.parent != null && Small(g.parent, house, door.transform)) g = g.parent;
+                while (g.parent != null && (Small(g.parent, house, door.transform) || Effect(g.parent, house, door.transform))) g = g.parent;
                 if (!list.Contains(g.gameObject)) list.Add(g.gameObject);
             }
             var near = new Bounds(new Vector3(p.x, p.y, 0f), new Vector3(3.2f, 2.4f, 1000f));
@@ -452,6 +552,13 @@ namespace SanthaiCoop
             if (list.Count == 0) sb.Append(" (none found)");
             Plugin.Log.LogInfo(sb.ToString());
             return list;
+        }
+
+        /// <summary>A parent that is itself an effect (the warp ring particle around its sparkles), not the map or the house.</summary>
+        private static bool Effect(Transform t, Transform house, Transform door)
+        {
+            if (t == null || (house != null && (t == house || house.IsChildOf(t))) || door.IsChildOf(t)) return false;
+            return t.GetComponent<ParticleSystem>() != null;
         }
 
         /// <summary>A parent that is still just a small effect next to the door (not the map or the house).</summary>
@@ -627,10 +734,11 @@ namespace SanthaiCoop
         /// Where a copy stands, a wide strip of ground in front may be drawn over the house's lower part (the yard is
         /// laid out for the game's one house). Draw the copy over such strips.
         /// </summary>
-        private static void OverGround(GameObject copy)
+        private static (int layer, int by)? OverGround(GameObject copy)
         {
             var sg = copy.GetComponent<UnityEngine.Rendering.SortingGroup>();
-            if (sg == null || !Measure(copy.transform, out var b)) return;
+            if (sg == null || !Measure(copy.transform, out var b)) return null;
+            int startOrder = sg.sortingOrder;
             int myLayer = SortingLayer.GetLayerValueFromID(sg.sortingLayerID), layerId = sg.sortingLayerID, order = sg.sortingOrder;
             float bandTop = b.min.y + b.size.y * 0.35f;
             var names = new List<string>();
@@ -651,10 +759,78 @@ namespace SanthaiCoop
                 else order = Mathf.Max(order, rOrder + 1);
                 names.Add(r.name);
             }
-            if (names.Count == 0) return;
+            if (names.Count == 0) return null;
             sg.sortingLayerID = layerId;
             sg.sortingOrder = order;
             Plugin.Log.LogInfo($"Yard: house copy drawn over the ground strip(s) {string.Join(", ", names.ToArray())} ({SortingLayer.IDToName(layerId)}/{order}).");
+            return (layerId, order - startOrder);
+        }
+
+        /// <summary>Debug: everything drawn around the house and the door (what lights the windows at night).</summary>
+        internal static string DumpLights()
+        {
+            TeleportOnPress door = _gameDoor;
+            if (door == null)
+                foreach (var t in Object.FindObjectsOfType<TeleportOnPress>())
+                    if (t.EnterWay != EnterTypeWay.Exit && (t.EnterScene == "myhouse" || t.EnterScene == "myhousebuild")) { door = t; break; }
+            if (door == null) return "ไม่เจอประตูบ้านใน map นี้";
+            var house = HouseRoot(door.transform, out Bounds hb);
+            var area = hb; area.Expand(new Vector3(4f, 3f, 1000f));
+            var tm = Santhai.timer;
+            var sb = new StringBuilder($"Lights dump in {SceneManager.GetActiveScene().name} ({HomeMaps.Current}), time {(tm != null && tm.WorldDate != null ? tm.WorldDate.deltaHour.ToString("0.0") : "-")}h, house '{(house != null ? PlayerSync.PathOf(house.transform, null) : "-")}':");
+            var inArea = new HashSet<GameObject>();
+            foreach (var t in Object.FindObjectsOfType<Transform>(true))
+            {
+                if (t == null || t.root.name.StartsWith("Coop_") || t.GetComponentInParent<CharacterSystem>() != null) continue;
+                if (!area.Contains(new Vector3(t.position.x, t.position.y, area.center.z))) continue;
+                var comps = t.GetComponents<Component>();
+                if (comps.Length <= 1 && t.childCount > 0) continue;
+                inArea.Add(t.gameObject);
+                var names = new List<string>();
+                foreach (var c in comps)
+                {
+                    if (c == null || c is Transform) continue;
+                    string n = c.GetType().Name;
+                    if (c is Behaviour bh && !bh.enabled) n += "(disabled)";
+                    if (c is SpriteRenderer sr)
+                        n += $"[{(sr.sprite != null ? sr.sprite.name : "-")} c{ColorUtility.ToHtmlStringRGBA(sr.color)} {SortingLayer.IDToName(sr.sortingLayerID)}/{sr.sortingOrder} mat {(sr.sharedMaterial != null ? sr.sharedMaterial.name + ":" + sr.sharedMaterial.shader.name : "-")}{(sr.enabled ? "" : " off")}]";
+                    else if (c is Renderer r)
+                        n += $"[{SortingLayer.IDToName(r.sortingLayerID)}/{r.sortingOrder} mat {(r.sharedMaterial != null ? r.sharedMaterial.name : "-")}{(r.enabled ? "" : " off")}]";
+                    names.Add(n);
+                }
+                sb.Append($"\n  '{PlayerSync.PathOf(t, null)}' L{t.gameObject.layer}{(t.gameObject.activeInHierarchy ? "" : t.gameObject.activeSelf ? " (parent off)" : " (off)")} at {t.position.x:0.0},{t.position.y:0.0}: {string.Join(" ", names.ToArray())}");
+            }
+            // Who switches them: game scripts holding references to anything there.
+            sb.Append("\n Scripts pointing at them:");
+            foreach (var mb in Object.FindObjectsOfType<MonoBehaviour>(true))
+            {
+                if (mb == null) continue;
+                var ty = mb.GetType();
+                if (ty.Namespace != null && (ty.Namespace.StartsWith("UnityEngine") || ty.Namespace.StartsWith("SanthaiCoop") || ty.Namespace.StartsWith("TMPro"))) continue;
+                foreach (var f in AccessTools.GetDeclaredFields(ty))
+                {
+                    if (f.IsStatic) continue;
+                    object v; try { v = f.GetValue(mb); } catch { continue; }
+                    var hits = new List<string>();
+                    void Check(object o)
+                    {
+                        GameObject g = null;
+                        if (o is GameObject go && go != null) g = go;
+                        else if (o is Component cc && cc != null) g = cc.gameObject;
+                        if (g != null && inArea.Contains(g)) hits.Add(g.name);
+                    }
+                    try
+                    {
+                        if (v is System.Collections.IEnumerable en && !(v is string)) { foreach (var o in en) Check(o); }
+                        else Check(v);
+                    }
+                    catch { continue; }
+                    if (hits.Count > 0)
+                        sb.Append($"\n  {ty.Name} on '{PlayerSync.PathOf(mb.transform, null)}'{(mb.isActiveAndEnabled ? "" : " (off)")} .{f.Name} -> {string.Join(", ", hits.ToArray())}");
+                }
+            }
+            Plugin.Log.LogInfo(sb.ToString());
+            return $"บันทึกลง log แล้ว ({inArea.Count} ชิ้น)";
         }
 
         /// <summary>The game's 2D lighting (Smart Lighting 2D: Light2D, LightSprite2D, DayLightCollider2D...).</summary>
@@ -787,6 +963,9 @@ namespace SanthaiCoop
                     break;
                 case DoorKind.Road:
                     Plugin.Log.LogInfo($"Road warp to {S.NameOf(new CSteamID(tag.Owner))}'s yard.");
+                    break;
+                case DoorKind.Field:
+                    Plugin.Log.LogInfo($"Warp to {S.NameOf(new CSteamID(tag.Owner))}'s field ({door.EnterSceneKey}).");
                     break;
             }
             return true;

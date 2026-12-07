@@ -116,7 +116,7 @@ namespace SanthaiCoop
         private static readonly HashSet<string> BossKeys = new HashSet<string> { "BOSS", "TIGER", "ELP" };
 
         /// <summary>Why this monster counts as a map boss (null = it doesn't).</summary>
-        private static string BossReason(NPCCharacter npc)
+        internal static string BossReason(NPCCharacter npc)
         {
             if (npc.IsBoss) return "the game marks it as a boss";
             string key = npc.NPCKey ?? "";
@@ -272,7 +272,7 @@ namespace SanthaiCoop
             if (c.Scene != SceneName || !CoopFlow.InSharedWorld || Santhai.IsLoadingScene) return;
             if (_here.TryGetValue(c.Id, out var have) && have != null) return;
             if (!c.Boss && c.Claimer != 0 && c.Claimer != Me) return;
-            if (myLeft == 0) { _known[c.Id] = c; return; } // a boss share we already finished
+            if (myLeft == 0) { ShowTaken(c); return; } // a boss share we already finished: still there, not for us
             Show(c, myLeft > 0 ? myLeft : c.Res);
         }
 
@@ -309,6 +309,38 @@ namespace SanthaiCoop
             Link(c, go);
             Plugin.Log.LogInfo($"Corpse {c.Id} of {c.NpcKey} {(made ? "shown" : "matched to the one here")} at {c.Pos.x:0},{c.Pos.y:0}" +
                                $"{(c.Boss ? " (boss: our own share)" : "")}, {res} to harvest.");
+        }
+
+        /// <summary>Boss corpses whose share we took: still lying there for the others, but not ours to carve again.</summary>
+        private static readonly HashSet<string> _shareDone = new HashSet<string>();
+
+        private static void ShowTaken(Corpse c)
+        {
+            _shareDone.Add(c.Id);
+            Show(c, 0); // nothing left for us in it...
+            if (_here.TryGetValue(c.Id, out var go)) LookUntouched(go);
+        }
+
+        /// <summary>Roots of boss corpses whose share we took: they still look whole, and offer us nothing.</summary>
+        private static readonly HashSet<int> _takenRoots = new HashSet<int>();
+
+        /// <summary>...but it keeps its look (the game hides a used-up one) and shows no harvest button.</summary>
+        private static void LookUntouched(GameObject root)
+        {
+            if (root == null) return;
+            _takenRoots.Add(root.GetInstanceID());
+            foreach (var rh in root.GetComponentsInChildren<ResourceHavest>(true)) { rh.picked = false; rh.Visible(rh.Resource); }
+        }
+
+        internal static bool IsTakenRoot(Component c) => c != null && _takenRoots.Count > 0 && _takenRoots.Contains(c.transform.root.gameObject.GetInstanceID());
+
+        /// <summary>The game shows a harvested corpse as gone; one whose share we took stays as it was for us.</summary>
+        internal static void KeepLook(ResourceHavest h)
+        {
+            if (!IsTakenRoot(h)) return;
+            if (h.PickedObj != null && !h.PickedObj.activeSelf) h.PickedObj.SetActive(true);
+            int n = Mathf.Max(1, h.ResourceMax);
+            if (h.PickedPart != null) for (int i = 0; i < h.PickedPart.Length && i < n; i++) if (h.PickedPart[i] != null) h.PickedPart[i].SetActive(true);
         }
 
         private static GameObject PrefabFor(Corpse c)
@@ -366,6 +398,9 @@ namespace SanthaiCoop
             return p != null && g != null && g.transform.root == p.transform.root;
         }
 
+        /// <summary>A monster's corpse (not a map's own pickable).</summary>
+        internal static bool IsCorpse(Component part) => part != null && CorpseOf(part, out _) != null;
+
         private static Corpse CorpseOf(Component part, out GameObject root)
         {
             root = part != null ? part.transform.root.gameObject : null;
@@ -378,6 +413,7 @@ namespace SanthaiCoop
         {
             var c = CorpseOf(part, out var root);
             if (c == null || !IsLocalPlayer(consumer)) return true;
+            if (_shareDone.Contains(c.Id)) return false; // our boss share is taken: the rest is the others'
             if (LeftOn(root) <= 0) return false;
             if (!c.Boss)
             {
@@ -401,6 +437,13 @@ namespace SanthaiCoop
                 // All taken: gone (shortly, so the game finishes its harvest sound / animation).
                 _here.Remove(c.Id); _known.Remove(c.Id);
                 if (root != null) { _idOfRoot.Remove(root.GetInstanceID()); Object.Destroy(root, 1f); }
+            }
+            if (c.Boss)
+            {
+                // Our share is done; the corpse stays for whoever hasn't carved theirs yet.
+                _shareDone.Add(c.Id);
+                var keep = root;
+                if (keep != null) LookUntouched(keep);
             }
             Plugin.Log.LogInfo($"Harvested all of corpse {c.Id} ({c.NpcKey}{(c.Boss ? ", our boss share" : "")}).");
         }
@@ -456,7 +499,7 @@ namespace SanthaiCoop
                     if (c.Scene != SceneName || _here.ContainsKey(c.Id)) continue;
                     if (!c.Boss && c.Claimer != 0 && c.Claimer != Me) continue;
                     int myLeft = c.Boss && c.Left.TryGetValue(Me, out int l) ? l : -1;
-                    if (myLeft == 0) { _known[c.Id] = c; continue; }
+                    if (myLeft == 0) { ShowTaken(c); continue; }
                     Show(c, myLeft > 0 ? myLeft : c.Res);
                 }
                 return;
@@ -474,11 +517,21 @@ namespace SanthaiCoop
             _known.Clear(); _here.Clear(); _idOfRoot.Clear(); _pending.Clear(); _toAnnounce.Clear();
         }
 
-        private static void Clear() { _all.Clear(); ClearLocal(); }
+        private static void Clear() { _all.Clear(); _shareDone.Clear(); _takenRoots.Clear(); ClearLocal(); }
 
         [HarmonyPatch]
         private static class Patches
         {
+            [HarmonyPostfix, HarmonyPatch(typeof(ResourceHavest), nameof(ResourceHavest.Visible))]
+            private static void AfterVisible(ResourceHavest __instance) { try { KeepLook(__instance); } catch { } }
+
+            /// <summary>No harvest button on a boss corpse whose share we took.</summary>
+            [HarmonyPostfix, HarmonyPatch(typeof(InteractiveTrigger), nameof(InteractiveTrigger.IsAvairable))]
+            private static void AfterAvailable(InteractiveTrigger __instance, ref bool __result)
+            {
+                try { if (__result && IsTakenRoot(__instance)) __result = false; } catch { }
+            }
+
             [HarmonyPrefix, HarmonyPatch(typeof(DamageManager), nameof(DamageManager.Dead), typeof(bool))]
             private static void BeforeDeadP(DamageManager __instance)
             {

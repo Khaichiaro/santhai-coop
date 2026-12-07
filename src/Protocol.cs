@@ -98,6 +98,30 @@ namespace SanthaiCoop
         SleepNow = 64,
         /// <summary>Player-owned, reliable: our house's state (upgraded or not), now and then.</summary>
         HouseState = 65,
+        /// <summary>Player-owned, reliable: an effect our action made (scene, id, prefab, where, particles playing).</summary>
+        EffectSpawn = 66,
+        /// <summary>Player-owned, reliable: that effect is gone.</summary>
+        EffectGone = 67,
+        /// <summary>Player-owned, unreliable: where a moving effect of ours is now.</summary>
+        EffectMove = 68,
+        /// <summary>Player-owned, unreliable: a sound our action made (scene, clip, 2D?, where, volume).</summary>
+        EffectSound = 69,
+        /// <summary>Player-owned, reliable: a damage number / pop-up word over our player (scene, kind, text, where, colour).</summary>
+        EffectText = 70,
+        /// <summary>Player-owned, reliable: what our character said (top-right line).</summary>
+        EffectSpeech = 71,
+        /// <summary>Player-owned, reliable: a hand-picked thing in a map (map, key, left, grow time, raw, raw time).</summary>
+        PickState = 72,
+        /// <summary>Host-owned, reliable: every map's picked things (count, then PickState entries).</summary>
+        PickFull = 73,
+        /// <summary>Player-owned, reliable: a monster of ours attacks (scene, net id, action type).</summary>
+        MonsterAct = 74,
+        /// <summary>Player-owned, unreliable: where the remains of something we broke are now (scene, id, x, y, rot).</summary>
+        ObjFall = 75,
+        /// <summary>Player-owned, reliable: Storm Ritual cast by a friend (seconds of rain): the host's world rains.</summary>
+        RainCall = 76,
+        /// <summary>Player-owned, reliable: Magic Fertilizer on a crop (map, x, y, value, set time, duration).</summary>
+        FertGive = 77,
     }
 
     internal static class Protocol
@@ -143,10 +167,14 @@ namespace SanthaiCoop
             type == MsgType.BuffBoxes || type == MsgType.BuffBoxTaken || type == MsgType.Looks ||
             type == MsgType.CorpseNew || type == MsgType.CorpseTake || type == MsgType.CorpseGone ||
             type == MsgType.MonsterFx || type == MsgType.PlayerFx || type == MsgType.ItemMove || type == MsgType.ItemRest ||
-            type == MsgType.SleepState || type == MsgType.SleepNow || type == MsgType.HouseState;
+            type == MsgType.SleepState || type == MsgType.SleepNow || type == MsgType.HouseState ||
+            type == MsgType.EffectSpawn || type == MsgType.EffectGone || type == MsgType.EffectMove || type == MsgType.EffectSound ||
+            type == MsgType.EffectText || type == MsgType.EffectSpeech ||
+            type == MsgType.PickState || type == MsgType.PickFull || type == MsgType.MonsterAct || type == MsgType.ObjFall ||
+            type == MsgType.RainCall || type == MsgType.FertGive;
 
         public static bool IsReliable(MsgType type) =>
-            type != MsgType.PlayerState && type != MsgType.MonsterState && type != MsgType.VillagerState && type != MsgType.BuffBoxes && type != MsgType.ItemMove;
+            type != MsgType.PlayerState && type != MsgType.MonsterState && type != MsgType.VillagerState && type != MsgType.BuffBoxes && type != MsgType.ItemMove && type != MsgType.EffectMove && type != MsgType.EffectSound && type != MsgType.ObjFall;
 
         public static byte[] WorldState(long gameTime, bool raining, float rainLeft, bool allowCommands)
         {
