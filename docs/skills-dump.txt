@@ -1,0 +1,1114 @@
+﻿JOB 0: นักรบ / Warrior | class 2: ผู้พิทักษ์ / Guardian
+JOB 1: นายพราน / Hunter | class 2: นักล่า / Predator
+JOB 2: พ่อค้า / Merchat | class 2: นักธุรกิจ / Businessman
+JOB 3: หมอผี / Sharman | class 2: พ่อมด / Wizard
+JOB 4: เกษตรกร / Farmer | class 2: นายหัว / Magnate
+JOB 5: ชาวประมง / Fisherman | class 2: กัปตัน / Captain
+JOB 6: นักมวย / Boxer | class 2: คนคลั่ง / Berserker
+JOB 7: เชฟ / Chef | class 2: เอ็กเชฟ / Ex Chef
+
+=== S_STR | พลังกายเหนือธรรมชาติ / Supernatural Strength | job 1 class 1 | active=False buff=False anywhere=False type=Passive
+  desc: เพิ่มเลือดสูงสุด ตามเลเวลสกิลนี้ 
+  descEN: Increases the maximum hit point
+  lv1: SkilledHealthMaxPercent=0.05 SkilledEnergyRegen=1
+  lv2: SkilledHealthMaxPercent=0.07 SkilledEnergyRegen=2
+  lv3: SkilledHealthMaxPercent=0.09 SkilledEnergyRegen=3
+  lv4: SkilledHealthMaxPercent=0.15 SkilledEnergyRegen=4
+  lv5: SkilledHealthRegen=50 SkilledHealthMaxPercent=0.25 SkilledEnergyRegen=5
+=== S_BOLT | ยุทธการจู่โจม / Tactical Assault | job 1 class 1 | active=True buff=False anywhere=False type=Passive
+  desc: การโจมตีขั้นสูงที่สร้างความเสียหายมหาศาลแก่ศัตรู
+  descEN: An enhanced strike that deals massive damage to the enemy.
+  object: Warrior_Skill2_Active [Flash, Light2D, SkillDamage]
+  lv1: SkilledDamage=100 SkilledDamagePercent=0.5 SkilledPushBack=20 SkilledEnergyCost=50 SkilledCooldown=5 SkilledDuration=2 SkilledRanged=3 SkilledHitCount=5 EQPower=2 EQDuration=0.2
+  lv2: SkilledDamage=150 SkilledDamagePercent=0.75 SkilledPushBack=20 SkilledEnergyCost=50 SkilledCooldown=5 SkilledDuration=2 SkilledRanged=3 SkilledHitCount=5 EQPower=2 EQDuration=0.2
+  lv3: SkilledDamage=200 SkilledDamagePercent=1 SkilledPushBack=20 SkilledEnergyCost=50 SkilledCooldown=5 SkilledDuration=2 SkilledRanged=3 SkilledHitCount=5 EQPower=2 EQDuration=0.2
+  lv4: SkilledDamage=300 SkilledDamagePercent=1.25 SkilledPushBack=20 SkilledEnergyCost=50 SkilledCooldown=5 SkilledDuration=2 SkilledRanged=3 SkilledHitCount=5 EQPower=2 EQDuration=0.2
+  lv5: SkilledDamage=500 SkilledDamagePercent=1.5 SkilledPushBack=25 SkilledEnergyCost=50 SkilledCooldown=5 SkilledDuration=2 SkilledRanged=3 SkilledHitCount=5 EQPower=2 EQDuration=0.2
+=== S_REGEN | การฟื้นฟู / Regeneration | job 1 class 1 | active=False buff=False anywhere=False type=Passive
+  desc: สามารถฟื้นฟูเลือด ตามเลเวลสกิลนี้
+  descEN: Passively regenerate hit points every second. 
+  lv1: SkilledHealthRegen=4
+  lv2: SkilledHealthRegen=6
+  lv3: SkilledHealthRegen=8
+  lv4: SkilledHealthRegen=10
+  lv5: SkilledHealthRegenPercent=0.02 SkilledHeal=0.01
+=== S_CEFLA | เกราะเคฟลาร์ / Kevlar Armor | job 1 class 1 | active=False buff=False anywhere=False type=Passive
+  desc: เพิ่มเกราะป้องกันให้มากขึ้น ตามเลเวลสกิลนี้
+  descEN: Enhanced Armor, passively increased defenses. 
+  lv1: SkilledDefendPercent=0.1 SkillBlockRate=0.02
+  lv2: SkilledDefendPercent=0.2 SkillBlockRate=0.04
+  lv3: SkilledDefendPercent=0.3 SkillBlockRate=0.06
+  lv4: SkilledDefendPercent=0.4 SkillBlockRate=0.08
+  lv5: SkilledDefendPercent=0.5 SkilledDamageBack=40 SkilledDamageBackPercent=1.5 SkillBlockRate=0.1
+=== S_CLAVE | จู่โจมรอบด้าน / Brutal Swing | job 1 class 1 | active=True buff=False anywhere=False type=Passive
+  desc: การโจมตีหมู่แบบรุนแรงเป็นวงรอบตัว
+  descEN: Swing the weapon relentlessly damaging surrounding enemies.
+  object: Warrior_Skill5_Active [Flash, HardLight2D, Light2D, SkillDamage]
+  lv1: SkilledDamage=50 SkilledDamagePercent=0.75 SkilledPushBack=10 SkilledCooldown=10 SkilledDuration=3 SkilledRanged=5 SkilledHitCount=5 EQPower=20 EQDuration=0.5
+  lv2: SkilledDamage=100 SkilledDamagePercent=0.95 SkilledPushBack=15 SkilledEnergyCost=80 SkilledCooldown=10 SkilledDuration=3 SkilledRanged=5 SkilledHitCount=5 EQPower=20 EQDuration=0.5
+  lv3: SkilledDamage=150 SkilledDamagePercent=2 SkilledPushBack=20 SkilledEnergyCost=80 SkilledCooldown=10 SkilledDuration=3 SkilledRanged=5 SkilledHitCount=5 EQPower=20 EQDuration=0.5
+  lv4: SkilledDamage=200 SkilledDamagePercent=3 SkilledPushBack=25 SkilledEnergyCost=80 SkilledCooldown=10 SkilledDuration=3 SkilledRanged=5 SkilledHitCount=5 EQPower=20 EQDuration=0.5
+  lv5: SkilledDamage=500 SkilledDamagePercent=4 SkilledPushBack=30 SkilledEnergyCost=80 SkilledCooldown=10 SkilledDuration=3 SkilledRanged=5 SkilledHitCount=5 EQPower=20 EQDuration=0.5
+=== S_THROW | ระเบิดมือ / Hand Grenade | job 1 class 1 | active=True buff=False anywhere=False type=Passive
+  desc: ขว้างระเบิดใส่ศัตรู สร้างความเสียหายเป็นวงกว้าง 
+  descEN: Throw a grenade dealing massive damage to enemies within range.
+  object: Warrior_Skill6_Active [BoundSFX, HardLight2D, SkillDamage, TrailStopByVelocity]
+  lv1: SkilledDamagePercent=2 SkilledPushBack=10 SkilledEnergyCost=100 SkilledCooldown=60 SkilledRanged=5 SkilledHitCount=5
+  lv2: SkilledDamagePercent=3 SkilledPushBack=15 SkilledEnergyCost=100 SkilledCooldown=60 SkilledRanged=5 SkilledHitCount=5
+  lv3: SkilledDamagePercent=4 SkilledPushBack=20 SkilledEnergyCost=100 SkilledCooldown=60 SkilledRanged=5 SkilledHitCount=5
+  lv4: SkilledDamagePercent=5 SkilledPushBack=25 SkilledEnergyCost=100 SkilledCooldown=60 SkilledRanged=5 SkilledHitCount=5
+  lv5: SkilledDamagePercent=6 SkilledPushBack=30 SkilledEnergyCost=100 SkilledCooldown=60 SkilledRanged=5 SkilledHitCount=5
+=== S_FLASH | ระเบิดแสง / Flashbang | job 1 class 1 | active=True buff=False anywhere=False type=Passive
+  desc: ปาระเบิดแสงออกไปสตั้นศัตรูให้อยู่กับที่
+  descEN: Throw a flash grenade toward the target stunning the enemies.
+  object: Warrior_Skill7_Active [BoundSFX, HardLight2D, SkillDamage, TrailStopByVelocity]
+  lv1: SkilledEnergyCost=100 SkilledCooldown=10 SkilledRanged=6 SkilledStun=2 SkilledHitCount=5
+  lv2: SkilledEnergyCost=100 SkilledCooldown=10 SkilledRanged=7 SkilledStun=4 SkilledHitCount=5
+  lv3: SkilledEnergyCost=100 SkilledCooldown=10 SkilledRanged=8 SkilledStun=6 SkilledHitCount=5
+  lv4: SkilledEnergyCost=100 SkilledCooldown=10 SkilledRanged=9 SkilledStun=8 SkilledHitCount=5
+  lv5: SkilledEnergyCost=100 SkilledCooldown=10 SkilledRanged=10 SkilledStun=10 SkilledHitCount=5
+=== S_BERSERKER | ทหารคลั่ง / Berserker | job 1 class 1 | active=True buff=True anywhere=False type=Passive
+  desc: รวบรวมพลังทั้งหมดในร่างกาย ปลดปล่อยอารมณ์ความโกรธแค้นทั้งหมดออกมา เพิ่มพลังการโจมตี ความเร็วการโจมตี และ ความว่องไวในการเคลื่อนที่อย่างมหาศาล แต่จะเสียการควบคุมตัวละครขณะใช้ท่านี้ 
+  descEN: Channels the Soldier's emotions and rage into a frenzy, massively increasing attack, attack speed, and movement speed. While under the frenzy state, you will lose control of your character for the duration of the skill.
+  object: Warrior_Skill8_Active [Light2D, SkillBuff]
+  lv1: SkilledDamagePercent=2 SkilledEnergyCost=120 SkilledCooldown=120 SkilledAtkSpeedPercent=3 SkilledMoveSpeedPercent=1.2 SkilledDuration=4
+  lv2: SkilledDamagePercent=4 SkilledEnergyCost=140 SkilledCooldown=120 SkilledAtkSpeedPercent=3.25 SkilledMoveSpeedPercent=1.2 SkilledDuration=5
+  lv3: SkilledDamagePercent=6 SkilledEnergyCost=160 SkilledCooldown=120 SkilledAtkSpeedPercent=3.5 SkilledMoveSpeedPercent=1.2 SkilledDuration=6
+  lv4: SkilledDamagePercent=8 SkilledEnergyCost=180 SkilledCooldown=120 SkilledAtkSpeedPercent=3.75 SkilledMoveSpeedPercent=1.2 SkilledDuration=7
+  lv5: SkilledDamagePercent=10 SkilledEnergyCost=200 SkilledCooldown=120 SkilledAtkSpeedPercent=4 SkilledMoveSpeedPercent=1.2 SkilledDuration=8
+=== S_HUNTER | สายตาเฉียบแหลม / Marksmanship | job 2 class 1 | active=False buff=False anywhere=False type=Passive
+  desc: เมื่อสวมอาวุธประเภท หน้าไม้ หรือ ปืน จะทำให้โจมตีแรงขึ้น
+  descEN: Hunters are  experienced with long range weapons. While equipped with a crossbow,or a gun. Attack will be increased
+  lv1: SkilledRangedDamagePercent=0.06
+  lv2: SkilledRangedDamagePercent=0.12
+  lv3: SkilledRangedDamagePercent=0.18
+  lv4: SkilledRangedDamagePercent=0.24
+  lv5: SkilledRangedDamagePercent=0.3 SkilledMoveSpeedPercent=0.15
+=== S_MONKEY | ท่าทางแห่งลิง / Aspect of Monkey | job 2 class 1 | active=False buff=False anywhere=False type=Passive
+  desc: เพิ่มความเร็วในการโจมตี 
+  descEN: Passively increases Hunter's attack speed. 
+  lv1: SkilledAtkSpeedPercent=0.1 SkilledReloadMult=0.9
+  lv2: SkilledAtkSpeedPercent=0.2 SkilledReloadMult=0.8
+  lv3: SkilledAtkSpeedPercent=0.3 SkilledReloadMult=0.7
+  lv4: SkilledAtkSpeedPercent=0.4 SkilledReloadMult=0.6
+  lv5: SkilledAtkSpeedPercent=0.5 SkilledDoubleChance=0.1 SkilledReloadMult=0.5
+=== S_TIGER | ท่าทางแห่งเสือ  / Aspect of Tiger | job 2 class 1 | active=False buff=False anywhere=False type=Passive
+  desc: เพิ่มความแรงเมื่อโจมตีติดคริติคอล
+  descEN: Passively increases the critical damage of Hunter. 
+  lv1: SkilledCriticalDamage=3.2
+  lv2: SkilledCriticalDamage=3.3
+  lv3: SkilledCriticalDamage=3.4
+  lv4: SkilledCriticalDamage=3.5
+  lv5: SkilledCriticalDamage=4
+=== S_TRAPSKILL | วางกับดัก / Ensnare Trap | job 2 class 1 | active=True buff=False anywhere=False type=Passive
+  desc: เสกกับดักขึ้นมาวางได้
+  descEN: Put traps on the ground pinning down the enemy.
+  object: Hunter_Skill4_Active [Light2D, RemoveOnTime, SkillDamage, SkillSpriteActivation]
+  lv1: SkilledEnergyCost=30 SkilledCooldown=10 SkilledDuration=3 SkilledRanged=3 SkilledStun=3 SkilledHitCount=1
+  lv2: SkilledEnergyCost=30 SkilledCooldown=10 SkilledDuration=4 SkilledRanged=3 SkilledStun=4 SkilledHitCount=1
+  lv3: SkilledEnergyCost=30 SkilledCooldown=10 SkilledDuration=5 SkilledRanged=3 SkilledStun=5 SkilledHitCount=1
+  lv4: SkilledEnergyCost=30 SkilledCooldown=10 SkilledDuration=6 SkilledRanged=3 SkilledStun=6 SkilledHitCount=1
+  lv5: SkilledEnergyCost=30 SkilledCooldown=10 SkilledDuration=6 SkilledRanged=3 SkilledStun=6 SkilledHitCount=3
+=== S_DOUBLE | โจมตีต่อเนื่อง / Rapid Fire | job 2 class 1 | active=True buff=True anywhere=False type=Passive
+  desc: โจมตีแบบรุนแรง แบบซ้ำซ้อน สำหรับอาวุธระยะไกลเท่านั้น
+  descEN: Performs two attacks for only ranged weapon, In quick succession dealing high damage. 
+  object: Hunter_Skill5_Active [HunterDoubleBuff]
+  lv1: SkilledDamagePercent=1 SkilledEnergyCost=200 SkilledCooldown=120 SkilledDoubleChance=1 SkilledDuration=3
+  lv2: SkilledDamagePercent=1 SkilledEnergyCost=200 SkilledCooldown=120 SkilledDoubleChance=1 SkilledDuration=4
+  lv3: SkilledDamagePercent=1 SkilledEnergyCost=200 SkilledCooldown=120 SkilledDoubleChance=1 SkilledDuration=5
+  lv4: SkilledDamagePercent=1 SkilledEnergyCost=200 SkilledCooldown=120 SkilledDoubleChance=1 SkilledDuration=6
+  lv5: SkilledDamagePercent=1 SkilledPushBack=7 SkilledEnergyCost=200 SkilledCooldown=120 SkilledDoubleChance=1 SkilledDuration=7
+=== S_CAT | ท่าทางแห่งแมว / Aspect of Cat | job 2 class 1 | active=True buff=True anywhere=False type=Passive
+  desc: สามารถซ่อนตัวได้ชั่วขณะ ทำให้ศัตรู มองไม่เห็น และไม่เป็นเป้าหมายการโจมตีของศัตรู การล่องหนจะหายไปเมื่อเราทำการโจมตี
+  descEN: Turn invisible for a moment. Enemies cannot see or target the hunter while invisible, invisibility will break if the hunter attacks.
+  object: Hunter_Skill6_Active [HunterBuffWW]
+  lv1: SkilledEnergyCost=60 SkilledCooldown=10 SkilledDuration=5
+  lv2: SkilledEnergyCost=60 SkilledCooldown=15 SkilledDuration=10
+  lv3: SkilledEnergyCost=60 SkilledCooldown=25 SkilledDuration=20
+  lv4: SkilledEnergyCost=60 SkilledCooldown=35 SkilledDuration=30
+  lv5: SkilledEnergyCost=60 SkilledCooldown=45 SkilledDuration=40
+=== S_RELOAD | รีโหลด / Reload | job 2 class 1 | active=True buff=True anywhere=True type=Passive
+  desc: ทำให้มีลูกธนู หรือกระสุนฟรี โดยถ้าถือธนู ก็จะกดได้ลูกธนู ถ้าถือปืน ก็จะกดได้กระสุน
+  descEN: Create Ammunition, bolts, or arrows respectively to the equipped weapon.
+  object: Hunter_Skill7_Active [HunterBuffReload]
+  lv1: SkilledEnergyCost=100 SkilledCooldown=60 SkilledDuration=5 SkilledPointPlus=20
+  lv2: SkilledEnergyCost=100 SkilledCooldown=70 SkilledDuration=5 SkilledPointPlus=40
+  lv3: SkilledEnergyCost=100 SkilledCooldown=80 SkilledDuration=5 SkilledPointPlus=60
+  lv4: SkilledEnergyCost=100 SkilledCooldown=90 SkilledDuration=5 SkilledPointPlus=80
+  lv5: SkilledEnergyCost=100 SkilledCooldown=100 SkilledDuration=5 SkilledPointPlus=100
+=== S_IED | กับดักระเบิดประดิษฐ์ / IED | job 2 class 1 | active=True buff=False anywhere=False type=Passive
+  desc: จุดระเบิดพิเศษขั้นรุนแรง และทำให้ศัตรูติดสตั้นด้วย
+  descEN: short for Improvised Explosive Device is a handcrafted landmine that deals huge amounts of damage and stuns enemies in the proximity.
+  object: Hunter_Skill8_Active [Flash, Light2D, Shallow, SkillDamage]
+  lv1: SkilledDamagePercent=2 SkilledPushBack=10 SkilledEnergyCost=30 SkilledCooldown=30 SkilledRanged=7 SkilledStun=2
+  lv2: SkilledDamagePercent=4 SkilledPushBack=10 SkilledEnergyCost=30 SkilledCooldown=30 SkilledRanged=7 SkilledStun=2
+  lv3: SkilledDamagePercent=6 SkilledPushBack=10 SkilledEnergyCost=30 SkilledCooldown=30 SkilledRanged=8 SkilledStun=2
+  lv4: SkilledDamagePercent=8 SkilledPushBack=10 SkilledEnergyCost=30 SkilledCooldown=30 SkilledRanged=8 SkilledStun=2
+  lv5: SkilledDamagePercent=10 SkilledPushBack=10 SkilledEnergyCost=30 SkilledCooldown=30 SkilledRanged=10 SkilledStun=4
+=== S_DC | พรสวรรค์แห่งการต่อรอง / Smooth Talker  | job 3 class 1 | active=False buff=False anywhere=False type=Passive
+  desc: สามารถซื้อของจากเหล่าผู้คน ได้ถูกลง 
+  descEN: Merchant's bargaining skill helps reduce item purchase prices from npc.
+  lv1: SkilledDiscountPercent=0.07 SkilledSpacePlus=100
+  lv2: SkilledDiscountPercent=0.09 SkilledSpacePlus=200
+  lv3: SkilledDiscountPercent=0.11 SkilledSpacePlus=300
+  lv4: SkilledDiscountPercent=0.13 SkilledSpacePlus=400
+  lv5: SkilledDiscountPercent=0.2 SkilledSpacePlus=500
+=== S_OC | หัวการค้า / Greather Barterer | job 3 class 1 | active=False buff=False anywhere=False type=Passive
+  desc: สามารถขายของให้กับผู้คนได้ ในราคาที่แพงขึ้น
+  descEN: Can over charge while selling with NPC
+  lv1: SkilledBestSellPercent=0.07
+  lv2: SkilledBestSellPercent=0.09
+  lv3: SkilledBestSellPercent=0.11
+  lv4: SkilledBestSellPercent=0.13
+  lv5: SkilledBestSellPercent=0.2
+=== S_TURRET | ป้อมปืนประดิษฐ์ / Improvise Sentry Turret | job 3 class 1 | active=True buff=False anywhere=False type=Passive
+  desc: สามารถสร้างป้อมปืนไว้บนพื้นเพื่อช่วยเราโจมตีได้ 30 วินาที  
+  descEN: Place an automatic Sentry Turret on the ground to provide cover fire or secure an area. The Turret can be deployed for 30 seconds. 
+  object: Merchant_Skill3_Active [Light2D, TurretSkill]
+  lv1: SkilledDamagePercent=0.75 SkilledMoneyCost=250 SkilledEnergyCost=30 SkilledCooldown=10 SkilledDuration=30 SkilledRanged=5 SkilledHitCount=5 FlipValue=1
+  lv2: SkilledDamagePercent=0.8 SkilledMoneyCost=200 SkilledEnergyCost=30 SkilledCooldown=10 SkilledDuration=30 SkilledRanged=7 SkilledHitCount=5 FlipValue=1
+  lv3: SkilledDamagePercent=0.85 SkilledMoneyCost=150 SkilledEnergyCost=30 SkilledCooldown=10 SkilledDuration=30 SkilledRanged=9 SkilledHitCount=5 FlipValue=1
+  lv4: SkilledDamagePercent=0.9 SkilledMoneyCost=100 SkilledEnergyCost=30 SkilledCooldown=10 SkilledDuration=30 SkilledRanged=12 SkilledHitCount=5 FlipValue=1
+  lv5: SkilledDamagePercent=1 SkilledMoneyCost=50 SkilledEnergyCost=30 SkilledCooldown=10 SkilledDuration=30 SkilledRanged=15 SkilledHitCount=5 FlipValue=1
+=== S_MIXER | ศิลปะปรุงยา / Potion Art | job 3 class 1 | active=True buff=True anywhere=True type=Passive
+  desc: สามารถสร้างยาขึ้นมาใช้เองได้ โดยยาที่ได้จะสุ่มสลับทั้ง 3 ชนิด 
+  descEN: Randomly Craft 1 out of 3 type
+  object: Merchant_Skill5_Active [Flash, HardLight2D, Light2D, MixPotion]
+  lv1: SkilledMoneyCost=200 SkilledEnergyCost=50 SkilledCooldown=2 SkilledDuration=3 SkilledPointPlus=1
+  lv2: SkilledMoneyCost=300 SkilledEnergyCost=50 SkilledCooldown=2 SkilledDuration=3 SkilledPointPlus=2
+  lv3: SkilledMoneyCost=400 SkilledEnergyCost=50 SkilledCooldown=2 SkilledDuration=3 SkilledPointPlus=3
+  lv4: SkilledMoneyCost=500 SkilledEnergyCost=50 SkilledCooldown=2 SkilledDuration=3 SkilledPointPlus=4
+  lv5: SkilledMoneyCost=600 SkilledEnergyCost=50 SkilledCooldown=2 SkilledDuration=3 SkilledPointPlus=5
+=== S_GOLDSEEK | ตลบหลัง / Mug | job 3 class 1 | active=False buff=False anywhere=False type=Passive
+  desc: สามารถได้เงินจากการสังหารบางอย่างอีกด้วย
+  descEN: Defeat Enemy to earn some extra gold.
+  lv1: SkilledCostKilled=10
+  lv2: SkilledCostKilled=15
+  lv3: SkilledCostKilled=20
+  lv4: SkilledCostKilled=25
+  lv5: SkilledCostKilled=100
+=== S_STEAL | มือเบา / Steal | job 3 class 1 | active=True buff=False anywhere=False type=Passive
+  desc: ความสามารถในการขโมยเงินจากศัตรูได้ 
+  descEN: An enhanced strike that deals massive damage and steal money frtom the enemy.
+  object: Merchant_Skill6_Active [Flash, HardLight2D, Light2D, StolenSkill]
+  lv1: SkilledEnergyCost=30 SkilledCooldown=10 SkilledDuration=5 SkilledPointPlus=200 SkilledRanged=1 SkilledHitCount=1
+  lv2: SkilledEnergyCost=30 SkilledCooldown=10 SkilledDuration=5 SkilledPointPlus=400 SkilledRanged=1 SkilledHitCount=2
+  lv3: SkilledEnergyCost=30 SkilledCooldown=10 SkilledDuration=5 SkilledPointPlus=600 SkilledRanged=1 SkilledHitCount=3
+  lv4: SkilledEnergyCost=30 SkilledCooldown=10 SkilledDuration=5 SkilledPointPlus=800 SkilledRanged=1 SkilledHitCount=4
+  lv5: SkilledEnergyCost=30 SkilledCooldown=10 SkilledDuration=5 SkilledPointPlus=1000 SkilledRanged=1 SkilledHitCount=5
+=== S_MONEYATK | หัตถ์ทองคำ / Midas Touch | job 3 class 1 | active=True buff=False anywhere=False type=Passive
+  desc:  ใช้พลังแห่งความมั่งคั่งกระแทกเข้าหน้าศัตรูอย่างจัง จู่โจมอย่างรุนแรงด้วยนิ้วชี้ เคลือบทอง 
+  descEN: An All in attack which manifests greed and fortune into a Godly strike from the tip of the index finger.
+  object: Merchant_Skill7_Active [Flash, HardLight2D, Light2D, MoneyAttack]
+  lv1: SkilledMoneyCostPercent=0.05 SkilledEnergyCost=30 SkilledCooldown=10 SkilledDuration=5 SkilledRanged=4 SkilledHitCount=5 SkilledMoneyDamagePercent=0.05
+  lv2: SkilledMoneyCostPercent=0.0625 SkilledEnergyCost=30 SkilledCooldown=10 SkilledDuration=5 SkilledRanged=4 SkilledHitCount=5 SkilledMoneyDamagePercent=0.0625
+  lv3: SkilledMoneyCostPercent=0.0833 SkilledEnergyCost=30 SkilledCooldown=10 SkilledDuration=5 SkilledRanged=4 SkilledHitCount=5 SkilledMoneyDamagePercent=0.0833
+  lv4: SkilledMoneyCostPercent=0.1 SkilledEnergyCost=30 SkilledCooldown=10 SkilledDuration=5 SkilledRanged=4 SkilledHitCount=5 SkilledMoneyDamagePercent=0.1
+  lv5: SkilledMoneyCostPercent=0.125 SkilledEnergyCost=30 SkilledCooldown=10 SkilledDuration=5 SkilledRanged=4 SkilledHitCount=5 SkilledMoneyDamagePercent=0.125
+=== S_TANKER | เสกรถเข็น / Portable Tank | job 3 class 1 | active=True buff=False anywhere=False type=Passive
+  desc: สามารถเสกรถเข็นไอติมออกมาเข็นเล่นได้
+  descEN: Summon an ice cream cart which Merchant can push it around. 
+  object: Merchant_Skill8_Active [BloodOnFace, Light2D, NPCPickItem, TankSkill, WheelHiter]
+  lv1: SkilledMoneyCost=500 SkilledEnergyCost=30 SkilledCooldown=150 SkilledDuration=30 SkilledRanged=3 SkilledHitCount=5 SkilledCrashed=100
+  lv2: SkilledMoneyCost=400 SkilledEnergyCost=30 SkilledCooldown=150 SkilledDuration=60 SkilledRanged=3 SkilledHitCount=5 SkilledCrashed=200
+  lv3: SkilledMoneyCost=300 SkilledEnergyCost=30 SkilledCooldown=150 SkilledDuration=90 SkilledRanged=3 SkilledHitCount=5 SkilledCrashed=300
+  lv4: SkilledMoneyCost=200 SkilledEnergyCost=30 SkilledCooldown=150 SkilledDuration=120 SkilledRanged=3 SkilledHitCount=5 SkilledCrashed=400
+  lv5: SkilledMoneyCost=100 SkilledEnergyCost=30 SkilledCooldown=150 SkilledDuration=150 SkilledRanged=3 SkilledHitCount=5 SkilledCrashed=500
+=== S_GHOST | อาจมีพลังงานบางอย่าง ก็เป็นได้ / Menacing Aura | job 4 class 1 | active=False buff=False anywhere=False type=Passive
+  desc: เพิ่มออร่าความน่ากลัวให้ตัวเอง ทำให้ศัตรูใกล้ๆ เสียเลือดเรื่อยๆ 
+  descEN: Fear manifests around the presence of the Necromancer damaging surrounding enemies.
+  lv1: SkilledRanged=5 SkilledDamageAuraPercent=0.01
+  lv2: SkilledRanged=10 SkilledDamageAuraPercent=0.02
+  lv3: SkilledRanged=15 SkilledDamageAuraPercent=0.03
+  lv4: SkilledRanged=20 SkilledDamageAuraPercent=0.04
+  lv5: SkilledRanged=25 SkilledDamageAuraPercent=0.05
+=== S_FIRE | มนตร์ดำเพลิงแห่งความตาย / Hellfire | job 4 class 1 | active=True buff=False anywhere=False type=Passive
+  desc: ปล่อยพลังเปลวไฟอันร้อนแรงใส่ศัตรู 
+  descEN: Unleashes a wall of conjured flames of hell at enemies.
+  object: Shaman_Skill2_Active [Flash, HardLight2D, Light2D, SkillHitDamage]
+  lv1: SkilledDamagePercent=1.5 SkilledHealthPercent=-0.025 SkilledEnergyCost=30 SkilledCooldown=3 SkilledDuration=3 SkilledRanged=5 SkilledHitCount=5
+  lv2: SkilledDamagePercent=1.75 SkilledHealthPercent=-0.025 SkilledEnergyCost=30 SkilledCooldown=3 SkilledDuration=3 SkilledRanged=5 SkilledHitCount=5
+  lv3: SkilledDamagePercent=2 SkilledHealthPercent=-0.025 SkilledEnergyCost=30 SkilledCooldown=3 SkilledDuration=3 SkilledRanged=5 SkilledHitCount=5
+  lv4: SkilledDamagePercent=2.5 SkilledHealthPercent=-0.025 SkilledEnergyCost=30 SkilledCooldown=3 SkilledDuration=3 SkilledRanged=5 SkilledHitCount=5
+  lv5: SkilledDamagePercent=3 SkilledHealthPercent=-0.025 SkilledEnergyCost=30 SkilledCooldown=2 SkilledDuration=3 SkilledRanged=5 SkilledHitCount=5
+=== S_REBORN | มนตร์ดำศพคืนชีพ / Necromancy | job 4 class 1 | active=True buff=False anywhere=False type=Passive
+  desc: ปลุกซากศพของนักรบผู้สูญสิ้นไปในสนามรบขึ้นมาช่วยต่อสู้
+  descEN: Necromancer's secret dark art practices on manipulating the dead and bend their will to serve for the Necromancer; Resurrect corpses to fight alongside the Necromancer as skeletons
+  object: Shaman_Skill3_Active [SkillSpawnThings]
+  lv1: SkilledHealthPercent=-0.05 SkilledEnergyCost=30 SkilledCooldown=30 SkilledDuration=20 SkilledPointPlus=1 SkilledRanged=3
+  lv2: SkilledHealthPercent=-0.05 SkilledEnergyCost=30 SkilledCooldown=30 SkilledDuration=30 SkilledPointPlus=2 SkilledRanged=3
+  lv3: SkilledHealthPercent=-0.05 SkilledEnergyCost=30 SkilledCooldown=30 SkilledDuration=40 SkilledPointPlus=3 SkilledRanged=3
+  lv4: SkilledHealthPercent=-0.05 SkilledEnergyCost=30 SkilledCooldown=30 SkilledDuration=50 SkilledPointPlus=4 SkilledRanged=3
+  lv5: SkilledHealthPercent=-0.05 SkilledEnergyCost=30 SkilledCooldown=30 SkilledDuration=60 SkilledPointPlus=5 SkilledRanged=3
+=== S_CORPEXPLODE | มนตร์ดำ ระเบิดศพ / Corpse Explosion | job 4 class 1 | active=True buff=False anywhere=False type=Passive
+  desc: สั่งให้ศพทั้งหมดที่เราปลุกขึ้นมาระเบิด สร้างความเสียหายอย่างรุนแรงแก่ศัตรูใกล้เคียง 
+  descEN: Explode all resurrected skeletons dealing massive damage to all enemies around the explosions.
+  object: Shaman_Skill4_Active [SkillExploFriend]
+  lv1: SkilledDamagePercent=3 SkilledCooldown=10 SkilledDuration=3 SkilledRanged=5
+  lv2: SkilledDamagePercent=4 SkilledCooldown=10 SkilledDuration=3 SkilledRanged=5
+  lv3: SkilledDamagePercent=5 SkilledCooldown=10 SkilledDuration=3 SkilledRanged=5
+  lv4: SkilledDamagePercent=6 SkilledCooldown=10 SkilledDuration=3 SkilledRanged=5
+  lv5: SkilledDamagePercent=10 SkilledCooldown=10 SkilledDuration=3 SkilledRanged=5
+=== S_LIGHTING | มนตร์ดำ อัสนีทมิฬ / Darkness Blitz Bolt | job 4 class 1 | active=True buff=False anywhere=False type=Passive
+  desc:  เสกสายฟ้าสีดำลงมาผ่าตรงตัวศัตรู 
+  descEN: Summon a bolt of dark hellish lightning from the sky smiting enemies and stunning them.
+  object: Shaman_Skill5_Active [SkillThunder]
+  lv1: SkilledDamagePercent=1 SkilledHealthPercent=-0.05 SkilledEnergyCost=30 SkilledCooldown=5 SkilledDuration=5 SkilledRanged=20 SkilledStun=1 SkilledHitCount=1
+  lv2: SkilledDamagePercent=1.5 SkilledHealthPercent=-0.05 SkilledEnergyCost=30 SkilledCooldown=5 SkilledDuration=5 SkilledRanged=20 SkilledStun=2 SkilledHitCount=1
+  lv3: SkilledDamagePercent=2 SkilledHealthPercent=-0.05 SkilledEnergyCost=30 SkilledCooldown=5 SkilledDuration=5 SkilledRanged=20 SkilledStun=3 SkilledHitCount=1
+  lv4: SkilledDamagePercent=2.5 SkilledHealthPercent=-0.05 SkilledEnergyCost=30 SkilledCooldown=4 SkilledDuration=5 SkilledRanged=20 SkilledStun=4 SkilledHitCount=1
+  lv5: SkilledDamagePercent=3.75 SkilledHealthPercent=-0.05 SkilledEnergyCost=30 SkilledCooldown=3 SkilledDuration=5 SkilledRanged=20 SkilledStun=5 SkilledHitCount=1
+=== S_WW | มนตร์ดำ เดินทางข้ามพิภพ / Phantom Walk | job 4 class 1 | active=True buff=True anywhere=False type=Passive
+  desc: ทำให้ตัวเราเข้าสู่ภพของวิญญาณ ทำให้ศัตรู ไม่สามารถโจมตีเราได้เป็นระยะเวลาสั้นๆ 
+  descEN: Shifts between realms of the living and the dead. Temporarily become invulnerable and walk faster.
+  object: Shaman_Skill6_Active [HunterBuffWW]
+  lv1: SkilledHealth=100 SkilledEnergyCost=30 SkilledCooldown=9 SkilledMoveSpeedPercent=1.5 SkilledDuration=3 SkilledRanged=3
+  lv2: SkilledHealth=120 SkilledEnergyCost=30 SkilledCooldown=8 SkilledMoveSpeedPercent=1.6 SkilledDuration=3 SkilledRanged=3
+  lv3: SkilledHealth=140 SkilledEnergyCost=30 SkilledCooldown=7 SkilledMoveSpeedPercent=1.7 SkilledDuration=3 SkilledRanged=3
+  lv4: SkilledHealth=160 SkilledEnergyCost=30 SkilledCooldown=6 SkilledMoveSpeedPercent=1.8 SkilledDuration=3 SkilledRanged=3
+  lv5: SkilledHealth=200 SkilledEnergyCost=30 SkilledCooldown=5 SkilledMoveSpeedPercent=2 SkilledDuration=3 SkilledRanged=3
+=== S_SUMMON | กองทัพโครงกระดูกนักธนู / Dark Summoning | job 4 class 1 | active=True buff=False anywhere=False type=Passive
+  desc: เสกกองทัพโครงกระดูกซึ่งเป็นพลธนูออกมาช่วยต่อสู้
+  descEN: Summon undead archers to rain down arrows upon your enemies.
+  object: Shaman_Skill7_Active [SkillSpawnThings]
+  lv1: SkilledHealthPercent=-0.05 SkilledEnergyCost=30 SkilledCooldown=30 SkilledDuration=20 SkilledPointPlus=1 SkilledRanged=3
+  lv2: SkilledHealthPercent=-0.05 SkilledEnergyCost=30 SkilledCooldown=30 SkilledDuration=30 SkilledPointPlus=2 SkilledRanged=3
+  lv3: SkilledHealthPercent=-0.05 SkilledEnergyCost=30 SkilledCooldown=30 SkilledDuration=40 SkilledPointPlus=3 SkilledRanged=4
+  lv4: SkilledHealthPercent=-0.05 SkilledEnergyCost=30 SkilledCooldown=30 SkilledDuration=50 SkilledPointPlus=4 SkilledRanged=4
+  lv5: SkilledHealthPercent=-0.05 SkilledEnergyCost=30 SkilledCooldown=30 SkilledDuration=60 SkilledPointPlus=5 SkilledRanged=5
+=== S_BLOOD | เจ้าชายแห่งนรก / Price of Demon | job 4 class 1 | active=True buff=False anywhere=False type=Passive
+  desc: สังเวยโลหิตของตัวเอง 40% แพร่ออร่าสังหารไปยังลูกสมุนทั้งหมดของเขา ทำไห้ ลูกสมุนทุกตัวของเขาคลั่ง เพิ่มความเร็วการเคลื่อนที่ เพิ่มความเร็วในการโจมดี และ เพิ่มพลังทำลายล้าง
+  descEN: Sacrifice 40% of the caster’s MaxHP motivating his undead troops to increase their combat abilities.
+  object: Shaman_Skill8_Active [SkillSpawnThings]
+  lv1: SkilledDamage=50 SkilledHealthPercent=-0.05 SkilledCooldown=120 SkilledAtkSpeed=10 SkilledAtkSpeedPercent=0.5 SkilledMoveSpeedPercent=1 SkilledDuration=20 SkilledRanged=3 SkilledHitCount=5
+  lv2: SkilledDamage=75 SkilledHealthPercent=-0.05 SkilledCooldown=120 SkilledAtkSpeed=10 SkilledAtkSpeedPercent=0.6 SkilledMoveSpeedPercent=1.2 SkilledDuration=20 SkilledRanged=3 SkilledHitCount=5
+  lv3: SkilledDamage=100 SkilledHealthPercent=-0.05 SkilledCooldown=120 SkilledAtkSpeed=10 SkilledAtkSpeedPercent=0.7 SkilledMoveSpeedPercent=1.4 SkilledDuration=20 SkilledRanged=3 SkilledHitCount=5
+  lv4: SkilledDamage=125 SkilledHealthPercent=-0.05 SkilledCooldown=120 SkilledAtkSpeed=10 SkilledAtkSpeedPercent=0.8 SkilledMoveSpeedPercent=1.6 SkilledDuration=20 SkilledRanged=3 SkilledHitCount=5
+  lv5: SkilledDamage=150 SkilledHealthPercent=-0.05 SkilledCooldown=120 SkilledAtkSpeed=10 SkilledAtkSpeedPercent=1 SkilledMoveSpeedPercent=2 SkilledDuration=20 SkilledRanged=3 SkilledHitCount=5
+=== S_FARM | มือเย็น / Secret Fertilizer | job 5 class 1 | active=False buff=False anywhere=False type=Passive
+  desc: ผลผลิตจากการทำเกษตรกรรมเติบโตไวกว่าปกติ โดยระยะเวลาการโตขึ้นกับระดับของท่านี้
+  descEN: Increase the growth rate of the seeds you’ve planted.
+  lv1: SkilledFarmDayDiscount=0.9
+  lv2: SkilledFarmDayDiscount=0.8
+  lv3: SkilledFarmDayDiscount=0.7
+  lv4: SkilledFarmDayDiscount=0.6
+  lv5: SkilledFarmDayDiscount=0.5 SkilledPettingDayDiscount=0.5
+=== S_FARMSELLER | ขายพืชผลทางเกษตรได้ราคาดี / Bountiful Harvest | job 5 class 1 | active=False buff=False anywhere=False type=Passive
+  desc: สามารถขายพืชผลทางเกษตรได้ราคาดีกว่าคนทั่วไปเพราะไม่ผ่านพ่อค้าคนกลาง 
+  descEN: Products harvested by agricultural means sell for more profit than normal.   
+  lv1: SkilledSellFarmPercent=0.05
+  lv2: SkilledSellFarmPercent=0.07
+  lv3: SkilledSellFarmPercent=0.09
+  lv4: SkilledSellFarmPercent=0.12
+  lv5: SkilledSellFarmPercent=0.25
+=== S_WATER | หม่ำๆ / Devour | job 5 class 1 | active=True buff=True anywhere=False type=Passive
+  desc: กินผลผลิตที่ตัวเองปลูก ได้รับความสามารตพิเศษตามสิ่งของที่กินไป
+  descEN: Make use of your own products, consume them to gain incredible effects.
+  object: Farmer_Skill3_Active [FarmerYumBuff, HardLight2D]
+  lv1: SkilledDamage=50 SkilledHealthRegen=10 SkilledEnergyCost=100 SkilledCooldown=60 SkilledEnergyRegen=25 SkilledDuration=30
+  lv2: SkilledDamage=60 SkilledHealthRegen=12 SkilledEnergyCost=100 SkilledCooldown=60 SkilledEnergyRegen=30 SkilledDuration=30
+  lv3: SkilledDamage=70 SkilledHealthRegen=14 SkilledEnergyCost=100 SkilledCooldown=60 SkilledEnergyRegen=35 SkilledDuration=30
+  lv4: SkilledDamage=80 SkilledHealthRegen=16 SkilledEnergyCost=100 SkilledCooldown=60 SkilledEnergyRegen=40 SkilledAtkSpeedPercent=0.6 SkilledDuration=30
+  lv5: SkilledDamage=100 SkilledHealthRegen=20 SkilledHeal=0.03 SkilledEnergyCost=100 SkilledCooldown=60 SkilledEnergyRegen=50 SkilledDuration=30
+=== S_RAIN | ปักตะไคร้ / Storm Ritual | job 5 class 1 | active=True buff=False anywhere=False type=Passive
+  desc: เรียกพายุฝนให้ตกลงมา ฟ้าจะผ่าใส่ศัตรูแบบสุ่ม พายุมีระยะเวลาในการใช้ 30 วินาที โดยท่านี้ต้องอยู่ภายนอกเท่านั้น
+  descEN: Perform a traditional ritual to summon a rain storm. Randomly strike an enemy with lightning within 30 seconds of the skill duration.
+  object: Farmer_Skill4_Active [FarmRainCall, PointAtPlayer]
+  lv1: SkilledDamage=100 SkilledDamagePercent=1 SkilledEnergyCost=30 SkilledCooldown=60 SkilledDuration=60 SkilledRanged=7 SkilledHitCount=11
+  lv2: SkilledDamage=200 SkilledDamagePercent=1.25 SkilledEnergyCost=30 SkilledCooldown=60 SkilledDuration=60 SkilledRanged=7 SkilledHitCount=13
+  lv3: SkilledDamage=300 SkilledDamagePercent=1.5 SkilledEnergyCost=30 SkilledCooldown=60 SkilledDuration=60 SkilledRanged=7 SkilledHitCount=15
+  lv4: SkilledDamage=400 SkilledDamagePercent=1.75 SkilledEnergyCost=30 SkilledCooldown=60 SkilledDuration=60 SkilledRanged=7 SkilledHitCount=17
+  lv5: SkilledDamage=500 SkilledDamagePercent=2 SkilledEnergyCost=30 SkilledCooldown=60 SkilledDuration=60 SkilledRanged=7 SkilledHitCount=30
+=== S_STRBODY | สันหลังคนขยัน / Farmer’s Backbone | job 5 class 1 | active=False buff=False anywhere=False type=Passive
+  desc: ประสบการณ์จากการทำงานในสวนทำไห้ชาวนาสามารถแบกของหนักๆได้เป็นจำนวนมากขึ้น 
+  descEN: Years of Carrying fruits and vegetables help increase maximum weight capacity.
+  lv1: SkilledSpacePlus=200
+  lv2: SkilledSpacePlus=400
+  lv3: SkilledSpacePlus=600
+  lv4: SkilledSpacePlus=800
+  lv5: SkilledSpacePlus=1000
+=== S_ROAM | ฝูงสัตว์ตื่นตูม / Rice Field Stampede | job 5 class 1 | active=True buff=False anywhere=False type=Passive
+  desc: เรียกฝูงสัตว์ออกมาชนก่อให้เกิดพลังโจมตีไปตามพื้น
+  descEN: Summon a herd of animals dealing Attack Damage to enemies along the path as ground damage.
+  object: Farmer_Skill5_Active [FarmRoam]
+  lv1: SkilledDamage=100 SkilledDamagePercent=1 SkilledEnergyCost=30 SkilledCooldown=60 SkilledDuration=60 SkilledRanged=3 SkilledHitCount=2
+  lv2: SkilledDamage=200 SkilledDamagePercent=1.5 SkilledEnergyCost=30 SkilledCooldown=60 SkilledDuration=60 SkilledRanged=3 SkilledHitCount=3
+  lv3: SkilledDamage=300 SkilledDamagePercent=2 SkilledEnergyCost=30 SkilledCooldown=60 SkilledDuration=60 SkilledRanged=3 SkilledHitCount=4
+  lv4: SkilledDamage=400 SkilledDamagePercent=2.5 SkilledEnergyCost=30 SkilledCooldown=60 SkilledDuration=60 SkilledRanged=3 SkilledHitCount=5
+  lv5: SkilledDamage=500 SkilledDamagePercent=3 SkilledEnergyCost=30 SkilledCooldown=60 SkilledDuration=60 SkilledRanged=3 SkilledHitCount=5
+=== S_HUNGRY | ชาวนาผู้เชี่ยวชาญ / Fulfillment | job 5 class 1 | active=False buff=False anywhere=False type=Passive
+  desc: จะมีโอกาสได้ผลผลิตเป็นสองเท่า จากการเก็บเกี่ยว
+  descEN: Grant a chance to harvest double the product from grown crops.
+  lv1: SkilledRateToDouble=0.1
+  lv2: SkilledRateToDouble=0.2
+  lv3: SkilledRateToDouble=0.3
+  lv4: SkilledRateToDouble=0.4
+  lv5: SkilledRateToDouble=0.5
+=== S_PLANT | เมล็ดพันธ์ลึกลับ / Mytical plant | job 5 class 1 | active=True buff=False anywhere=False type=Passive
+  desc: สกิลปลูกพืชแบบประหลาด ที่ไม่มีใครสามารถปลูกได้ และผลผลิตก็จะกินได้ และราคาดีมาก
+  descEN: Allow the farmer to plant rare special seeds that are edible and very profitable.
+  object: Farmer_Skill8_Active [SkillPlantingThing]
+  lv1: SkilledEnergyCost=30 SkilledCooldown=10 SkilledDuration=5 SkilledPointPlus=1 SkilledRanged=3 SkilledHitCount=5
+  lv2: SkilledEnergyCost=30 SkilledCooldown=10 SkilledDuration=5 SkilledPointPlus=2 SkilledRanged=3 SkilledHitCount=5
+  lv3: SkilledEnergyCost=30 SkilledCooldown=10 SkilledDuration=5 SkilledPointPlus=3 SkilledRanged=3 SkilledHitCount=5
+  lv4: SkilledEnergyCost=30 SkilledCooldown=10 SkilledDuration=5 SkilledPointPlus=4 SkilledRanged=3 SkilledHitCount=5
+  lv5: SkilledEnergyCost=30 SkilledCooldown=10 SkilledDuration=5 SkilledPointPlus=5 SkilledRanged=3 SkilledHitCount=5
+=== S_FISH1 | นักตกปลา / Fisherman | job 6 class 1 | active=False buff=False anywhere=False type=Passive
+  desc: สามารถกดตกปลาได้ง่ายขึ้น 
+  descEN: Can press fishing more easily.
+  lv1: SkillFishingIncreasePercent=0.1
+  lv2: SkillFishingIncreasePercent=0.2
+  lv3: SkillFishingIncreasePercent=0.3
+  lv4: SkillFishingIncreasePercent=0.4
+  lv5: SkillFishingIncreasePercent=0.5
+=== S_FISH2 | ชาวประมงขั้นเทพ / Fisherman Friend | job 6 class 1 | active=True buff=False anywhere=True type=Passive
+  desc: สามารถกดขายปลาที่ไหนก็ได้ 
+  descEN: Can press fishing more easily.
+  object: Fisherman_Skill2_Active [SellFishAnyPlace]
+  lv1: SkilledEnergyCost=30 SkilledCooldown=60 SkilledDuration=3 SkillSellFishAnyPlacePercent=0.6
+  lv2: SkilledEnergyCost=30 SkilledCooldown=60 SkilledDuration=3 SkillSellFishAnyPlacePercent=0.7
+  lv3: SkilledEnergyCost=30 SkilledCooldown=60 SkilledDuration=3 SkillSellFishAnyPlacePercent=0.8
+  lv4: SkilledEnergyCost=30 SkilledCooldown=60 SkilledDuration=3 SkillSellFishAnyPlacePercent=0.9
+  lv5: SkilledEnergyCost=30 SkilledCooldown=60 SkilledDuration=3 SkillSellFishAnyPlacePercent=1
+=== S_FISH3 | นักขายปลา / Fish Seller | job 6 class 1 | active=False buff=False anywhere=False type=Passive
+  desc: ราคาปลาเพิ่มขึ้น เพราะเป็นนักขายปลาขั้นเทพ 
+  descEN: price of fishs increase because you is a master fishs seller
+  lv1: SkillSellFishPercent=0.1
+  lv2: SkillSellFishPercent=0.2
+  lv3: SkillSellFishPercent=0.3
+  lv4: SkillSellFishPercent=0.4
+  lv5: SkillSellFishPercent=0.5
+=== S_FISH4 | ปลาๆ / Fish!!! | job 6 class 1 | active=True buff=False anywhere=False type=Passive
+  desc: สามารถเสกปลาที่ไหนก็ได้ แม้ว่าจะไม่ได้อยู่ริมน้ำ
+  descEN: cast fishs anywhere although not by the water
+  object: Fisherman_Skill4_Active [GiveFreeFishs]
+  lv1: SkilledEnergyCost=30 SkilledCooldown=10 SkilledDuration=5 SkilledPointPlus=1
+  lv2: SkilledEnergyCost=30 SkilledCooldown=10 SkilledDuration=5 SkilledPointPlus=2
+  lv3: SkilledEnergyCost=30 SkilledCooldown=10 SkilledDuration=5 SkilledPointPlus=3
+  lv4: SkilledEnergyCost=30 SkilledCooldown=10 SkilledDuration=5 SkilledPointPlus=4
+  lv5: SkilledEnergyCost=30 SkilledCooldown=10 SkilledDuration=5 SkilledPointPlus=5
+=== S_FISH5 | ไม่เอาขยะ / No Junk | job 6 class 1 | active=False buff=False anywhere=False type=Passive
+  desc: มีโอกาสตกปลาได้มากกว่าขยะ 
+  descEN: There are more opportunities for fishing than trash.
+  lv1: SkillFishingJunkDecrease=0.2
+  lv2: SkillFishingJunkDecrease=0.4
+  lv3: SkillFishingJunkDecrease=0.6
+  lv4: SkillFishingJunkDecrease=0.8
+  lv5: SkillFishingJunkDecrease=1
+=== S_FISH6 | ปลาวิเศษอยู่ไหน / Where are Gold fishs | job 6 class 1 | active=False buff=False anywhere=False type=Passive
+  desc: มีโอกาสตกปลาทองได้ แม้ว่าจะไม่ได้ไปตกที่เกาะร้าง
+  descEN: a Chance to fishing for Goldfish. even not stay in island
+  lv1: SkillGoldFishPercent=0.1
+  lv2: SkillGoldFishPercent=0.2
+  lv3: SkillGoldFishPercent=0.3
+  lv4: SkillGoldFishPercent=0.4
+  lv5: SkillGoldFishPercent=0.5
+=== S_FISH7 | นักหาปลา / Fishing is mine | job 6 class 1 | active=False buff=False anywhere=False type=Passive
+  desc: มีโอกาสตกปลาชนิดพิเศษได้
+  descEN: Can fishing a unique fishing by opportunity.
+  lv1: SkillRareFishPercent=0.1
+  lv2: SkillRareFishPercent=0.2
+  lv3: SkillRareFishPercent=0.3
+  lv4: SkillRareFishPercent=0.4
+  lv5: SkillRareFishPercent=0.5
+=== S_FISH8 | ล่องแพ / Rafter | job 6 class 1 | active=False buff=False anywhere=False type=Passive
+  desc: มีแพให้เลย แม้ว่าจะยังไม่สร้าง หากไปบนแพ จะมีโอกาสได้ปลามาเลยฟรีๆ 
+  descEN: There is free raft for you, if you go on the raft, you will have a chance to get fishs for free.
+  lv1: SkillFreeFishOnRaft=2
+  lv2: SkillFreeFishOnRaft=4
+  lv3: SkillFreeFishOnRaft=6
+  lv4: SkillFreeFishOnRaft=8
+  lv5: SkillFreeFishOnRaft=10
+=== S_BOX1 | ร่างกายแข็งแรง / Strength | job 7 class 1 | active=False buff=False anywhere=False type=Passive
+  desc: เพิ่มพลังงานให้แก่ตัวผู้เล่น สามารถโจมตีได้นานขึ้น เพราะมีกำลังมาก
+  descEN: Increase the energy of the player. can attack longer because there is so much power.
+  lv1: SkilledEnergyMaxPercent=0.5
+  lv2: SkilledEnergyMaxPercent=1
+  lv3: SkilledEnergyMaxPercent=1.5
+  lv4: SkilledEnergyMaxPercent=2
+  lv5: SkilledEnergyMaxPercent=2.5
+=== S_BOX2 | กายแห่งลม / Wind body | job 7 class 1 | active=False buff=False anywhere=False type=Passive
+  desc: เพิ่มความเร็วในการโจมตี และเพิ่มความสามารถในการหลบหลีก
+  descEN: Increase attack speed and have a evasion chance.
+  lv1: SkilledAtkSpeedPercent=1.1 SkilledMoveSpeedPercent=1.01 SkillEvasionChance=0.1
+  lv2: SkilledAtkSpeedPercent=1.2 SkilledMoveSpeedPercent=1.02 SkillEvasionChance=0.2
+  lv3: SkilledAtkSpeedPercent=1.3 SkilledMoveSpeedPercent=1.03 SkillEvasionChance=0.3
+  lv4: SkilledAtkSpeedPercent=1.4 SkilledMoveSpeedPercent=1.04 SkillEvasionChance=0.4
+  lv5: SkilledAtkSpeedPercent=1.5 SkilledMoveSpeedPercent=1.05 SkillEvasionChance=0.5
+=== S_BOX3 | รัวๆ / Multiply | job 7 class 1 | active=False buff=False anywhere=False type=Passive
+  desc: เพิ่มโอกาสในการโจมตีแบบสองครั้งติด หากตีใกล้เท่านั้น 
+  descEN: Increases the chance of a double attack. If melee only.
+  lv1: SkilledDoubleChanceMelee=0.06
+  lv2: SkilledDoubleChanceMelee=0.07
+  lv3: SkilledDoubleChanceMelee=0.08
+  lv4: SkilledDoubleChanceMelee=0.09
+  lv5: SkilledDoubleChanceMelee=0.1
+=== S_BOX4 | คนอึด / Tough guy | job 7 class 1 | active=False buff=False anywhere=False type=Passive
+  desc: เพิ่มพลังป้องกันให้แก่ตัวผู้เล่น 
+  descEN: Increase the defense of the player.
+  lv1: SkilledDamagePercent=0.1
+  lv2: SkilledDefendPercent=0.2
+  lv3: SkilledDefendPercent=0.3
+  lv4: SkilledDefendPercent=0.4
+  lv5: SkilledDefendPercent=0.5
+=== S_BOX5 | ฟื้นฟู / Regeneration | job 7 class 1 | active=False buff=False anywhere=False type=Passive
+  desc: สามารถฟื้นฟูค่า พลังชีวิต และ กำลัง แบบวินาทีละ 
+  descEN: Able to regeneration of health point and energy point per second.
+  lv1: SkilledHealthRegenPercent=0.006 SkilledEnergyRegenPercent=0.006
+  lv2: SkilledHealthRegenPercent=0.007 SkilledEnergyRegenPercent=0.007
+  lv3: SkilledHealthRegenPercent=0.008 SkilledEnergyRegenPercent=0.008
+  lv4: SkilledHealthRegenPercent=0.009 SkilledEnergyRegenPercent=0.009
+  lv5: SkilledHealthRegenPercent=0.01 SkilledEnergyRegenPercent=0.01
+=== S_BOX6 | นักมวยบ้าคลั่ง / Berserker Boxer | job 7 class 1 | active=True buff=True anywhere=False type=Passive
+  desc: มีความบ้าคลั่งขั้นสุด สามารถปลดปล่อยความคลั่งออกมาได้มากมาย 
+  descEN: have the ultimate madness can release a lot of frustration.
+  object: Boxer_Skill6_Active [SkillBuff]
+  lv1: SkilledDamagePercent=1.2 SkilledEnergyCost=30 SkilledCooldown=30 SkilledAtkSpeedPercent=1.2 SkilledDuration=6
+  lv2: SkilledDamagePercent=1.4 SkilledEnergyCost=30 SkilledCooldown=30 SkilledAtkSpeedPercent=1.4 SkilledDuration=12
+  lv3: SkilledDamagePercent=1.6 SkilledEnergyCost=30 SkilledCooldown=30 SkilledAtkSpeedPercent=1.6 SkilledDuration=18
+  lv4: SkilledDamagePercent=1.8 SkilledEnergyCost=30 SkilledCooldown=30 SkilledAtkSpeedPercent=1.8 SkilledDuration=24
+  lv5: SkilledDamagePercent=2 SkilledEnergyCost=30 SkilledCooldown=30 SkilledAtkSpeedPercent=2 SkilledDuration=30
+=== S_BOX7 | กายเหล็ก / Iron Body | job 7 class 1 | active=False buff=False anywhere=False type=Passive
+  desc: ถ้าโจมตีระยะใกล้ ผลังโจมตี ความอึด และความเร็วในการโจมตี ก็จะเพิ่มขึ้น 
+  descEN: Increase attack speed + Defend + Move speed, if using melee.
+  lv1: SkilledDefendPercent=0.05 SkillDamageWithoutWeaponPercent=0.1 SkillATKSpeedWithoutWeaponPercent=0.1
+  lv2: SkilledDefendPercent=0.1 SkillDamageWithoutWeaponPercent=0.2 SkillATKSpeedWithoutWeaponPercent=0.2
+  lv3: SkilledDefendPercent=0.15 SkillDamageWithoutWeaponPercent=0.3 SkillATKSpeedWithoutWeaponPercent=0.3
+  lv4: SkilledDefendPercent=0.2 SkillDamageWithoutWeaponPercent=0.4 SkillATKSpeedWithoutWeaponPercent=0.4
+  lv5: SkilledDefendPercent=0.25 SkillDamageWithoutWeaponPercent=0.5 SkillATKSpeedWithoutWeaponPercent=0.5
+=== S_BOX8 | ระเบิดพลัง / Explosion | job 7 class 1 | active=True buff=False anywhere=False type=Passive
+  desc: สามารถปล่อยพลังบ้าคลั่งที่รุนแรงออกมาโจมตีรอบๆตัว แต่ก็จะเสียพลังชีวิตไปเยอะพอสมควร
+  descEN: Unleash a frenzied energy to attack around him. But will lose a lot of health point.
+  object: Boxer_Skill8_Active [ExplosionBlood]
+  lv1: SkilledDamagePercent=1 SkilledEnergyCost=100 SkilledCooldown=120 SkilledDuration=5 SkilledPointPlus=0.16 SkilledRanged=3 SkilledHitCount=5
+  lv2: SkilledDamagePercent=2 SkilledEnergyCost=100 SkilledCooldown=120 SkilledDuration=5 SkilledPointPlus=0.32 SkilledRanged=3 SkilledHitCount=5
+  lv3: SkilledDamagePercent=3 SkilledEnergyCost=100 SkilledCooldown=120 SkilledDuration=5 SkilledPointPlus=0.48 SkilledRanged=3 SkilledHitCount=5
+  lv4: SkilledDamagePercent=4 SkilledEnergyCost=100 SkilledCooldown=120 SkilledDuration=5 SkilledPointPlus=0.64 SkilledRanged=3 SkilledHitCount=5
+  lv5: SkilledDamagePercent=5 SkilledEnergyCost=100 SkilledCooldown=120 SkilledDuration=5 SkilledPointPlus=0.8 SkilledRanged=3 SkilledHitCount=5
+=== S_CHEF1 | เชฟกระทะเหล็ก / Master Chef | job 8 class 1 | active=False buff=False anywhere=False type=Passive
+  desc: สามารถทำอาหารได้เร็วขึ้นกว่าปกติ ตามระดับของสกิล
+  descEN: Can cook or craft food faster. according to this level.
+  lv1: SkillFoodCraftTimeDecreasePercent=0.9
+  lv2: SkillFoodCraftTimeDecreasePercent=0.8
+  lv3: SkillFoodCraftTimeDecreasePercent=0.7
+  lv4: SkillFoodCraftTimeDecreasePercent=0.6
+  lv5: SkillFoodCraftTimeDecreasePercent=0.5
+=== S_CHEF2 | นักปรุง / Cooker | job 8 class 1 | active=False buff=False anywhere=False type=Passive
+  desc: สามารถทำอาหารใหม่ๆได้มากขึ้น
+  descEN: can cook more new dishes
+  lv1: SkillFoodDifference=1
+  lv2: SkillFoodDifference=2
+  lv3: SkillFoodDifference=3
+  lv4: SkillFoodDifference=4
+  lv5: SkillFoodDifference=5
+=== S_CHEF3 | อร่อยป่ะล่ะ / Fat | job 8 class 1 | active=False buff=False anywhere=False type=Passive
+  desc: อาหารที่ปรุงออกมา กินแล้วจะเพิ่มค่าทุกอย่างมากกว่าอาชีพอื่น
+  descEN: cooked food Eating will increase everything more than any other jobs.
+  lv1: SkillFoodValueIncreasePercent=1.2
+  lv2: SkillFoodValueIncreasePercent=1.4
+  lv3: SkillFoodValueIncreasePercent=1.6
+  lv4: SkillFoodValueIncreasePercent=1.8
+  lv5: SkillFoodValueIncreasePercent=2
+=== S_CHEF4 | นักกิน / Eater | job 8 class 1 | active=True buff=False anywhere=False type=Passive
+  desc: สามารถเสกอาหารออกมากินได้เลย โดยที่ไม่ต้องลงมือทำ
+  descEN: Can spawn anything out to eat. without cooking or crafting
+  object: Chef_Skill4_Active [SpawnFood]
+  lv1: SkilledMoneyCost=20 SkilledEnergyCost=30 SkilledCooldown=30 SkilledDuration=1 SkillSpawnFood=1
+  lv2: SkilledMoneyCost=40 SkilledEnergyCost=30 SkilledCooldown=30 SkilledDuration=1 SkillSpawnFood=2
+  lv3: SkilledMoneyCost=60 SkilledEnergyCost=30 SkilledCooldown=30 SkilledDuration=1 SkillSpawnFood=3
+  lv4: SkilledMoneyCost=80 SkilledEnergyCost=30 SkilledCooldown=30 SkilledDuration=1 SkillSpawnFood=4
+  lv5: SkilledMoneyCost=100 SkilledEnergyCost=30 SkilledCooldown=30 SkilledDuration=1 SkillSpawnFood=5
+=== S_CHEF5 | มือมีด / Knife Master | job 8 class 1 | active=False buff=False anywhere=False type=Passive
+  desc: เพิ่มความสามารถในการโจมตี ด้วยอาวุธประเภทมีด
+  descEN: Increase the ability to use a Knife.
+  lv1: SkillKnifeDamagePercent=0.1
+  lv2: SkillKnifeDamagePercent=0.2
+  lv3: SkillKnifeDamagePercent=0.3
+  lv4: SkillKnifeDamagePercent=0.4
+  lv5: SkillKnifeDamagePercent=0.5
+=== S_CHEF6 | น้ำมันสาดกระจาย / Splashing Oil | job 8 class 1 | active=True buff=True anywhere=False type=Passive
+  desc: สาดน้ำมันร้อนๆไปที่พื้น หากมีตัวอะไรมาชน ก็จะได้รับความเสียหาย
+  descEN: splashing hot oil on the floor If something hits will be damaged.
+  object: Chef_Skill6_Active [Light2D, OilSplashSpawner]
+  lv1: SkilledDamage=50 SkilledEnergyCost=10 SkilledCooldown=60 SkilledDuration=5
+  lv2: SkilledDamage=100 SkilledEnergyCost=20 SkilledCooldown=50 SkilledDuration=6
+  lv3: SkilledDamage=150 SkilledEnergyCost=40 SkilledCooldown=40 SkilledDuration=7
+  lv4: SkilledDamage=200 SkilledEnergyCost=60 SkilledCooldown=30 SkilledDuration=8
+  lv5: SkilledDamage=250 SkilledEnergyCost=80 SkilledCooldown=20 SkilledDuration=9
+=== S_CHEF7 | ตัวเต่ง / Fating | job 8 class 1 | active=False buff=False anywhere=False type=Passive
+  desc: สามารถเพิ่มความอิ่มได้มากขึ้น หรือกินได้มากขึ้นนั่นเอง
+  descEN: can add more satiety or eat more.
+  lv1: SkilledFoodMaxPercent=0.1
+  lv2: SkilledFoodMaxPercent=0.2
+  lv3: SkilledFoodMaxPercent=0.3
+  lv4: SkilledFoodMaxPercent=0.4
+  lv5: SkilledFoodMaxPercent=0.5
+=== S_CHEF8 | ปี๊บ ปี๊บ / Peeb Peeb | job 8 class 1 | active=True buff=False anywhere=True type=Passive
+  desc: สามารถสร้างรถเข็นอาหารออกมาได้ ถ้าอยู่ในชุมชน โดยจำนวนเงินก็จะขึ้นอยู่กับจำนวนผู้คนรอบๆ เราก็จะได้เงินเรื่อยๆจากการขายอาหาร แต่ตัวผู้เล่นต้องอยู่ใกล้ๆรถเข็นเท่านั้น
+  descEN: A food cart can be built. If in the midst of the community the money will depending on NPC arounded, player will get more money from selling food, But the player must be near this cart as well.
+  object: Chef_Skill8_Active [CartSkill, Light2D, NPCPickItem, PusherCart]
+  lv1: SkilledDamage=100 SkilledMoneyCost=100 SkilledEnergyCost=20 SkilledCooldown=120 SkilledDuration=20 SkilledPointPlus=30
+  lv2: SkilledDamage=150 SkilledMoneyCost=100 SkilledEnergyCost=40 SkilledCooldown=120 SkilledDuration=40 SkilledPointPlus=60
+  lv3: SkilledDamage=200 SkilledMoneyCost=100 SkilledEnergyCost=60 SkilledCooldown=120 SkilledDuration=60 SkilledPointPlus=90
+  lv4: SkilledDamage=250 SkilledMoneyCost=100 SkilledEnergyCost=80 SkilledCooldown=120 SkilledDuration=80 SkilledPointPlus=120
+  lv5: SkilledDamage=300 SkilledMoneyCost=100 SkilledEnergyCost=100 SkilledCooldown=120 SkilledDuration=100 SkilledPointPlus=150
+=== B_ELECTRO | ไฟฟ้า / Electro | job 0 class 0 | active=True buff=True anywhere=False type=Passive
+  desc: บัฟไฟฟ้าแสนโวล
+  descEN: Electro buff 100000 vol
+  lv1: SkilledDamagePercent=1.5 SkilledDuration=180
+=== GUARD1 | ดาบระดับเชี่ยวชาญ / Sword Mastery | job 1 class 2 | active=False buff=False anywhere=False type=Passive
+  desc: ทำให้คุณสามารถใช้ดาบได้ด้วยความเชี่ยวชาญอย่างคล่องแคล้ว
+  descEN: Allows you to use the sword with proficiency and proficiency.
+  lv1: SkillSwordPercent=0.1
+  lv2: SkillSwordPercent=0.2
+  lv3: SkillSwordPercent=0.3
+  lv4: SkillSwordPercent=0.4
+  lv5: SkillSwordPercent=0.5
+=== GUARD2 | โล่ระดับเชียวชาญ / Shield Mastery | job 1 class 2 | active=False buff=False anywhere=False type=Passive
+  desc: เป็นการเพิ่มพลังป้องกันของโล่ในระดับเชี่ยวชาญ
+  descEN: Increases the shield's defense at Mastery level.
+  lv1: SkillBlockRate=0.05 SkillShieldPercent=0.1
+  lv2: SkillBlockRate=0.1 SkillShieldPercent=0.2
+  lv3: SkillBlockRate=0.15 SkillShieldPercent=0.3
+  lv4: SkillBlockRate=0.2 SkillShieldPercent=0.4
+  lv5: SkillBlockRate=0.25 SkillShieldPercent=0.5
+=== GUARD3 | โล่กระแทก / Shield Attack | job 1 class 2 | active=True buff=False anywhere=False type=Passive
+  desc: ใช้โล่กระแทกศัตรูอย่างแรง
+  descEN: Use your shield to hit the enemy hard.
+  object: Knight_Skill3_Active [Flash, HardLight2D, Light2D, SkillDamage]
+  lv1: SkilledPushBack=20 SkilledEnergyCost=30 SkilledCooldown=3 SkilledDuration=5 SkilledRanged=3 SkilledStun=1 SkilledHitCount=5 FlipValue=1
+  lv2: SkilledPushBack=20 SkilledEnergyCost=30 SkilledCooldown=3 SkilledDuration=5 SkilledRanged=3 SkilledStun=1.5 SkilledHitCount=5 FlipValue=1
+  lv3: SkilledPushBack=20 SkilledEnergyCost=30 SkilledCooldown=3 SkilledDuration=5 SkilledRanged=3 SkilledStun=2 SkilledHitCount=5 FlipValue=1
+  lv4: SkilledPushBack=25 SkilledEnergyCost=30 SkilledCooldown=3 SkilledDuration=5 SkilledRanged=3 SkilledStun=2.5 SkilledHitCount=5 FlipValue=1
+  lv5: SkilledPushBack=30 SkilledEnergyCost=30 SkilledCooldown=3 SkilledDuration=5 SkilledRanged=3 SkilledStun=3 SkilledHitCount=5 FlipValue=1
+=== GUARD4 | ค้อนบิน / Storm Hammer | job 1 class 2 | active=True buff=False anywhere=False type=Passive
+  desc: เส้กค้อนยักษ์ออกมาโจมตีเป้าหมายอย่างจัง
+  descEN: The giant hammer comes out and attacks the target hard.
+  object: Knight_Skill4_Active [HardLight2D, Light2D, SkillDamage]
+  lv1: SkilledDamage=100 SkilledEnergyCost=30 SkilledCooldown=20 SkilledDuration=5 SkilledRanged=5 SkilledStun=1 SkilledHitCount=5 FlipValue=1
+  lv2: SkilledDamage=150 SkilledEnergyCost=30 SkilledCooldown=17 SkilledDuration=5 SkilledRanged=5 SkilledStun=1.5 SkilledHitCount=5 FlipValue=1
+  lv3: SkilledDamage=200 SkilledEnergyCost=30 SkilledCooldown=15 SkilledDuration=5 SkilledRanged=5 SkilledStun=2 SkilledHitCount=5 FlipValue=1
+  lv4: SkilledDamage=250 SkilledEnergyCost=30 SkilledCooldown=13 SkilledDuration=5 SkilledRanged=5 SkilledStun=2.5 SkilledHitCount=5 FlipValue=1
+  lv5: SkilledDamage=300 SkilledEnergyCost=30 SkilledCooldown=10 SkilledDuration=5 SkilledRanged=5 SkilledStun=3 SkilledHitCount=5 FlipValue=1
+=== GUARD5 | เสียบแทง / Impale | job 1 class 2 | active=True buff=False anywhere=False type=Passive
+  desc: หนามทิ่มแทงขึ้นมาจากพื้น
+  descEN: Thorns pricked up from ground.
+  object: Knight_Skill5_Active [SpikerGround]
+  lv1: SkilledDamage=100 SkilledEnergyCost=30 SkilledCooldown=30 SkilledDuration=0.5 SkilledRanged=3 SkilledStun=1 SkilledHitCount=5
+  lv2: SkilledDamage=200 SkilledEnergyCost=30 SkilledCooldown=30 SkilledDuration=0.5 SkilledRanged=3 SkilledStun=1.5 SkilledHitCount=5
+  lv3: SkilledDamage=300 SkilledEnergyCost=30 SkilledCooldown=30 SkilledDuration=0.5 SkilledRanged=3 SkilledStun=2 SkilledHitCount=5
+  lv4: SkilledDamage=400 SkilledEnergyCost=30 SkilledCooldown=30 SkilledDuration=0.5 SkilledRanged=3 SkilledStun=2.5 SkilledHitCount=5
+  lv5: SkilledDamage=500 SkilledEnergyCost=30 SkilledCooldown=30 SkilledDuration=0.5 SkilledRanged=3 SkilledStun=3 SkilledHitCount=5
+=== GUARD6 | กองทหารรุม / Guard Ford | job 1 class 2 | active=True buff=False anywhere=False type=Passive
+  desc: อัญเชิญกองทหารออกมาช่วยสู้
+  descEN: Summon troops to help fight.
+  object: Knight_Skill6_Active [SkillSpawnThings]
+  lv1: SkilledEnergyCost=30 SkilledCooldown=20 SkilledDuration=10 SkilledPointPlus=2 SkilledRanged=3 SkilledHitCount=5
+  lv2: SkilledEnergyCost=30 SkilledCooldown=20 SkilledDuration=15 SkilledPointPlus=3 SkilledRanged=3 SkilledHitCount=5
+  lv3: SkilledEnergyCost=30 SkilledCooldown=20 SkilledDuration=20 SkilledPointPlus=4 SkilledRanged=3 SkilledHitCount=5
+  lv4: SkilledEnergyCost=30 SkilledCooldown=20 SkilledDuration=25 SkilledPointPlus=5 SkilledRanged=3 SkilledHitCount=5
+  lv5: SkilledEnergyCost=30 SkilledCooldown=20 SkilledDuration=30 SkilledPointPlus=6 SkilledRanged=3 SkilledHitCount=5
+=== GUARD7 | ป้องกันเต็มที่ / Massive Defend | job 1 class 2 | active=True buff=True anywhere=False type=Passive
+  desc: เกราะป้องกันขั้นสุด สามารถป้องกันได้ทุกอย่าง 100%
+  descEN: ultimate defensive armor Can protect everything 100%
+  object: Knight_Skill7_Active [HardLight2D, KeepRotation, Light2D, SkillBuffActive]
+  lv1: SkilledEnergyCost=30 SkilledCooldown=60 SkilledDuration=3
+  lv2: SkilledEnergyCost=30 SkilledCooldown=60 SkilledDuration=5
+  lv3: SkilledEnergyCost=30 SkilledCooldown=60 SkilledDuration=7
+  lv4: SkilledEnergyCost=30 SkilledCooldown=60 SkilledDuration=9
+  lv5: SkilledEnergyCost=30 SkilledCooldown=60 SkilledDuration=11
+=== GUARD8 | ม้าทะลวงฟัน / Knight Roaming | job 1 class 2 | active=True buff=False anywhere=False type=Passive
+  desc: กองทหารม้า Ranger ผู้ห้าวหาญ พร้อมช่วยเจ้าทำศึกทุกหนแห่ง
+  descEN: The brave Ranger Cavalry is ready to help you fight wherever you are.
+  object: Knight_Skill8_Active [SkillSpawnThings]
+  lv1: SkilledEnergyCost=30 SkilledCooldown=40 SkilledDuration=10 SkilledPointPlus=3 SkilledRanged=3 SkilledHitCount=5 FlipValue=1
+  lv2: SkilledEnergyCost=30 SkilledCooldown=40 SkilledDuration=15 SkilledPointPlus=4 SkilledRanged=3 SkilledHitCount=5 FlipValue=1
+  lv3: SkilledEnergyCost=30 SkilledCooldown=40 SkilledDuration=20 SkilledPointPlus=5 SkilledRanged=3 SkilledHitCount=5 FlipValue=1
+  lv4: SkilledEnergyCost=30 SkilledCooldown=40 SkilledDuration=25 SkilledPointPlus=6 SkilledRanged=3 SkilledHitCount=5 FlipValue=1
+  lv5: SkilledEnergyCost=30 SkilledCooldown=40 SkilledDuration=30 SkilledPointPlus=7 SkilledRanged=3 SkilledHitCount=5 FlipValue=1
+=== PREDATOR1 | เติมกระสุนด้วยความเร็ว / Reloading Mastery | job 2 class 2 | active=False buff=False anywhere=False type=Passive
+  desc: สามารถช่วยให้คุณเติมกระสุนด้วยความเร็วมากขึ้น
+  descEN: Help you to reloading faster
+  lv1: SkilledEnergyCost=30 SkilledCooldown=40 SkilledDuration=10 SkilledPointPlus=3 SkilledRanged=3 SkilledHitCount=5 SkilledReloadMult=0.9 FlipValue=1
+  lv2: SkilledEnergyCost=30 SkilledCooldown=40 SkilledDuration=15 SkilledPointPlus=4 SkilledRanged=3 SkilledHitCount=5 SkilledReloadMult=0.8 FlipValue=1
+  lv3: SkilledEnergyCost=30 SkilledCooldown=40 SkilledDuration=20 SkilledPointPlus=5 SkilledRanged=3 SkilledHitCount=5 SkilledReloadMult=0.7 FlipValue=1
+  lv4: SkilledEnergyCost=30 SkilledCooldown=40 SkilledDuration=25 SkilledPointPlus=6 SkilledRanged=3 SkilledHitCount=5 SkilledReloadMult=0.6 FlipValue=1
+  lv5: SkilledEnergyCost=30 SkilledCooldown=40 SkilledDuration=30 SkilledPointPlus=7 SkilledRanged=3 SkilledHitCount=5 SkilledReloadMult=0.5 FlipValue=1
+=== PREDATOR2 | ไม่ต้องเติม / No Reload | job 2 class 2 | active=True buff=True anywhere=False type=Passive
+  desc: ทำให้ไม่ต้องเติมกระสุนเลยสักพักหนึ่ง
+  descEN: Don't need to reload for a while.
+  object: Predator_Skill2_Active [HunterNoReload]
+  lv1: SkilledEnergyCost=30 SkilledCooldown=40 SkilledDuration=10 FlipValue=1
+  lv2: SkilledEnergyCost=30 SkilledCooldown=40 SkilledDuration=15 FlipValue=1
+  lv3: SkilledEnergyCost=30 SkilledCooldown=40 SkilledDuration=20 FlipValue=1
+  lv4: SkilledEnergyCost=30 SkilledCooldown=40 SkilledDuration=25 FlipValue=1
+  lv5: SkilledEnergyCost=30 SkilledCooldown=40 SkilledDuration=30 FlipValue=1
+=== PREDATOR3 | แปะค่าหัว / Bounty Hunter | job 2 class 2 | active=True buff=False anywhere=False type=Passive
+  desc: แปะค่าหัวศัตรูศัตรูโดยรอบ
+  descEN: Place a a bounty on an enemy around.
+  object: Predator_Skill3_Active [Flash, HardLight2D, HunterBounty, Light2D]
+  lv1: SkilledEnergyCost=30 SkilledCooldown=10 SkilledPointPlus=0.06
+  lv2: SkilledEnergyCost=30 SkilledCooldown=10 SkilledPointPlus=0.07
+  lv3: SkilledEnergyCost=30 SkilledCooldown=10 SkilledPointPlus=0.08
+  lv4: SkilledEnergyCost=30 SkilledCooldown=10 SkilledPointPlus=0.09
+  lv5: SkilledEnergyCost=30 SkilledCooldown=10 SkilledPointPlus=0.1
+=== PREDATOR4 | วางระเบิด C4 / C4 Explosion | job 2 class 2 | active=True buff=False anywhere=False type=Passive
+  desc: วางระเบิดขนาดใหญ่ ที่สามารถกดปุ่มสั่งให้ระเบิดได้
+  descEN: place a large C4 bomb that can press a remote to explode.
+  object: Predator_Skill4_Active [HunterRemote, MultipleSkill, SkillDamage]
+  lv1: SkilledDamage=600 SkilledPushBack=10 SkilledEnergyCost=30 SkilledCooldown=40 SkilledDuration=10 SkilledPointPlus=3 SkilledRanged=6 SkilledStun=3 SkilledHitCount=5 FlipValue=1
+  lv2: SkilledDamage=1200 SkilledPushBack=15 SkilledEnergyCost=30 SkilledCooldown=50 SkilledDuration=15 SkilledPointPlus=4 SkilledRanged=6 SkilledStun=3 SkilledHitCount=5 FlipValue=1
+  lv3: SkilledDamage=2500 SkilledPushBack=20 SkilledEnergyCost=30 SkilledCooldown=60 SkilledDuration=20 SkilledPointPlus=5 SkilledRanged=6 SkilledStun=3 SkilledHitCount=5 FlipValue=1
+  lv4: SkilledDamage=5000 SkilledPushBack=25 SkilledEnergyCost=30 SkilledCooldown=70 SkilledDuration=25 SkilledPointPlus=6 SkilledRanged=6 SkilledStun=3 SkilledHitCount=5 FlipValue=1
+  lv5: SkilledDamage=10000 SkilledPushBack=30 SkilledEnergyCost=30 SkilledCooldown=80 SkilledDuration=30 SkilledPointPlus=7 SkilledRanged=6 SkilledStun=3 SkilledHitCount=5 FlipValue=1
+=== PREDATOR5 | แปะค่าหัว แบบสุ่ม / Random Bounty | job 2 class 2 | active=True buff=False anywhere=False type=Passive
+  desc: ตั้งค่าหัวทั่วไปศัตรูแบบสุ่ม
+  descEN: Set bounties to enemies with random .
+  object: Predator_Skill5_Active [Flash, HardLight2D, HunterBounty, Light2D]
+  lv1: SkilledEnergyCost=30 SkilledCooldown=60 SkilledDuration=10 SkilledPointPlus=0.1
+  lv2: SkilledEnergyCost=40 SkilledCooldown=80 SkilledPointPlus=0.2
+  lv3: SkilledEnergyCost=50 SkilledCooldown=100 SkilledPointPlus=0.3
+  lv4: SkilledEnergyCost=60 SkilledCooldown=120 SkilledPointPlus=0.4
+  lv5: SkilledEnergyCost=70 SkilledCooldown=140 SkilledPointPlus=0.5
+=== PREDATOR6 | ทำทุกอย่างด้วยความเร็ว / Faster | job 2 class 2 | active=False buff=False anywhere=False type=Passive
+  desc: ทำทุกอย่างด้วยความว่องไว
+  descEN: Do everything with agility.
+  lv1: SkilledAtkSpeedPercent=1.1 SkilledMoveSpeedPercent=1.01
+  lv2: SkilledAtkSpeedPercent=1.2 SkilledMoveSpeedPercent=1.02
+  lv3: SkilledAtkSpeedPercent=1.3 SkilledMoveSpeedPercent=1.03
+  lv4: SkilledAtkSpeedPercent=1.4 SkilledMoveSpeedPercent=1.04
+  lv5: SkilledAtkSpeedPercent=1.5 SkilledMoveSpeedPercent=1.05
+=== PREDATOR7 | เอาบั้งไฟไหมละ! / Rocket! | job 2 class 2 | active=True buff=False anywhere=False type=Passive
+  desc: ยิงบั้งไฟ 2 ลูก ไปยังเป้าหมาย ทำให้เกิดความเสียหาย
+  descEN: Fires 2 rockets at the target. cause a damage
+  object: Predator_Skill7_Active [HunterRocket]
+  lv1: SkilledDamage=100 SkilledEnergyCost=30 SkilledCooldown=10 SkilledDuration=3 SkilledPointPlus=1 FlipValue=1
+  lv2: SkilledDamage=200 SkilledEnergyCost=30 SkilledCooldown=10 SkilledDuration=3 SkilledPointPlus=1 FlipValue=1
+  lv3: SkilledDamage=300 SkilledEnergyCost=30 SkilledCooldown=10 SkilledDuration=3 SkilledPointPlus=2 FlipValue=1
+  lv4: SkilledDamage=400 SkilledEnergyCost=30 SkilledCooldown=10 SkilledDuration=3 SkilledPointPlus=2 FlipValue=1
+  lv5: SkilledDamage=500 SkilledEnergyCost=30 SkilledCooldown=10 SkilledDuration=3 SkilledPointPlus=3 FlipValue=1
+=== PREDATOR8 | ลอบสังหาร / Assassinate | job 2 class 2 | active=True buff=False anywhere=False type=Passive
+  desc: ล๊อคเป้าศัตรูด้วยความตั้งใจ เพื่อสังหารด้วยอำนานการทำลายล้างสูง
+  descEN: Aim enemies with intent. To kill with the power of massive damage.
+  object: Predator_Skill8_Active [Flash, HardLight2D, HunterAssessinate, Light2D]
+  lv1: SkilledEnergyCost=30 SkilledCooldown=60 SkilledPointPlus=0.3 FlipValue=1
+  lv2: SkilledEnergyCost=50 SkilledCooldown=50 SkilledPointPlus=0.4 FlipValue=1
+  lv3: SkilledEnergyCost=70 SkilledCooldown=40 SkilledPointPlus=0.5 FlipValue=1
+  lv4: SkilledEnergyCost=90 SkilledCooldown=30 SkilledPointPlus=0.6 FlipValue=1
+  lv5: SkilledEnergyCost=110 SkilledCooldown=20 SkilledPointPlus=2 FlipValue=1
+=== BUSINESS1 | ตีบวกสิ่งของได้เอง / Mine Forge | job 3 class 2 | active=True buff=False anywhere=True type=Passive
+  desc: สามารถตีบวกเครื่องมือเองได้
+  descEN: You can upgrade your own weapons or tools.
+  object: Businessman_Skill1_Active [Flash, HardLight2D, Light2D, MerchantOpenUpgrader]
+  lv1: SkilledEnergyCost=30 SkilledCooldown=60 SkilledPointPlus=2 FlipValue=1
+  lv2: SkilledEnergyCost=30 SkilledCooldown=60 SkilledPointPlus=4 FlipValue=1
+  lv3: SkilledEnergyCost=30 SkilledCooldown=60 SkilledPointPlus=6 FlipValue=1
+  lv4: SkilledEnergyCost=30 SkilledCooldown=60 SkilledPointPlus=8 FlipValue=1
+  lv5: SkilledEnergyCost=30 SkilledCooldown=60 SkilledPointPlus=10 FlipValue=1
+=== BUSINESS2 | เพิ่มพลังตีบวกเอง / Forge Mastery | job 3 class 2 | active=False buff=False anywhere=False type=Passive
+  desc: เพิ่มพลังพื้นฐานการตีบวกสิ่งของ
+  descEN: Increase rate of upgrading things
+  lv1: SkilledEnergyCost=30 SkilledCooldown=60 SkilledPointPlus=0.3 FlipValue=1 SkilledOwnUpgradeChance=0.1
+  lv2: SkilledEnergyCost=30 SkilledCooldown=50 SkilledPointPlus=0.4 FlipValue=1 SkilledOwnUpgradeChance=0.15
+  lv3: SkilledEnergyCost=30 SkilledCooldown=40 SkilledPointPlus=0.5 FlipValue=1 SkilledOwnUpgradeChance=0.2
+  lv4: SkilledEnergyCost=30 SkilledCooldown=30 SkilledPointPlus=0.6 FlipValue=1 SkilledOwnUpgradeChance=0.25
+  lv5: SkilledEnergyCost=30 SkilledCooldown=20 SkilledPointPlus=2 FlipValue=1 SkilledOwnUpgradeChance=0.3
+=== BUSINESS3 | เสกของบางอย่าง / Random Loot | job 3 class 2 | active=True buff=False anywhere=True type=Passive
+  desc: สามารถเสกของจาก Loot อะไรก็ได้ เข้าตัวเอง
+  descEN: Can conjure any item from loot onto yourself.
+  object: Businessman_Skill3_Active [Flash, HardLight2D, Light2D, MerchantRandomItem]
+  lv1: SkilledEnergyCost=30 SkilledCooldown=60 SkilledPointPlus=2 FlipValue=1
+  lv2: SkilledEnergyCost=30 SkilledCooldown=60 SkilledPointPlus=4 FlipValue=1
+  lv3: SkilledEnergyCost=30 SkilledCooldown=60 SkilledPointPlus=6 FlipValue=1
+  lv4: SkilledEnergyCost=30 SkilledCooldown=60 SkilledPointPlus=8 FlipValue=1
+  lv5: SkilledEnergyCost=30 SkilledCooldown=60 SkilledPointPlus=10 FlipValue=1
+=== BUSINESS4 | แปะป้ายโปรโมท / Promotion Billboard | job 3 class 2 | active=True buff=False anywhere=True type=Passive
+  desc: แปะป้ายโปรโมทตัวเอง ทำให้การตั้งร้านค้าขายของ มีโอกาสสำเร็จง่ายขึ้น
+  descEN: Put up a sign to promote yourself. increase rate of success when sell things or setup your shop.
+  object: Businessman_Skill4_Active [Flash, HardLight2D, Light2D, MerchantPromotion]
+  lv1: SkilledEnergyCost=30 SkilledCooldown=60 SkilledDuration=60 SkilledPointPlus=0.3 FlipValue=1
+  lv2: SkilledEnergyCost=30 SkilledCooldown=60 SkilledDuration=60 SkilledPointPlus=0.4 FlipValue=1
+  lv3: SkilledEnergyCost=30 SkilledCooldown=60 SkilledDuration=60 SkilledPointPlus=0.5 FlipValue=1
+  lv4: SkilledEnergyCost=30 SkilledCooldown=60 SkilledDuration=60 SkilledPointPlus=0.6 FlipValue=1
+  lv5: SkilledEnergyCost=30 SkilledCooldown=60 SkilledDuration=60 SkilledPointPlus=2 FlipValue=1
+=== BUSINESS5 | มีบอลลูนของตัวเอง / My Ballon | job 3 class 2 | active=True buff=False anywhere=True type=Passive
+  desc: มีบอลลูนให้เลย และสามารถไปที่ต่างๆได้มากมาย
+  descEN: You have your own ballon. and can go to many where.
+  object: Businessman_Skill5_Active [Flash, HardLight2D, Light2D, MerchantOpenWarp]
+  lv1: SkilledEnergyCost=30 SkilledCooldown=60 SkilledPointPlus=1 FlipValue=1
+  lv2: SkilledEnergyCost=30 SkilledCooldown=50 SkilledPointPlus=2 FlipValue=1
+  lv3: SkilledEnergyCost=30 SkilledCooldown=40 SkilledPointPlus=3 FlipValue=1
+  lv4: SkilledEnergyCost=30 SkilledCooldown=30 SkilledPointPlus=4 FlipValue=1
+  lv5: SkilledEnergyCost=30 SkilledCooldown=20 SkilledPointPlus=5 FlipValue=1
+=== BUSINESS6 | ดูดทุกอย่างมานี่ / Suck Everything | job 3 class 2 | active=True buff=False anywhere=True type=Passive
+  desc: ดึงดูดสิ่งของที่ตกอยู่ตามพื้นเข้าตัวได้อย่างง่ายดาย โดยไม่ต้องคอยเก็บทีละอัน
+  descEN: Easily picking up an objects on ground. without having to pick each one by one.
+  object: Businessman_Skill6_Active [MerchantSuckEverything]
+  lv1: SkilledEnergyCost=30 SkilledCooldown=30 SkilledPointPlus=10 FlipValue=1
+  lv2: SkilledEnergyCost=30 SkilledCooldown=30 SkilledPointPlus=20 FlipValue=1
+  lv3: SkilledEnergyCost=30 SkilledCooldown=30 SkilledPointPlus=30 FlipValue=1
+  lv4: SkilledEnergyCost=30 SkilledCooldown=30 SkilledPointPlus=40 FlipValue=1
+  lv5: SkilledEnergyCost=30 SkilledCooldown=30 SkilledPointPlus=50 FlipValue=1
+=== BUSINESS7 | ลิ่วล้อ / Minion | job 3 class 2 | active=True buff=False anywhere=True type=Passive
+  desc: สามารถจ้างลูกน้อง หรือลูกสมุน มาช่วยเราได้
+  descEN: You can hire a slave to help.
+  object: Businessman_Skill7_Active [MerchantSlaver]
+  lv1: SkilledEnergyCost=100 SkilledCooldown=60 SkilledDuration=60 SkilledPointPlus=1
+  lv2: SkilledEnergyCost=100 SkilledCooldown=60 SkilledDuration=60 SkilledPointPlus=2
+  lv3: SkilledEnergyCost=100 SkilledCooldown=60 SkilledDuration=60 SkilledPointPlus=3
+  lv4: SkilledEnergyCost=100 SkilledCooldown=60 SkilledDuration=60 SkilledPointPlus=4
+  lv5: SkilledEnergyCost=100 SkilledCooldown=60 SkilledDuration=60 SkilledPointPlus=5
+=== BUSINESS8 | นักลงทุน / Investor | job 3 class 2 | active=True buff=False anywhere=True type=Passive
+  desc: ทำให้เพิ่มโอกาสที่เราจะได้กำไรจากการลงทุน ในทุกๆวัน
+  descEN: It increases the chance of profit from investing every day.
+  object: Businessman_Skill8_Active [MerchantInvestor]
+  lv1: SkilledEnergyCost=50 SkilledCooldown=50 SkilledPointPlus=0.2 FlipValue=1
+  lv2: SkilledEnergyCost=40 SkilledCooldown=40 SkilledPointPlus=0.4 FlipValue=1
+  lv3: SkilledEnergyCost=30 SkilledCooldown=30 SkilledPointPlus=0.6 FlipValue=1
+  lv4: SkilledEnergyCost=20 SkilledCooldown=20 SkilledPointPlus=0.8 FlipValue=1
+  lv5: SkilledEnergyCost=10 SkilledCooldown=10 SkilledPointPlus=1 FlipValue=1
+=== WIZARD1 | เสกผี / Summon | job 4 class 2 | active=True buff=False anywhere=False type=Passive
+  desc: สามารถเสกผี จากศัตรูที่เราเพิ่งสังหารได้
+  descEN: Can summon ghosts from enemies you was killed.
+  object: Wizard_Skill1_Active [WizardSkill1]
+  lv1: SkilledDamage=100 SkilledEnergyCost=50 SkilledCooldown=25 SkilledPointPlus=2 FlipValue=1
+  lv2: SkilledDamage=120 SkilledEnergyCost=50 SkilledCooldown=20 SkilledPointPlus=4 FlipValue=1
+  lv3: SkilledDamage=140 SkilledEnergyCost=50 SkilledCooldown=15 SkilledPointPlus=6 FlipValue=1
+  lv4: SkilledDamage=180 SkilledEnergyCost=50 SkilledCooldown=10 SkilledPointPlus=8 FlipValue=1
+  lv5: SkilledDamage=200 SkilledEnergyCost=50 SkilledCooldown=5 SkilledPointPlus=10 FlipValue=1
+=== WIZARD2 | นิ้วพิฆาต / Finger of Death | job 4 class 2 | active=True buff=False anywhere=False type=Passive
+  desc: ใช้นิ้ว ชี้สังหารศัตรูด้วยความรุนแรงสูง
+  descEN: Use your index finger to attack enemies with high damage.
+  object: Wizard_Skill2_Active [WizardSkill2]
+  lv1: SkilledDamage=2000 SkilledEnergyCost=50 SkilledCooldown=80 FlipValue=1
+  lv2: SkilledDamage=2500 SkilledEnergyCost=50 SkilledCooldown=90 FlipValue=1
+  lv3: SkilledDamage=3000 SkilledEnergyCost=50 SkilledCooldown=100 FlipValue=1
+  lv4: SkilledDamage=3500 SkilledEnergyCost=50 SkilledCooldown=110 FlipValue=1
+  lv5: SkilledDamage=4000 SkilledEnergyCost=50 SkilledCooldown=120 FlipValue=1
+=== WIZARD3 | อุกกาบาตถล่ม / Meteorite Strike | job 4 class 2 | active=True buff=False anywhere=False type=Passive
+  desc: อัญเชิญอุกกาบาตลงมาถล่มศัตรูด้วยความรุนแรงสูง
+  descEN: Summons meteors to attack enemies with great damage.
+  object: Wizard_Skill3_Active [WizardSkill3]
+  lv1: SkilledDamage=200 SkilledEnergyCost=100 SkilledCooldown=60 FlipValue=1
+  lv2: SkilledDamage=400 SkilledEnergyCost=100 SkilledCooldown=60 FlipValue=1
+  lv3: SkilledDamage=600 SkilledCooldown=60 FlipValue=1
+  lv4: SkilledDamage=800 SkilledEnergyCost=100 SkilledCooldown=60 FlipValue=1
+  lv5: SkilledDamage=1000 SkilledEnergyCost=100 SkilledCooldown=60 FlipValue=1
+=== WIZARD4 | กำแพงน้ำแข็ง / Ice Wall | job 4 class 2 | active=True buff=False anywhere=False type=Passive
+  desc: เสกกำแพงน้ำแข็งขนาดใหญ่ขึ้นมากั้นและขัดขวาง
+  descEN: Summons a large wall of ice to block an enemies.
+  object: Wizard_Skill4_Active [WizardSkill4]
+  lv1: SkilledDamage=100 SkilledEnergyCost=30 SkilledCooldown=50 SkilledStun=1 FlipValue=1
+  lv2: SkilledDamage=200 SkilledEnergyCost=30 SkilledCooldown=50 SkilledStun=1 FlipValue=1
+  lv3: SkilledDamage=300 SkilledEnergyCost=30 SkilledCooldown=50 SkilledStun=1 FlipValue=1
+  lv4: SkilledDamage=400 SkilledEnergyCost=30 SkilledCooldown=50 SkilledStun=1 FlipValue=1
+  lv5: SkilledDamage=500 SkilledEnergyCost=30 SkilledCooldown=50 SkilledStun=1 FlipValue=1
+=== WIZARD5 | หนามทะลุ / The Thorns. | job 4 class 2 | active=True buff=False anywhere=False type=Passive
+  desc: เสกหนามทะลุขึ้นมาจากดินเป็นทาง เพื่อโจมตีศัตรู
+  descEN: Make a path of thorns shoot up from the ground. to attack the enemy.
+  object: Wizard_Skill5_Active [WizardSkill5]
+  lv1: SkilledDamage=100 SkilledPushBack=5 SkilledEnergyCost=50 SkilledCooldown=60 SkilledPointPlus=6 SkilledStun=1 FlipValue=1
+  lv2: SkilledDamage=100 SkilledPushBack=5 SkilledEnergyCost=50 SkilledCooldown=60 SkilledPointPlus=8 SkilledStun=1.5 FlipValue=1
+  lv3: SkilledDamage=100 SkilledPushBack=5 SkilledEnergyCost=50 SkilledCooldown=60 SkilledPointPlus=10 SkilledStun=2 FlipValue=1
+  lv4: SkilledDamage=100 SkilledPushBack=5 SkilledEnergyCost=50 SkilledCooldown=60 SkilledPointPlus=12 SkilledStun=2.5 FlipValue=1
+  lv5: SkilledDamage=100 SkilledPushBack=5 SkilledEnergyCost=50 SkilledCooldown=60 SkilledPointPlus=14 SkilledStun=3 FlipValue=1
+=== WIZARD6 | คลื่นแห่งการผลัก / Wave of Pushing | job 4 class 2 | active=True buff=False anywhere=False type=Passive
+  desc: ส่งคลื่นแสงแห่งการผลักศัตรูออกไปในทิศทางตรงข้าม
+  descEN: Sends a wave of light that knocks enemies back.
+  object: Wizard_Skill6_Active [WizardSkill6]
+  lv1: SkilledPushBack=10 SkilledEnergyCost=50 SkilledCooldown=10 SkilledPointPlus=0.2 FlipValue=1
+  lv2: SkilledPushBack=20 SkilledEnergyCost=40 SkilledCooldown=9 SkilledPointPlus=0.4 FlipValue=1
+  lv3: SkilledPushBack=30 SkilledEnergyCost=30 SkilledCooldown=8 SkilledPointPlus=0.6 FlipValue=1
+  lv4: SkilledPushBack=40 SkilledEnergyCost=20 SkilledCooldown=7 SkilledPointPlus=0.8 FlipValue=1
+  lv5: SkilledPushBack=50 SkilledEnergyCost=10 SkilledCooldown=6 SkilledPointPlus=1 FlipValue=1
+=== WIZARD7 | ร่างแยก / Doppelganger | job 4 class 2 | active=True buff=False anywhere=False type=Passive
+  desc: เสกร่างแยกของตัวเองออกมาช่วยสู้ โดยทุกอย่างจะเหมือนตัวเราทั้งหมด
+  descEN: Summons a clone of myself to help fight. Everything will be the same as you.
+  object: Wizard_Skill7_Active [WizardSkill7]
+  lv1: SkilledHealthPercent=0.4 SkilledEnergyCost=50 SkilledCooldown=50 SkilledDuration=20 SkilledPointPlus=1 FlipValue=1
+  lv2: SkilledHealthPercent=0.5 SkilledEnergyCost=40 SkilledCooldown=40 SkilledDuration=30 SkilledPointPlus=2 FlipValue=1
+  lv3: SkilledHealthPercent=0.6 SkilledEnergyCost=30 SkilledCooldown=30 SkilledDuration=40 SkilledPointPlus=3 FlipValue=1
+  lv4: SkilledHealthPercent=0.7 SkilledEnergyCost=20 SkilledCooldown=20 SkilledDuration=50 SkilledPointPlus=4 FlipValue=1
+  lv5: SkilledHealthPercent=0.8 SkilledEnergyCost=10 SkilledCooldown=10 SkilledDuration=60 SkilledPointPlus=5 FlipValue=1
+=== WIZARD8 | ทะลุทะลวง / Through | job 4 class 2 | active=True buff=True anywhere=False type=Use
+  desc: พุ่งไปข้างหน้าด้วยความเร็ว พร้อมแหวกว่ายไปในความมืด เพื่อสร้างความเสียหายแก่ศัตรู
+  descEN: Go forward with speed and swim in the dark to cause damage to enemies.
+  object: Wizard_Skill8_Active [WizardSkill8]
+  lv1: SkilledDamage=100 SkilledEnergyCost=50 SkilledCooldown=10 SkilledDuration=5 SkilledPointPlus=5 FlipValue=1
+  lv2: SkilledDamage=200 SkilledEnergyCost=40 SkilledCooldown=9 SkilledDuration=5 SkilledPointPlus=6 FlipValue=1
+  lv3: SkilledDamage=300 SkilledEnergyCost=30 SkilledCooldown=8 SkilledDuration=5 SkilledPointPlus=7 FlipValue=1
+  lv4: SkilledDamage=400 SkilledEnergyCost=20 SkilledCooldown=7 SkilledDuration=5 SkilledPointPlus=8 FlipValue=1
+  lv5: SkilledDamage=500 SkilledEnergyCost=10 SkilledCooldown=6 SkilledDuration=5 SkilledPointPlus=9 FlipValue=1
+=== MAG_1 | ปุ๋ยวิเศษ / Magic Fertilizer | job 5 class 2 | active=True buff=False anywhere=True type=Use
+  desc: หากใส่ปุ๋บวิเศษนี้ ที่พืชต้นไหน ก็จะทำให้พืชต้นนั้น เจริญงอกงามด้วยความรวดเร็ว 
+  descEN: If you put this Magic Fertilizer to any plant, it will make that plant Grow quickly.
+  object: Magnate_Skill1_Active [SkillGiveFartilizer]
+  lv1: SkilledEnergyCost=50 SkilledCooldown=50 SkilledDuration=3 SkilledPointPlus=0.1 SkilledRanged=3 FlipValue=1
+  lv2: SkilledEnergyCost=40 SkilledCooldown=40 SkilledDuration=3 SkilledPointPlus=1.5 SkilledRanged=3 FlipValue=1
+  lv3: SkilledEnergyCost=30 SkilledCooldown=30 SkilledDuration=3 SkilledPointPlus=2 SkilledRanged=3 FlipValue=1
+  lv4: SkilledEnergyCost=20 SkilledCooldown=20 SkilledDuration=3 SkilledPointPlus=2.5 SkilledRanged=3 FlipValue=1
+  lv5: SkilledEnergyCost=10 SkilledCooldown=10 SkilledDuration=3 SkilledPointPlus=3 SkilledRanged=3 FlipValue=1
+=== MAG_2 | เจ้าแห่งผืนดิน / My Field | job 5 class 2 | active=True buff=False anywhere=True type=Use
+  desc: มีพื่นที่ส่วนตัวเพิ่ม 
+  descEN: Have an dditional personal space.
+  object: Magnate_Skill2_Active [SkillMyField]
+  lv1: SkilledEnergyCost=50 SkilledCooldown=10 SkilledPointPlus=1 FlipValue=1
+  lv2: SkilledEnergyCost=40 SkilledCooldown=10 SkilledPointPlus=2 FlipValue=1
+  lv3: SkilledEnergyCost=30 SkilledCooldown=10 SkilledPointPlus=3 FlipValue=1
+  lv4: SkilledEnergyCost=20 SkilledCooldown=10 SkilledPointPlus=4 FlipValue=1
+  lv5: SkilledEnergyCost=10 SkilledCooldown=10 SkilledPointPlus=5 FlipValue=1
+=== MAG_3 | นายหัวตัวจริง / The Magnate | job 5 class 2 | active=False buff=False anywhere=False type=Use
+  desc: ได้รับเงินรายวันจากพืชผักที่เราปลูกเอาไว้
+  descEN: Receive daily money from the vegetables that had plant.
+  lv1: SkilledDailyPlantMoney=0.1
+  lv2: SkilledDailyPlantMoney=0.2
+  lv3: SkilledDailyPlantMoney=0.3
+  lv4: SkilledDailyPlantMoney=0.4
+  lv5: SkilledDailyPlantMoney=0.5
+=== MAG_4 | แตงโม!!! / Watermellon!!! | job 5 class 2 | active=True buff=False anywhere=True type=Use
+  desc: เอาแตงโมมาขว้างด้วยความสะใจ แถมได้เศษแตงโมมากินเล่นเพื่อตวามสำราญได้
+  descEN: Threw a watermelon with satisfaction and also spawn flagments for eat.
+  object: Magnate_Skill4_Active [SkillDamage]
+  lv1: SkilledDamage=100 SkilledCooldown=30 SkilledDuration=3 SkilledRanged=2 FlipValue=1
+  lv2: SkilledDamage=200 SkilledCooldown=30 SkilledDuration=3 SkilledRanged=2 FlipValue=1
+  lv3: SkilledDamage=300 SkilledCooldown=30 SkilledDuration=3 SkilledRanged=2 FlipValue=1
+  lv4: SkilledDamage=400 SkilledCooldown=30 SkilledDuration=3 SkilledRanged=2 FlipValue=1
+  lv5: SkilledDamage=500 SkilledCooldown=30 SkilledDuration=3 SkilledRanged=2 FlipValue=1
+=== MAG_5 | การปศุสัตว์ / Livestock | job 5 class 2 | active=True buff=False anywhere=True type=Use
+  desc: ทำให้คุณได้ผลผลิตจากสัตว์ x2  
+  descEN: Makes your produce from animal x2
+  lv1: SkilledCooldown=50
+  lv2: SkilledCooldown=40
+  lv3: SkilledCooldown=30
+  lv4: SkilledCooldown=20
+  lv5: SkilledCooldown=10
+=== MAG_6 | เอาผักปะละ / Sell tham | job 5 class 2 | active=True buff=False anywhere=True type=Use
+  desc: สามารถกดขายผลผลิตทางการเกษตรที่ไหนก็ได้
+  descEN: You can sell farm products anywhere.
+  object: Magnate_Skill6_Active [SkillSellAllFarmProduct]
+  lv1: SkilledEnergyCost=50 SkilledCooldown=30 SkilledDuration=2 SkilledPointPlus=0.6
+  lv2: SkilledEnergyCost=50 SkilledCooldown=30 SkilledDuration=2 SkilledPointPlus=0.7
+  lv3: SkilledEnergyCost=50 SkilledCooldown=30 SkilledDuration=2 SkilledPointPlus=0.8
+  lv4: SkilledEnergyCost=50 SkilledCooldown=30 SkilledDuration=2 SkilledPointPlus=0.9
+  lv5: SkilledEnergyCost=50 SkilledCooldown=30 SkilledDuration=6 SkilledPointPlus=1
+=== MAG_7 | จงอิ่ม / Be full | job 5 class 2 | active=True buff=False anywhere=True type=Use
+  desc: สัตว์เลี้ยงของเราทั้งหมด จะถูกบำรุงจนอิ่มทันที ไม่ว่าจะอยู่ที่ไหนก็ตาม
+  descEN: All animals farm will be full immediately. No matter where they are.
+  object: Magnate_Skill7_Active [SkillBeFull]
+  lv1: SkilledEnergyCost=100 SkilledCooldown=140
+  lv2: SkilledEnergyCost=100 SkilledCooldown=120
+  lv3: SkilledEnergyCost=100 SkilledCooldown=100
+  lv4: SkilledEnergyCost=100 SkilledCooldown=80
+  lv5: SkilledEnergyCost=100 SkilledCooldown=60
+=== MAG_8 | สปริงเกอร์ยักษ์ / Giant Sprinkler | job 5 class 2 | active=True buff=True anywhere=False type=Use
+  desc: วางปริงเกอร์ขนาดใหญ่ สามารถให้น้ำได้แทบทั้งฉาก และยังเพิ่มความเร็วในการให้ผลผลิตและการเจริญเติบโตของเป้าหมาย 20% อีกด้วย 
+  descEN: Place a large sprinkler, provide a water almost the entire scene and it also increases the speed of yield and growth by 20%.
+  object: Magnate_Skill8_Active [SkillAddBigSprinkler]
+  lv1: SkilledEnergyCost=100 SkilledCooldown=100
+  lv2: SkilledEnergyCost=100 SkilledCooldown=90
+  lv3: SkilledEnergyCost=100 SkilledCooldown=80
+  lv4: SkilledEnergyCost=100 SkilledCooldown=70
+  lv5: SkilledEnergyCost=100 SkilledCooldown=60
+=== BERSK_1 | เพาะกาย / Magic Fertilizer | job 7 class 2 | active=False buff=True anywhere=False type=Use
+  desc: มีความสามารถในการฟื้นฟู กำลัง ของตนเอง จนแทบจะไม่เหนื่อยเลย แม้ว่่าจะกำลังหิวก็ตาม
+  descEN: Has the ability to restore one's own energy, seem to be hardly tired even starving.
+  lv1: SkilledEnergyRegenPercent=0.01 FlipValue=1
+  lv2: SkilledEnergyRegenPercent=0.02 FlipValue=1
+  lv3: SkilledEnergyRegenPercent=0.03 FlipValue=1
+  lv4: SkilledEnergyRegenPercent=0.04 FlipValue=1
+  lv5: SkilledEnergyRegenPercent=0.05 FlipValue=1
+=== BERSK_2 | มาตีกัน / Sonic Hit | job 7 class 2 | active=True buff=False anywhere=False type=Use
+  desc: ทำการตีเป้าหมายด้วยความรวดเร็วเป็นชุดๆและรุนแรง
+  descEN: Performs a series of rapid, violent hits on the target.
+  object: Berserker_Skill2_Active [Berserker_Skill2, Flash, Light2D]
+  lv1: SkilledEnergyCost=100 SkilledCooldown=30 SkilledDuration=3 SkilledPointPlus=1 FlipValue=1
+  lv2: SkilledEnergyCost=100 SkilledCooldown=25 SkilledDuration=3 SkilledPointPlus=1.5 FlipValue=1
+  lv3: SkilledEnergyCost=100 SkilledCooldown=20 SkilledDuration=3 SkilledPointPlus=2 FlipValue=1
+  lv4: SkilledEnergyCost=100 SkilledCooldown=15 SkilledDuration=3 SkilledPointPlus=2.5 FlipValue=1
+  lv5: SkilledEnergyCost=100 SkilledCooldown=10 SkilledDuration=3 SkilledPointPlus=3 FlipValue=1
+=== BERSK_3 | ไม้แก่ / Magic Fertilizer | job 7 class 2 | active=False buff=False anywhere=False type=Use
+  desc: เพิ่มพลังโจมตี หากใช้อาวุธระยะใกล้เท่านั้น
+  descEN: Increase passive damage If using melee weapons only.
+  lv1: SkillDamageWithoutWeaponPercent=0.2
+  lv2: SkillDamageWithoutWeaponPercent=0.25
+  lv3: SkillDamageWithoutWeaponPercent=0.3
+  lv4: SkillDamageWithoutWeaponPercent=0.35
+  lv5: SkillDamageWithoutWeaponPercent=0.4
+=== BERSK_4 | ร่างกายกำยำ / Magic Fertilizer | job 7 class 2 | active=False buff=False anywhere=False type=Use
+  desc: เพิ่มพลังป้องกันของตัวเราให้มากขึ้น ด้วยกล้ามเนื้อ ที่ทรงพลัง 
+  descEN: Increase your own defense power With powerful muscles.
+  lv1: SkilledDefendPercent=0.2
+  lv2: SkilledDefendPercent=0.25
+  lv3: SkilledDefendPercent=0.3
+  lv4: SkilledDefendPercent=0.35
+  lv5: SkilledDefendPercent=0.4
+=== BERSK_5 | หมัดเด็ด / Magic Fertilizer | job 7 class 2 | active=True buff=False anywhere=False type=Use
+  desc: ต่อยหมัดตรง ด้วยความรุนแรงสูง อาจจบงานได้เลยภายในหมัดเดียว และทำให้เป้าหมายจะกระเด็นออกไปเล็กน้อย แต่ด้วยอาวุธระยะใกล้เท่านั้น
+  descEN: Straight punch with high intensity of muscle power, the target may slightly push away, by melee weapon only.
+  object: Berserker_Skill5_Active [Berserker_Skill5, Flash, HardLight2D, Light2D]
+  lv1: SkilledEnergyCost=100 SkilledCooldown=50 SkilledPointPlus=2
+  lv2: SkilledEnergyCost=100 SkilledCooldown=40 SkilledPointPlus=3
+  lv3: SkilledEnergyCost=100 SkilledCooldown=30 SkilledPointPlus=4
+  lv4: SkilledEnergyCost=100 SkilledCooldown=20 SkilledPointPlus=5
+  lv5: SkilledEnergyCost=100 SkilledCooldown=10 SkilledPointPlus=6
+=== BERSK_6 | ลูกเตะผ่าแตงโม / Super Kick | job 7 class 2 | active=True buff=False anywhere=False type=Use
+  desc: เตะไปที่เป้าหมายด้วยความรุนแรงสูง เสมือนดั่งเดะผ่าแตงโมให้แตกกระจาย พร้อมกระเด็นไปไกล แต่ต้องด้วยอาวุธระยะใกล้เท่านั้น 
+  descEN: Kicks at the target with high intensity power. It's like break a watermelon bounce away by melee weapons only.
+  object: Berserker_Skill6_Active [Berserker_Skill6, Flash, HardLight2D, Light2D]
+  lv1: SkilledEnergyCost=200 SkilledCooldown=50 SkilledPointPlus=3
+  lv2: SkilledEnergyCost=200 SkilledCooldown=40 SkilledPointPlus=3.5
+  lv3: SkilledEnergyCost=200 SkilledCooldown=30 SkilledPointPlus=4
+  lv4: SkilledEnergyCost=200 SkilledCooldown=20 SkilledPointPlus=4.5
+  lv5: SkilledEnergyCost=200 SkilledCooldown=10 SkilledPointPlus=5
+=== BERSK_7 | คาดเชื้อก / Let's Duel | job 7 class 2 | active=True buff=False anywhere=False type=Use
+  desc: ตั้งวงต่อสู้กับแบบ 1-1 โดยไม่มีใครเข้ามายุุ่ง ให้มันรู้ไปเลยว่าใครคือของจริง
+  descEN: Set up duel fight without anyone coming in to disturb, just to know who's the real.
+  object: Berserker_Skill7_Active [Berserker_Skill7]
+  lv1: SkilledEnergyCost=200 SkilledCooldown=60 SkilledDuration=30 SkilledPointPlus=1 FlipValue=1
+  lv2: SkilledEnergyCost=200 SkilledCooldown=60 SkilledDuration=45 SkilledPointPlus=2 FlipValue=1
+  lv3: SkilledEnergyCost=200 SkilledCooldown=60 SkilledDuration=60 SkilledPointPlus=3 FlipValue=1
+  lv4: SkilledEnergyCost=200 SkilledCooldown=60 SkilledDuration=75 SkilledPointPlus=4 FlipValue=1
+  lv5: SkilledEnergyCost=200 SkilledCooldown=60 SkilledDuration=90 SkilledPointPlus=5 FlipValue=1
+=== BERSK_8 | แม่ไม้มวยไทย / Muay Thai | job 7 class 2 | active=True buff=False anywhere=False type=Use
+  desc: ออกมาร่ายรำแม่ไม้มวยไทย ด้วยความคล่องแคล่วและรวดเร็วมาก
+  descEN: Dancing the Mae Mai Muay Thai. With great agility and speed
+  object: Berserker_Skill8_Active [Berserker_Skill8]
+  lv1: SkilledDamage=150 SkilledEnergyCost=200 SkilledCooldown=120 SkilledDuration=10 FlipValue=1
+  lv2: SkilledDamage=200 SkilledEnergyCost=200 SkilledCooldown=120 SkilledDuration=10 FlipValue=1
+  lv3: SkilledDamage=250 SkilledEnergyCost=200 SkilledCooldown=120 SkilledDuration=10 FlipValue=1
+  lv4: SkilledDamage=300 SkilledEnergyCost=200 SkilledCooldown=120 SkilledDuration=10 FlipValue=1
+  lv5: SkilledDamage=350 SkilledEnergyCost=200 SkilledCooldown=120 SkilledDuration=10 FlipValue=1
+=== CAPTAIN_1 | กัปตัน / Captain | job 6 class 2 | active=True buff=False anywhere=True type=Passive
+  desc: มีเรือประจำตำแหน่งให้เลย พร้อมมีการได้รับค่าตอบแทนบางส่วนอีกด้วย
+  descEN: Have your own boat for your post,  and also receiving some compensation as well.
+  lv1: SkilledEnergyCost=100 SkilledCooldown=60
+  lv2: SkilledEnergyCost=100 SkilledCooldown=60
+  lv3: SkilledEnergyCost=100 SkilledCooldown=60
+  lv4: SkilledEnergyCost=100 SkilledCooldown=60
+  lv5: SkilledEnergyCost=100 SkilledCooldown=60
+=== CAPTAIN_2 | ลงไหน? / Get off | job 6 class 2 | active=False buff=False anywhere=False type=Passive
+  desc: เวลาขับเรือ จะสามารถเลือกไปจับปลาในสถานที่ต่างๆทั่วโลกได้ 
+  descEN: Can go fishing in various places around the world with your boat.
+=== CAPTAIN_3 | ไปให้สุดขอบฟ้า / To the Sky | job 6 class 2 | active=True buff=False anywhere=True type=Passive
+  desc: สามารถขึ้นเรือ ที่ไหน เมื่อไหร่ก็ได้ 
+  descEN: You can board your ship anywhere, anytime.
+  object: Captain_Skill3_Active [CaptainSkill3]
+  lv1: SkilledEnergyCost=100 SkilledCooldown=300
+  lv2: SkilledEnergyCost=100 SkilledCooldown=240
+  lv3: SkilledEnergyCost=100 SkilledCooldown=180
+  lv4: SkilledEnergyCost=100 SkilledCooldown=120
+  lv5: SkilledEnergyCost=100 SkilledCooldown=60
+=== CAPTAIN_4 | ย้ายมวล / Swap | job 6 class 2 | active=True buff=False anywhere=True type=Passive
+  desc: ย้ายมวลสารของเป้าหมาย ให้ย้ายไปอีกที่ได้ภายในพริบตา <color=grey>(แต่ต้องไม่ใช่ Boss)</color>
+  descEN: Move the target to another place in the blink of an eye. <color=grey>(Not be the boss)</color>
+  object: Captain_Skill4_Active [CaptainSkill4]
+  lv1: SkilledEnergyCost=100 SkilledCooldown=60 SkilledRanged=5
+  lv2: SkilledEnergyCost=90 SkilledCooldown=50 SkilledRanged=6
+  lv3: SkilledEnergyCost=80 SkilledCooldown=40 SkilledRanged=7
+  lv4: SkilledEnergyCost=70 SkilledCooldown=30 SkilledRanged=8
+  lv5: SkilledEnergyCost=60 SkilledCooldown=20 SkilledRanged=9
+=== CAPTAIN_5 | พุ่งไป / Blink | job 6 class 2 | active=True buff=False anywhere=True type=Passive
+  desc: พุ่งไปข้างหน้าด้วยความรวดเร็ว ตามทิศทางที่เราเลือก 
+  descEN: Blink forward In the direction that you are selected.
+  object: Captain_Skill5_Active [CaptainSkill5, KeepPositionAtPlayer]
+  lv1: SkilledEnergyCost=100 SkilledCooldown=9 SkilledPointPlus=5
+  lv2: SkilledEnergyCost=100 SkilledCooldown=8 SkilledPointPlus=10
+  lv3: SkilledEnergyCost=100 SkilledCooldown=7 SkilledPointPlus=15
+  lv4: SkilledEnergyCost=100 SkilledCooldown=6 SkilledPointPlus=20
+  lv5: SkilledEnergyCost=100 SkilledCooldown=5 SkilledPointPlus=25
+=== CAPTAIN_6 | ไถ ไถ / Plough | job 6 class 2 | active=True buff=True anywhere=False type=Passive
+  desc: ไถไปข้างหน้าด้วยความรวดเร็ว และรุนแรง
+  descEN: Move forward with fast and violent.
+  object: Captain_Skill6_Active [CaptainSkill6]
+  lv1: SkilledEnergyCost=100 SkilledCooldown=100 SkilledMoveSpeedPercent=1.2 SkilledDuration=3 SkilledPointPlus=1.2
+  lv2: SkilledEnergyCost=100 SkilledCooldown=90 SkilledMoveSpeedPercent=1.4 SkilledDuration=3 SkilledPointPlus=1.4
+  lv3: SkilledEnergyCost=100 SkilledCooldown=80 SkilledMoveSpeedPercent=1.6 SkilledDuration=3 SkilledPointPlus=1.6
+  lv4: SkilledEnergyCost=100 SkilledCooldown=70 SkilledMoveSpeedPercent=1.8 SkilledDuration=3 SkilledPointPlus=1.8
+  lv5: SkilledEnergyCost=100 SkilledCooldown=60 SkilledMoveSpeedPercent=2 SkilledDuration=3 SkilledPointPlus=2
+=== CAPTAIN_7 | เห็นดาวนั่นไหม? / Sky fall | job 6 class 2 | active=True buff=False anywhere=False type=Passive
+  desc: เสกสิ่งแปลกประหลาดลงมาจากฟ้ากฟ้า อาจเป็นเครื่องบิน หรือบางอย่าง ทำให้มึนงง 3 วินาที
+  descEN: Conjuring strange things from the sky Maybe it was a plane or something and stun for 3 seconds.
+  object: Captain_Skill7_Active [CaptainSkill7]
+  lv1: SkilledDamage=1000 SkilledEnergyCost=300 SkilledCooldown=60 SkilledPointPlus=1
+  lv2: SkilledDamage=1500 SkilledEnergyCost=300 SkilledCooldown=60 SkilledPointPlus=1.5
+  lv3: SkilledDamage=2000 SkilledEnergyCost=300 SkilledCooldown=60 SkilledPointPlus=2
+  lv4: SkilledDamage=2500 SkilledEnergyCost=300 SkilledCooldown=60 SkilledPointPlus=2.5
+  lv5: SkilledDamage=3000 SkilledEnergyCost=300 SkilledCooldown=60 SkilledPointPlus=3
+=== CAPTAIN_8 | ไปละ / Good bye | job 6 class 2 | active=True buff=False anywhere=True type=Passive
+  desc: สามารถเดินทางไปที่ไหนก็ได้เลย แม้ว่าจะเป็นสถานที่ซับซ้อนหรือต้องเข้าประตูหลายชั้น
+  descEN: Can travel anywhere. Even a complex place or requires multiple levels of doors.
+  object: Captain_Skill8_Active [CaptainSkill8]
+  lv1: SkilledEnergyCost=100 SkilledCooldown=60
+  lv2: SkilledEnergyCost=100 SkilledCooldown=60
+  lv3: SkilledEnergyCost=100 SkilledCooldown=60
+  lv4: SkilledEnergyCost=100 SkilledCooldown=60
+  lv5: SkilledEnergyCost=5000 SkilledCooldown=60
+=== IRONCHEF1 | อาหารนักวิ่ง / Runner Food | job 8 class 2 | active=True buff=False anywhere=True type=Passive
+  desc: สร้างสิ่งที่กินแล้ว จะทำให้วิ่งหรือเคลื่อนที่ได้เร็วมากขึ้น <br><color=grey>(จะล้มเหลว หากเปลี่ยนฉากตอนใช้งาน)</color>
+  descEN: Energy Boost, for you to be run or moving faster,  <br><color=grey>(Fail if changing scene when doing)</color>
+  object: IronChef_Skill1_Active [IronChef_Skill1, SpritePreload]
+  lv1: SkilledEnergyCost=100 SkilledCooldown=60 SkilledPointPlus=1
+  lv2: SkilledEnergyCost=100 SkilledCooldown=60 SkilledPointPlus=2
+  lv3: SkilledEnergyCost=100 SkilledCooldown=60 SkilledPointPlus=4
+  lv4: SkilledEnergyCost=100 SkilledCooldown=60 SkilledPointPlus=6
+  lv5: SkilledEnergyCost=100 SkilledCooldown=60 SkilledPointPlus=8
+=== IRONCHEF2 | อาหารมือไว / Hands Faster | job 8 class 2 | active=True buff=False anywhere=True type=Passive
+  desc: สร้างสิ่งที่กินแล้ว จะทำให้ใช้มือได้เร็วมากขึ้น <br><color=grey>(จะล้มเหลว หากเปลี่ยนฉากตอนใช้งาน)</color>
+  descEN: Making a Fast hands foods, for you to  be able to doing things faster, <br><color=grey>(Fail if changing scene when doing)</color>
+  object: IronChef_Skill2_Active [IronChef_Skill2, SpritePreload]
+  lv1: SkilledEnergyCost=100 SkilledCooldown=60 SkilledPointPlus=1
+  lv2: SkilledEnergyCost=100 SkilledCooldown=60 SkilledPointPlus=2
+  lv3: SkilledEnergyCost=100 SkilledCooldown=60 SkilledPointPlus=4
+  lv4: SkilledEnergyCost=100 SkilledCooldown=60 SkilledPointPlus=6
+  lv5: SkilledEnergyCost=100 SkilledCooldown=60 SkilledPointPlus=8
+=== IRONCHEF3 | ยาชูกำลัง / Energy Boost | job 8 class 2 | active=True buff=False anywhere=True type=Passive
+  desc: สร้างสารสกัดพิเศษ ที่จะทำให้คุณแข็งแรงมากขึ้น <br><color=grey>(จะล้มเหลว หากเปลี่ยนฉากตอนใช้งาน)</color>
+  descEN: Making a whey protein  for you to be a stronger, <br><color=grey>(Fail if changing scene when doing)</color>
+  object: IronChef_Skill3_Active [IronChef_Skill3, SpritePreload]
+  lv1: SkilledEnergyCost=100 SkilledCooldown=60 SkilledPointPlus=1
+  lv2: SkilledEnergyCost=100 SkilledCooldown=60 SkilledPointPlus=2
+  lv3: SkilledEnergyCost=100 SkilledCooldown=60 SkilledPointPlus=4
+  lv4: SkilledEnergyCost=100 SkilledCooldown=60 SkilledPointPlus=6
+  lv5: SkilledEnergyCost=100 SkilledCooldown=60 SkilledPointPlus=8
+=== IRONCHEF4 | นักแล่ / Knife Master | job 8 class 2 | active=True buff=False anywhere=False type=Use
+  desc: ใช้มีดด้วยความว่องไว และรุนแรง
+  descEN: Use the knife with agility and ferocity.
+  object: IronChef_Skill4_Active [Flash, HardLight2D, IronChef_Skill4, Light2D]
+  lv1: SkilledEnergyCost=100 SkilledCooldown=30 SkilledDuration=3 SkilledPointPlus=1.5 FlipValue=1
+  lv2: SkilledEnergyCost=100 SkilledCooldown=25 SkilledDuration=3 SkilledPointPlus=2 FlipValue=1
+  lv3: SkilledEnergyCost=100 SkilledCooldown=20 SkilledDuration=3 SkilledPointPlus=2.5 FlipValue=1
+  lv4: SkilledEnergyCost=100 SkilledCooldown=15 SkilledDuration=3 SkilledPointPlus=3 FlipValue=1
+  lv5: SkilledEnergyCost=100 SkilledCooldown=10 SkilledDuration=3 SkilledPointPlus=3.5 FlipValue=1
+=== IRONCHEF5 | ยัดพุง / Fat Master | job 8 class 2 | active=False buff=False anywhere=False type=Passive
+  desc: ไม่ว่าจะกินอะไร ก็จะได้รับผลดี และมีความสุขเสมอ
+  descEN: No matter what you eat, it will give you a good results and always happy.
+  lv1: SkilledPointPlus=0.1
+  lv2: SkilledPointPlus=0.2
+  lv3: SkilledPointPlus=0.3
+  lv4: SkilledPointPlus=0.4
+  lv5: SkilledPointPlus=0.5
+=== IRONCHEF6 | งั้มๆ / Eater | job 8 class 2 | active=False buff=False anywhere=False type=Passive
+  desc: หาอะไรเคี้ยวไปเรื่อย เสมือนฟื้นฟูความอิ่มได้เอง แม้จะไม่ได้กินอะไรเป็นพิเศษ
+  descEN: You can gradually increase your fullness. Even though I didn't eat anything.
+  lv1: SkilledFoodRegenPercent=0.01
+  lv2: SkilledFoodRegenPercent=0.015
+  lv3: SkilledFoodRegenPercent=0.02
+  lv4: SkilledFoodRegenPercent=0.025
+  lv5: SkilledFoodRegenPercent=0.03
+=== IRONCHEF7 | กองกำลังแห่งความอร่อย / Army of Deliciousness | job 8 class 2 | active=False buff=False anywhere=False type=Passive
+  desc: ทำให้สมาชิกในทีมสมรรถนะดีขึ้น เพราะได้กินแต่ของอร่อย
+  descEN: Make team members perform better performance, Because ate delicious food.
+  lv1: SkilledPointPlus=0.1
+  lv2: SkilledPointPlus=0.2
+  lv3: SkilledPointPlus=0.3
+  lv4: SkilledPointPlus=0.4
+  lv5: SkilledPointPlus=0.5
+=== IRONCHEF8 | อาหาร 5 ดาว / Best Food | job 8 class 2 | active=True buff=False anywhere=True type=Passive
+  desc: สร้างอาหารที่อร่อย สุดยอด ดีทุกอย่าง เป็นอาหารระดับ 5 ดาว แต่ใช้เวลาในการทำ 10 วินาที <br><color=grey>(จะล้มเหลว หากเปลี่ยนฉากตอนใช้งาน)</color>
+  descEN: Create a perfect food, delicious, amazing, everything good, it's 5 star food for a 3 dishes. But Processing for 10 Seconds<br><color=grey>(Fail if changing scene when doing)</color>
+  object: IronChef_Skill8_Active [IronChef_Skill8, SpritePreload]
+  lv1: SkilledEnergyCost=100 SkilledCooldown=120 SkilledPointPlus=1
+  lv2: SkilledEnergyCost=100 SkilledCooldown=120 SkilledPointPlus=2
+  lv3: SkilledEnergyCost=100 SkilledCooldown=120 SkilledPointPlus=3
+  lv4: SkilledEnergyCost=100 SkilledCooldown=120 SkilledPointPlus=4
+  lv5: SkilledEnergyCost=100 SkilledCooldown=120 SkilledPointPlus=5

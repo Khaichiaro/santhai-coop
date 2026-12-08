@@ -19,6 +19,9 @@ namespace SanthaiCoop
         private static readonly List<(ulong id, float arrivedAt)> _here = new List<(ulong, float)>();
         private static readonly List<ulong> _gone = new List<ulong>();
 
+        /// <summary>The stand-in of player <paramref name="id"/> in this map (null if none).</summary>
+        internal static PlayerProxy ProxyOf(ulong id) => _proxies.TryGetValue(id, out var p) && p != null ? p : null;
+
         /// <summary>True while we apply a monster hit sent by the controller (lets a monster copy hit us).</summary>
         internal static bool ApplyingRemoteAttack;
 
@@ -28,7 +31,7 @@ namespace SanthaiCoop
             if (!controlling || PlayerSync.Instance == null) { Clear(); return; }
 
             _here.Clear();
-            PlayerSync.Instance.OthersInScene(SceneManager.GetActiveScene().name, _here);
+            PlayerSync.Instance.OthersInScene(HomeMaps.Current, _here);
             var local = Santhai.playerManager != null ? Santhai.playerManager.Player : null;
 
             foreach (var (id, _) in _here)
@@ -78,7 +81,7 @@ namespace SanthaiCoop
             int attackerNetId = MonsterSync.Instance != null ? MonsterSync.Instance.NetIdOf(dm.Attacker) : 0;
             using var w = Protocol.BeginOwned(MsgType.MonsterAttack, s.Me.m_SteamID, out var ms);
             w.Write(proxy.Owner);
-            w.Write(SceneManager.GetActiveScene().name);
+            w.Write(HomeMaps.Current);
             w.Write(attackerNetId);
             w.Write(dm.Damage); w.Write(dm.DamagePercent); w.Write(dm.MinimumDamage);
             w.Write((int)dm.Type); w.Write(dm.PureDamage); w.Write(dm.Infected);
@@ -100,7 +103,7 @@ namespace SanthaiCoop
             {
                 using var r = Protocol.OpenPayload(data);
                 if (r.ReadUInt64() != s.Me.m_SteamID) return;
-                if (r.ReadString() != SceneManager.GetActiveScene().name) return;
+                if (r.ReadString() != HomeMaps.Current) return;
                 int netId = r.ReadInt32();
                 var pkg = new DamagePackage
                 {

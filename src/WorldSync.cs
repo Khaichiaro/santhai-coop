@@ -22,6 +22,7 @@ namespace SanthaiCoop
         // latest from host
         public bool HasHostState { get; private set; }
         public long HostGameTime { get; private set; }
+        private float _hostRate;
         public bool HostRaining { get; private set; }
         public float HostRainLeft { get; private set; }
         public bool CommandsAllowed { get; private set; }
@@ -48,6 +49,7 @@ namespace SanthaiCoop
 
         private void Update()
         {
+            Watchdog.Step = "WorldSync";
             var s = CoopSession.Instance;
             if (s == null || !s.InLobby)
             {
@@ -65,9 +67,11 @@ namespace SanthaiCoop
                     SendState(s);
                 }
             }
-            else if (ClientInHostWorld && HasHostState)
+            else if (HasHostState && CoopFlow.ClientInHostSession)
             {
-                ApplyHostState();
+                // Also while a map loads: the map must start at the host's time, not our own.
+                ApplyHostClock();
+                ApplyHostRain(); // also while a map loads: our own world's rain never starts here
             }
 
             // Left the host's world for the main menu: stop protecting once we are out of it.
@@ -97,6 +101,17 @@ namespace SanthaiCoop
         public void OnWorldState(byte[] data)
         {
             Protocol.ReadWorldState(data, out long time, out bool raining, out float left, out bool allow);
+            // How fast the host's game clock runs (game seconds per real second): game time is much faster than real.
+            if (HasHostState && time > HostGameTime)
+            {
+                float dt = Time.unscaledTime - _hostStateAt;
+                if (dt > 0.2f)
+                {
+                    float rate = (time - HostGameTime) / dt;
+                    if (rate > 0f && rate < 10000f) _hostRate = _hostRate <= 0f ? rate : Mathf.Lerp(_hostRate, rate, 0.3f);
+                }
+            }
+            else if (time < HostGameTime) _hostRate = 0f; // clock jumped back (new day / load): measure again
             HostGameTime = time;
             HostRaining = raining;
             HostRainLeft = left;
@@ -105,16 +120,46 @@ namespace SanthaiCoop
             _hostStateAt = Time.unscaledTime;
         }
 
-        private void ApplyHostState()
+        /// <summary>The host's clock now (it kept ticking since the message was sent).</summary>
+        private long HostNow => HostGameTime + (long)((Time.unscaledTime - _hostStateAt) * (_hostRate > 0f ? _hostRate : 1f));
+
+        private void ApplyHostClock()
         {
             var timer = Santhai.timer;
-            if (timer != null)
-            {
-                // The host's clock kept ticking since the message was sent.
-                long target = HostGameTime + (long)(Time.unscaledTime - _hostStateAt);
-                if (System.Math.Abs(timer.GameTime - target) > MaxDriftSeconds) timer.GameTime = target;
-            }
+            if (timer == null) return;
+            long target = HostNow;
+            if (System.Math.Abs(timer.GameTime - target) > MaxDriftSeconds) SetClock(timer, target);
+        }
 
+        /// <summary>Sets the clock and the date it shows at once (sky, lights, villagers' hours), not at the next tick.</summary>
+        private static void SetClock(GameTimer timer, long time)
+        {
+            timer.GameTime = time;
+            if (Santhai.npcManger != null)
+                try { _dateUpdate?.Invoke(timer, null); return; } catch (System.Exception e) { Plugin.Log.LogWarning($"Clock date: {e.InnerException?.Message ?? e.Message}"); }
+            // Too early for the game's own update: at least the time of day.
+            var d = timer.WorldDate;
+            if (d == null || timer.SecPerDay <= 0f) return;
+            float days = time / timer.SecPerDay;
+            d.Time = 1f - (Mathf.Ceil(days) - days);
+            d.deltaHour = 24f * d.Time;
+            d.deltaMinute = (1f - (Mathf.Ceil(d.deltaHour) - d.deltaHour)) * 60f;
+        }
+
+        private static readonly System.Reflection.MethodInfo _dateUpdate = AccessTools.Method(typeof(GameTimer), "DateUpdate");
+
+        /// <summary>
+        /// The game reloads the character's saved time on every map load. In the host's world that is our own time
+        /// (the save keeps it): use the host's instead, before the map, its sky and its villagers start.
+        /// </summary>
+        internal void AfterLoadTime(GameTimer timer)
+        {
+            if (!HasHostState || !CoopFlow.ClientInHostSession) return;
+            SetClock(timer, HostNow);
+        }
+
+        private void ApplyHostRain()
+        {
             var world = Santhai.world;
             if (world == null) return;
             var tr = Traverse.Create(world);
@@ -172,15 +217,31 @@ namespace SanthaiCoop
         }
     }
 
+    [HarmonyPatch(typeof(GameTimer), nameof(GameTimer.LoadTime))]
+    internal static class HostTimeOnLoadPatch
+    {
+        private static void Postfix(GameTimer __instance)
+        {
+            try { WorldSync.Instance?.AfterLoadTime(__instance); }
+            catch (System.Exception e) { Plugin.Log.LogError($"Host time on load failed: {e}"); }
+        }
+    }
+
     [HarmonyPatch(typeof(GameWorld), nameof(GameWorld.PredictRain))]
     internal static class NoOwnRainForecastPatch
     {
-        private static bool Prefix() => !WorldSync.ClientInHostWorld;
+        private static bool Prefix() => !CoopFlow.ClientInHostSession;
     }
 
+    /// <summary>A friend's rain only ever comes from the host (also while a map loads, when their game rolled its own).</summary>
     [HarmonyPatch(typeof(GameWorld), nameof(GameWorld.StartRain))]
     internal static class RainOnlyFromHostPatch
     {
-        private static bool Prefix() => !WorldSync.ClientInHostWorld || WorldSync.AllowRainFromSync;
+        private static bool Prefix(float maxduration)
+        {
+            if (!CoopFlow.ClientInHostSession || WorldSync.AllowRainFromSync) return true;
+            if (FarmSkills.CastingRain) FarmSkills.AskHostForRain(maxduration); // our Storm Ritual: the host's world rains
+            return false;
+        }
     }
 }

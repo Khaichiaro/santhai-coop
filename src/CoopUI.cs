@@ -61,7 +61,7 @@ namespace SanthaiCoop
                 if (s.InLobby)
                 {
                     string text = s.IsHost
-                        ? $"World open: {s.PlayerCount}/{s.LobbyLimit} players - Shift+Tab to invite  ({Plugin.ToggleKey.Value})"
+                        ? $"World open: {s.PlayerCount}/{s.LobbyLimit} players - code {s.JoinCode} - Shift+Tab to invite  ({Plugin.ToggleKey.Value})"
                         : $"Co-op: {s.PlayerCount}/{s.LobbyLimit} players  ({Plugin.ToggleKey.Value})";
                     GUI.Label(new Rect(10, virtualHeight - 34, 800, 30), text, _label);
                 }
@@ -115,6 +115,8 @@ namespace SanthaiCoop
             foreach (var e in s.Events) GUILayout.Label(e, _label);
 
             GUILayout.Space(6);
+            bool dbg = GUILayout.Toggle(Plugin.DebugMode.Value, " Debug mode (เงิน / เลเวล / แต้ม / อาชีพ)", _toggle);
+            if (dbg != Plugin.DebugMode.Value) Plugin.DebugMode.Value = dbg;
             bool echo = GUILayout.Toggle(Plugin.EchoTest.Value, " Test: show a copy of me (echo)", _toggle);
             if (echo != Plugin.EchoTest.Value) Plugin.EchoTest.Value = echo;
 

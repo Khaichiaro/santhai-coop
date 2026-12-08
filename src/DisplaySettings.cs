@@ -78,6 +78,7 @@ namespace SanthaiCoop
         // ------------------------------------------------------------------ settings dialog
 
         private const string RowName = "SliderUIScale";
+        private const string FriendRowName = "SliderFriendVolume";
 
         /// <summary>Widen the camera slider and add the whole-UI row (once per dialog instance).</summary>
         internal static void PrepareDialog(GUISetting dlg)
@@ -112,9 +113,23 @@ namespace SanthaiCoop
             if (snap != null) snap.SnapInterval = 0.05f;
             foreach (var t in row.GetComponentsInChildren<Text>(true)) t.name = "TextUIScale";
 
+            // "เสียงเพื่อน": how loud the other players' sounds are here (their footsteps, hits, digging...).
+            GameObject vrow = Instantiate(dlg.GUISize.gameObject, container, false);
+            vrow.name = FriendRowName;
+            ((RectTransform)vrow.transform).anchoredPosition = src.anchoredPosition - new Vector2(0f, step * 2f);
+            var vs = vrow.GetComponent<Slider>();
+            vs.onValueChanged = new Slider.SliderEvent();
+            vs.minValue = 0f; vs.maxValue = 1f;
+            vs.value = Mathf.Clamp01(Plugin.FriendVolume.Value);
+            vs.onValueChanged.AddListener(v => Plugin.FriendVolume.Value = Mathf.Round(Mathf.Clamp01(v) * 100f) / 100f);
+            var vsnap = vrow.GetComponent<SliderSnap>();
+            if (vsnap != null) vsnap.SnapInterval = 0.05f;
+            foreach (var t in vrow.GetComponentsInChildren<Text>(true)) t.name = "TextFriendVolume";
+
             // Make the dialog one row taller and move everything below the sliders down by that much.
             Transform settings = container.parent;
             float d = Mathf.Abs(settings.InverseTransformVector(container.TransformVector(new Vector3(0f, step, 0f))).y);
+            d *= 2f; // two rows of ours
             if (settings.Find("BG") is RectTransform bg)
             {
                 bg.sizeDelta += new Vector2(0f, d);
@@ -139,6 +154,10 @@ namespace SanthaiCoop
             var label = row.GetComponentInChildren<Text>(true);
             if (slider != null && label != null)
                 label.text = (th ? "ขนาด UI ทั้งหมด " : "UI Size ") + $"{slider.value * 100f:F0} %";
+            var vrow = container.Find(FriendRowName);
+            var vs = vrow != null ? vrow.GetComponent<Slider>() : null;
+            var vl = vrow != null ? vrow.GetComponentInChildren<Text>(true) : null;
+            if (vs != null && vl != null) vl.text = (th ? "เสียงเพื่อน " : "Friends' Sounds ") + $"{vs.value * 100f:F0} %";
         }
 
         internal static void SyncRowValue(GUISetting dlg)
@@ -146,6 +165,9 @@ namespace SanthaiCoop
             var row = dlg.GUISize != null ? dlg.GUISize.transform.parent.Find(RowName) : null;
             var slider = row != null ? row.GetComponent<Slider>() : null;
             if (slider != null) slider.SetValueWithoutNotify(UiScale);
+            var vrow = dlg.GUISize != null ? dlg.GUISize.transform.parent.Find(FriendRowName) : null;
+            var vs = vrow != null ? vrow.GetComponent<Slider>() : null;
+            if (vs != null) vs.SetValueWithoutNotify(Mathf.Clamp01(Plugin.FriendVolume.Value));
         }
     }
 
