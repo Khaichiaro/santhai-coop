@@ -20,7 +20,7 @@ namespace SanthaiCoop
         public const ulong EchoOwner = 1;
         private static readonly Vector3 EchoOffset = new Vector3(1.6f, 0f, 0f);
 
-        private const float StateInterval = 1f / 20f;
+        private const float StateInterval = 1f / 60f;
         private const float AppearanceCheckInterval = 0.5f;
         private const float AppearanceResendInterval = 10f;
         private const float AvatarTimeout = 4f;
@@ -85,7 +85,7 @@ namespace SanthaiCoop
             foreach (var a in _avatars.Values) a.Destroy();
         }
 
-        private static GameObject LocalPlayer
+        internal static GameObject LocalPlayer
         {
             get
             {
@@ -98,6 +98,7 @@ namespace SanthaiCoop
 
         private void Update()
         {
+            Watchdog.Step = "PlayerSync";
             var s = CoopSession.Instance;
             bool online = s != null && s.InLobby && s.Peers.Count > 0;
             bool echo = Plugin.EchoTest.Value;
@@ -157,7 +158,7 @@ namespace SanthaiCoop
             if (player != null)
             {
                 var t = player.transform;
-                w.Write(_scene);
+                w.Write(HomeMaps.MapIdOf(_scene));
                 w.Write(t.position.x); w.Write(t.position.y); w.Write(t.position.z);
                 w.Write((sbyte)(t.lossyScale.x < 0 ? -1 : 1));
 
@@ -283,11 +284,14 @@ namespace SanthaiCoop
                 if (t == root) continue;
                 w.Write(PathOf(t, root));
                 w.Write(t.gameObject.activeSelf);
+                var ps = t.GetComponent<ParticleSystem>();
+                w.Write(ps != null);
+                if (ps != null) w.Write(ps.isEmitting);
                 var sr = t.GetComponent<SpriteRenderer>();
                 w.Write(sr != null);
                 if (sr != null)
                 {
-                    w.Write(sr.sprite != null ? sr.sprite.name : "");
+                    w.Write(EffectSync.SpriteKey(sr.sprite));
                     w.Write(sr.enabled);
                     Color32 c = sr.color;
                     w.Write(c.r); w.Write(c.g); w.Write(c.b); w.Write(c.a);
@@ -391,7 +395,32 @@ namespace SanthaiCoop
                     into.Add((a.Owner, a.ArrivedAt));
         }
 
+        /// <summary>Another player's avatar here (null if not shown).</summary>
+        internal GameObject AvatarRoot(ulong owner) => _avatars.TryGetValue(owner, out var a) && a.Visible ? a.Root : null;
+
         public bool IsAlive(ulong owner) => !_avatars.TryGetValue(owner, out var a) || a.Alive;
+
+        /// <summary>Players lying in bed: their avatar holds still (no small back-and-forth from network updates).</summary>
+        internal void SetResting(IEnumerable<ulong> ids)
+        {
+            var set = new HashSet<ulong>(ids);
+            foreach (var a in _avatars.Values)
+            {
+                bool r = set.Contains(a.Owner);
+                if (r != a.Resting) { a.Resting = r; a.RestingSince = Time.unscaledTime; }
+            }
+        }
+
+        /// <summary>
+        /// This player is playing in the world (also while a map of theirs loads: no news then for a while). Someone in
+        /// the main menu or picking a character says so (no player) and doesn't count.
+        /// </summary>
+        public bool InWorld(ulong owner) =>
+            _avatars.TryGetValue(owner, out var a) && a.HasPlayer && Time.unscaledTime - a.LastStateTime < 45f;
+
+        /// <summary>This player's game sent its state in the last few seconds (they are in a world, not in a menu).</summary>
+        public bool HeardRecently(ulong owner) =>
+            _avatars.TryGetValue(owner, out var a) && a.HasPlayer && Time.unscaledTime - a.LastStateTime < 5f;
 
         public bool TryGetPlayer(ulong owner, out string scene, out Vector3 position)
         {
@@ -438,7 +467,7 @@ namespace SanthaiCoop
                 if (a.Owner == EchoOwner && !echo) { (dead ??= new List<ulong>()).Add(kv.Key); continue; }
                 if (Time.unscaledTime - a.LastStateTime > AvatarTimeout && a.LastStateTime > 0) { a.Destroy(); continue; }
 
-                bool show = player != null && a.HasPlayer && a.Scene == _scene && !Santhai.IsLoadingScene &&
+                bool show = player != null && a.HasPlayer && a.Scene == HomeMaps.MapIdOf(_scene) && !Santhai.IsLoadingScene &&
                             (a.Owner == EchoOwner || CoopFlow.InSharedWorld);
                 if (show && !a.EnsureBuilt(player)) show = false;
                 a.Tick(show, a.Owner == EchoOwner ? EchoOffset : Vector3.zero);
@@ -446,9 +475,34 @@ namespace SanthaiCoop
             if (dead != null) foreach (var id in dead) { _avatars[id].Destroy(); _avatars.Remove(id); _appearanceCache.Remove(id); }
         }
 
+        /// <summary>
+        /// A game panel covers the world (bag, map, settings, quests, a dialog...): name tags and chat bubbles are
+        /// drawn on top of everything, so they hide meanwhile (same panels the game pauses for).
+        /// </summary>
+        internal static bool GameUiCovering
+        {
+            get
+            {
+                var hud = Santhai.HUD;
+                if (hud == null) return false;
+                try
+                {
+                    return (hud.inventory1 != null && hud.inventory1.gameObject.activeSelf) ||
+                           (hud.MiniMap != null && hud.MiniMap.gameObject.activeSelf) ||
+                           (hud.InGameSetting != null && hud.InGameSetting.gameObject.activeSelf) ||
+                           (hud.QuestLoader != null && hud.QuestLoader.gameObject.activeSelf) ||
+                           (hud.RelationshipLoader != null && hud.RelationshipLoader.gameObject.activeSelf) ||
+                           (hud.CompletedThings != null && hud.CompletedThings.gameObject.activeSelf) ||
+                           (hud.HairShop != null && hud.HairShop.gameObject.activeSelf) ||
+                           hud.IsDialogOpenned();
+                }
+                catch { return false; }
+            }
+        }
+
         private void OnGUI()
         {
-            if (_avatars.Count == 0) return;
+            if (_avatars.Count == 0 || GameUiCovering) return;
             var cam = Camera.main;
             if (cam == null) return;
 

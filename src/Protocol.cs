@@ -27,6 +27,12 @@ namespace SanthaiCoop
         ObjDestroyed = 15,
         /// <summary>Reliable: a world object was hit (so everyone sees the same hit effect).</summary>
         ObjHit = 16,
+        /// <summary>Reliable, relayed: something was placed (furniture, seed, chest...): one save-format line.</summary>
+        PlacedAdd = 17,
+        /// <summary>Reliable, relayed: a placed thing was picked up / harvested / broken (key).</summary>
+        PlacedRemove = 18,
+        /// <summary>Reliable, relayed: a placed thing's data changed (key, data).</summary>
+        PlacedData = 19,
 
         /// <summary>Host -> clients, ~1/s: game clock, rain, whether /tp is allowed.</summary>
         WorldState = 20,
@@ -38,6 +44,8 @@ namespace SanthaiCoop
         MonsterDeath = 32,
         /// <summary>Reliable, relayed: the map's controller says one of its monsters hit player P (for P to apply).</summary>
         MonsterAttack = 33,
+        /// <summary>Unreliable, relayed, ~5/s: the map controller's villagers (position, facing, animation).</summary>
+        VillagerState = 34,
         /// <summary>Host -> one client, reliable, chunked: that friend's character file for the host's world (or none).</summary>
         CharOffer = 40,
         /// <summary>Client -> host, reliable, chunked: our character file for the host's world, after a save.</summary>
@@ -52,6 +60,82 @@ namespace SanthaiCoop
         MoneyDelta = 45,
         /// <summary>Host -> clients, reliable: the shared purse's total (and the friend change it includes).</summary>
         MoneyTotal = 46,
+        /// <summary>Host -> client(s), reliable: every placed thing in the host's world (game save format).</summary>
+        PlacedFull = 47,
+        /// <summary>Player-owned, reliable: a chest's whole contents changed (id, has, text). Host also answers asks with it.</summary>
+        ChestData = 48,
+        /// <summary>Client -> host, reliable: which chests are in the map we just entered (id, suffix, global)*.</summary>
+        ChestAsk = 49,
+        /// <summary>Client -> host, reliable: which items lie on the ground in the map we just entered (scene).</summary>
+        ItemAsk = 50,
+        /// <summary>Player-owned, reliable: we are talking to / using this villager (scene, controller id, on).</summary>
+        VillagerHold = 51,
+        /// <summary>Player-owned, unreliable: the map controller's buff boxes (scene, n, (id, x, y, z)*).</summary>
+        BuffBoxes = 52,
+        /// <summary>Player-owned, reliable: we picked up the controller's buff box (scene, id).</summary>
+        BuffBoxTaken = 53,
+        /// <summary>Player-owned, reliable: how the controller's monsters / villagers look (parts on/off, sprites, colours).</summary>
+        Looks = 54,
+        /// <summary>Player-owned, reliable: a harvestable monster corpse (where, kind, boss?, what is left). Host also answers asks.</summary>
+        CorpseNew = 55,
+        /// <summary>Player-owned, reliable: we harvested from corpse X, N left (normal corpse: it is ours now).</summary>
+        CorpseTake = 56,
+        /// <summary>Host-owned, reliable: corpse X is gone for everyone.</summary>
+        CorpseGone = 57,
+        /// <summary>Client -> host, reliable: which corpses lie in the map we just entered (scene).</summary>
+        CorpseAsk = 58,
+        /// <summary>Player-owned (the map controller), reliable: one of its monsters took a hit (net id, damage, crit, who).</summary>
+        MonsterFx = 59,
+        /// <summary>Player-owned, reliable: an effect on the sender's character (level up...).</summary>
+        PlayerFx = 60,
+        /// <summary>Player-owned, unreliable, 10/s: where an item we dropped is while it flies / rolls (our physics).</summary>
+        ItemMove = 61,
+        /// <summary>Player-owned, reliable: where that item came to rest.</summary>
+        ItemRest = 62,
+        /// <summary>Player-owned, reliable: we got into / out of bed (on, scene, bed x, y).</summary>
+        SleepState = 63,
+        /// <summary>Host-owned, reliable: everyone is in bed: sleep now.</summary>
+        SleepNow = 64,
+        /// <summary>Player-owned, reliable: our house's state (upgraded or not), now and then.</summary>
+        HouseState = 65,
+        /// <summary>Player-owned, reliable: an effect our action made (scene, id, prefab, where, particles playing).</summary>
+        EffectSpawn = 66,
+        /// <summary>Player-owned, reliable: that effect is gone.</summary>
+        EffectGone = 67,
+        /// <summary>Player-owned, unreliable: where a moving effect of ours is now.</summary>
+        EffectMove = 68,
+        /// <summary>Player-owned, unreliable: a sound our action made (scene, clip, 2D?, where, volume).</summary>
+        EffectSound = 69,
+        /// <summary>Player-owned, reliable: a damage number / pop-up word over our player (scene, kind, text, where, colour).</summary>
+        EffectText = 70,
+        /// <summary>Player-owned, reliable: what our character said (top-right line).</summary>
+        EffectSpeech = 71,
+        /// <summary>Player-owned, reliable: a hand-picked thing in a map (map, key, left, grow time, raw, raw time).</summary>
+        PickState = 72,
+        /// <summary>Host-owned, reliable: every map's picked things (count, then PickState entries).</summary>
+        PickFull = 73,
+        /// <summary>Player-owned, reliable: a monster of ours attacks (scene, net id, action type).</summary>
+        MonsterAct = 74,
+        /// <summary>Player-owned, unreliable: where the remains of something we broke are now (scene, id, x, y, rot).</summary>
+        ObjFall = 75,
+        /// <summary>Player-owned, reliable: Storm Ritual cast by a friend (seconds of rain): the host's world rains.</summary>
+        RainCall = 76,
+        /// <summary>Player-owned, reliable: Magic Fertilizer on a crop (map, x, y, value, set time, duration).</summary>
+        FertGive = 77,
+        /// <summary>Player-owned, unreliable: our skill helpers here (map, count, then id, name, double, x, y, z, scale x, anim hash, time).</summary>
+        SummonState = 78,
+        /// <summary>Player-owned, reliable: what one of our skill helpers looks like (map, id, look).</summary>
+        SummonLook = 79,
+        /// <summary>Player-owned, reliable: we bumped into someone's cart (owner, id, direction): their real cart is pushed.</summary>
+        LivePush = 80,
+        /// <summary>Player-owned, reliable: one of our live objects is gone (kind, id).</summary>
+        LiveGone = 81,
+        /// <summary>Player-owned, reliable: "Swap" on the controller's monster (controller, map, net id).</summary>
+        MonsterWarp = 82,
+        /// <summary>Player-owned, reliable: a monster here hit someone's helper (owner, id, damage, pure, crit).</summary>
+        LiveHit = 83,
+        /// <summary>Host-owned, reliable, to one friend: every item lying in a map (scene, count, ids).</summary>
+        ItemList = 84,
     }
 
     internal static class Protocol
@@ -91,9 +175,21 @@ namespace SanthaiCoop
         public static bool IsPlayerOwned(MsgType type) =>
             type == MsgType.PlayerState || type == MsgType.Appearance || type == MsgType.Chat ||
             type == MsgType.ItemSpawn || type == MsgType.ItemTaken || type == MsgType.ObjDestroyed || type == MsgType.ObjHit ||
-            type == MsgType.MonsterState || type == MsgType.MonsterHit || type == MsgType.MonsterDeath || type == MsgType.MonsterAttack;
+            type == MsgType.MonsterState || type == MsgType.MonsterHit || type == MsgType.MonsterDeath || type == MsgType.MonsterAttack ||
+            type == MsgType.PlacedAdd || type == MsgType.PlacedRemove || type == MsgType.PlacedData ||
+            type == MsgType.VillagerState || type == MsgType.ChestData || type == MsgType.VillagerHold ||
+            type == MsgType.BuffBoxes || type == MsgType.BuffBoxTaken || type == MsgType.Looks ||
+            type == MsgType.CorpseNew || type == MsgType.CorpseTake || type == MsgType.CorpseGone ||
+            type == MsgType.MonsterFx || type == MsgType.PlayerFx || type == MsgType.ItemMove || type == MsgType.ItemRest ||
+            type == MsgType.SleepState || type == MsgType.SleepNow || type == MsgType.HouseState ||
+            type == MsgType.EffectSpawn || type == MsgType.EffectGone || type == MsgType.EffectMove || type == MsgType.EffectSound ||
+            type == MsgType.EffectText || type == MsgType.EffectSpeech ||
+            type == MsgType.PickState || type == MsgType.PickFull || type == MsgType.MonsterAct || type == MsgType.ObjFall ||
+            type == MsgType.RainCall || type == MsgType.FertGive || type == MsgType.SummonState || type == MsgType.SummonLook || type == MsgType.LivePush ||
+            type == MsgType.LiveGone || type == MsgType.MonsterWarp || type == MsgType.LiveHit || type == MsgType.ItemList;
 
-        public static bool IsReliable(MsgType type) => type != MsgType.PlayerState && type != MsgType.MonsterState;
+        public static bool IsReliable(MsgType type) =>
+            type != MsgType.PlayerState && type != MsgType.MonsterState && type != MsgType.VillagerState && type != MsgType.BuffBoxes && type != MsgType.ItemMove && type != MsgType.EffectMove && type != MsgType.EffectSound && type != MsgType.ObjFall && type != MsgType.SummonState;
 
         public static byte[] WorldState(long gameTime, bool raining, float rainLeft, bool allowCommands)
         {

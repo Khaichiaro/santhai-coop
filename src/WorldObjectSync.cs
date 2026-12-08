@@ -36,6 +36,15 @@ namespace SanthaiCoop
 
         private static long Now => Santhai.timer != null ? Santhai.timer.GameTime : 0;
 
+        /// <summary>When this object was last cut / broken in this world (null: never).</summary>
+        internal static long? CutAt(string scene, string uid, string key, Vector2 pos)
+        {
+            if (!_records.TryGetValue(scene, out var list)) return null;
+            foreach (var r in list)
+                if (r.Key == key && ((!string.IsNullOrEmpty(uid) && r.Uid == uid) || Vector2.Distance(r.Pos, pos) < 0.3f)) return r.GameTime;
+            return null;
+        }
+
         private static void AddRecord(string scene, string uid, string key, Vector2 pos, long time)
         {
             if (!_records.TryGetValue(scene, out var list)) _records[scene] = list = new List<Rec>();
@@ -56,6 +65,7 @@ namespace SanthaiCoop
         /// <summary>Called every frame: on entering a map, quietly remove what others destroyed there.</summary>
         internal static void Tick()
         {
+            try { StreamFalls(); MoveFalls(); } catch (System.Exception e) { Plugin.Log.LogWarning($"Falling remains: {e.Message}"); }
             var s = CoopSession.Instance;
             // Records belong to one multiplayer world: ours (host) or the one we joined.
             string world = s != null && s.InLobby && !s.IsHost ? MpWorlds.LobbyWorldUid : MpWorlds.CurrentWorldUid;
@@ -67,7 +77,15 @@ namespace SanthaiCoop
                 _dirty = false;
                 _world = world;
                 _appliedSceneHandle = -1;
-                if (IsHostWorld(world)) LoadForWorld(world);
+                if (IsHostWorld(world))
+                {
+                    LoadForWorld(world);
+                    // Friends who connected before we opened the world got an empty list then: now the real one.
+                    var hs = CoopSession.Instance;
+                    if (hs != null && hs.IsHost && _recordCount > 0)
+                        foreach (var peer in hs.Peers.Values)
+                            if (peer.HelloReceived) SendRecords(peer.Id);
+                }
             }
             if (s == null || !s.InLobby) return;
             if (_dirty && IsHostWorld(_world) && Time.unscaledTime >= _nextAutoSave) { _nextAutoSave = Time.unscaledTime + 60f; SaveForWorld(_world); }
@@ -75,7 +93,7 @@ namespace SanthaiCoop
             var scene = SceneManager.GetActiveScene();
             if (scene.handle == _appliedSceneHandle) return;
             _appliedSceneHandle = scene.handle;
-            if (!_records.TryGetValue(scene.name, out var list) || list.Count == 0) return;
+            if (!_records.TryGetValue(HomeMaps.Current, out var list) || list.Count == 0) return;
             int n = 0;
             foreach (var r in list)
             {
@@ -83,10 +101,11 @@ namespace SanthaiCoop
                 if (target == null) continue;
                 // Regrowing things whose time is up stay as they are.
                 if (target is ResourceObject ro && Now >= r.GameTime + (long)ro.ReGrowTime) continue;
+                if (target is ObjectSeal os && os.RebornTime > 0f && !os.PermanentDestory && Now >= r.GameTime + (long)os.RebornTime) continue;
                 SilentDestroy(target, r.GameTime);
                 n++;
             }
-            if (n > 0) Plugin.Log.LogInfo($"Removed {n} object(s) other players destroyed in {scene.name}.");
+            if (n > 0) Plugin.Log.LogInfo($"Removed {n} object(s) other players destroyed in {HomeMaps.Current}.");
         }
 
         // ------------------------------------------------------------------ host: keep them with the world
@@ -166,6 +185,12 @@ namespace SanthaiCoop
                 target.OnHPChange();
                 if (target != null && target.IsAlive) target.Dead(copytransfrom: true);
                 if (target is ResourceObject ro) RegrowStart(ro) = when;
+                if (target is ObjectSeal seal) // grass / rocks grow back counting from when they were cut, not from now
+                {
+                    var tr = Traverse.Create(seal);
+                    tr.Field<long>("timeTmp").Value = when;
+                    tr.Field<float>("timeTempget").Value = when + seal.RebornTime;
+                }
             }
             catch (System.Exception e) { Plugin.Log.LogWarning($"Object sync (load): {e.Message}"); }
             finally
@@ -177,6 +202,36 @@ namespace SanthaiCoop
                     target.DeadSound = deadSound;
                     if (crate != null) crate.DeadObject = crateFx;
                 }
+            }
+        }
+
+        /// <summary>
+        /// Grass, rocks and the like keep their state (cut, growing back) in each character's own save. A friend in
+        /// the host's world loaded theirs - other grass, invisible rocks that could still be hit. There, they start
+        /// as the map has them and the host's list of what was destroyed (and when) decides.
+        /// </summary>
+        [HarmonyPatch(typeof(ObjectEnvironment), nameof(ObjectEnvironment.LoadData))]
+        private static class NoOwnEnvironmentInHostWorld
+        {
+            private static bool Prefix(ObjectEnvironment __instance)
+            {
+                if (!CoopFlow.InSharedSession || __instance == null) return true;
+                var dm = __instance.GetComponent<DamageManager>();
+                if (dm == null)
+                    return !(GroundItemSync.GuestInHostWorld || HomeMaps.InOthersHouse); // other things: the host keeps its own
+                // Grass, rocks...: everyone (host too) gets the shared list's word, in the game's own format, right
+                // as the map loads: "0,<when it was cut>" (the game itself decides whether it has grown back by now),
+                // or nothing (standing). No own-save leftovers, no flash of grass before it goes.
+                try
+                {
+                    string scene = HomeMaps.MapIdOf(Santhai.sceneLoader != null ? Santhai.sceneLoader.SceneLoaded : SceneManager.GetActiveScene().name);
+                    long? when = CutAt(scene, dm.UID, KeyOf(dm.gameObject), dm.transform.position);
+                    string data = when.HasValue ? "0," + when.Value : "";
+                    __instance.Data = data;
+                    __instance.SendMessageUpwards("ApplyData", data, SendMessageOptions.DontRequireReceiver);
+                }
+                catch (System.Exception e) { Plugin.Log.LogWarning($"Object state on load: {e.Message}"); }
+                return false;
             }
         }
 
@@ -229,7 +284,7 @@ namespace SanthaiCoop
         private static System.IO.BinaryWriter Begin(MsgType type, DamageManager dm, out System.IO.MemoryStream ms)
         {
             var w = Protocol.BeginOwned(type, CoopSession.Instance.Me.m_SteamID, out ms);
-            w.Write(SceneManager.GetActiveScene().name);
+            w.Write(HomeMaps.Current);
             w.Write(dm.UID ?? "");
             w.Write(KeyOf(dm.gameObject));
             var p = dm.transform.position;
@@ -240,7 +295,7 @@ namespace SanthaiCoop
         internal static void AnnounceDead(DamageManager dm)
         {
             if (Applying || ApplyingHit || !CoopFlow.InSharedWorld || !IsWorldObject(dm) || !dm.IsAlive) return;
-            string scene = SceneManager.GetActiveScene().name;
+            string scene = HomeMaps.Current;
             AddRecord(scene, dm.UID ?? "", KeyOf(dm.gameObject), dm.transform.position, Now);
             if (!Active) return;
             using var w = Begin(MsgType.ObjDestroyed, dm, out var ms);
@@ -249,12 +304,13 @@ namespace SanthaiCoop
             CoopSession.Instance.SendOwned(ms.ToArray(), reliable: true);
         }
 
-        internal static void AnnounceHit(DamageManager dm, float amount, DamagesType type)
+        internal static void AnnounceHit(DamageManager dm, float amount, DamagesType type, bool shown = true)
         {
             if (Applying || ApplyingHit || !Active || !IsWorldObject(dm) || amount <= 0f) return;
             using var w = Begin(MsgType.ObjHit, dm, out var ms);
             w.Write(amount);
             w.Write((int)type);
+            w.Write(shown);
             w.Flush();
             CoopSession.Instance.SendOwned(ms.ToArray(), reliable: true);
         }
@@ -270,12 +326,12 @@ namespace SanthaiCoop
                 var pos = new Vector2(r.ReadSingle(), r.ReadSingle());
                 if ((MsgType)data[0] == MsgType.ObjDestroyed)
                     AddRecord(scene, uid, key, pos, r.ReadInt64()); // remembered even if we're in another map
-                if (scene != SceneManager.GetActiveScene().name) return;
+                if (scene != HomeMaps.Current) return;
                 var target = Find(uid, key, pos);
                 if (target == null) return;
 
-                if ((MsgType)data[0] == MsgType.ObjHit) ReplayHit(target, r.ReadSingle(), (DamagesType)r.ReadInt32());
-                else Destroy(target);
+                if ((MsgType)data[0] == MsgType.ObjHit) { float a = r.ReadSingle(); var ty = (DamagesType)r.ReadInt32(); bool sh = r.BaseStream.Position < r.BaseStream.Length ? r.ReadBoolean() : true; ReplayHit(target, a, ty, sh); }
+                else Destroy(target, FallId(uid, key, pos));
             }
             catch (System.Exception e) { Plugin.Log.LogWarning($"Object sync: {e.Message}"); }
         }
@@ -296,7 +352,7 @@ namespace SanthaiCoop
         }
 
         /// <summary>Someone else's hit, through the game's damage code: effect, number, sound, shake.</summary>
-        private static void ReplayHit(DamageManager target, float amount, DamagesType type)
+        private static void ReplayHit(DamageManager target, float amount, DamagesType type, bool shown = true)
         {
             var pkg = new DamagePackage
             {
@@ -304,7 +360,7 @@ namespace SanthaiCoop
                 MinimumDamage = amount,
                 PureDamage = true,
                 Type = type,
-                ActionAfterHit = true,
+                ActionAfterHit = shown, // a number / shake only where the hitter's game showed one
                 Team = -1,
             };
             ApplyingHit = true;
@@ -313,8 +369,10 @@ namespace SanthaiCoop
         }
 
         /// <summary>It broke on someone else's machine: break it here the same way (effect, no loot, no EXP).</summary>
-        private static void Destroy(DamageManager target)
+        private static void Destroy(DamageManager target, string fallId = null)
         {
+            var before = Remains(target);
+            var at = target.transform.position;
             Applying = true;
             try
             {
@@ -324,15 +382,250 @@ namespace SanthaiCoop
                 if (target != null && target.IsAlive) target.Dead(copytransfrom: true);
             }
             finally { Applying = false; }
+            // What it leaves (a falling trunk...): moves the way it does for the one who broke it, not by our physics.
+            if (fallId == null || before == null) return;
+            var t = NewRemains(target, before, at);
+            if (t == null) { Plugin.Log.LogInfo($"Falling remains: none found here for {fallId}"); return; }
+            // Our physics keeps it until the breaker's positions come (then every piece follows them): never stuck in the air.
+            AddFallCopy(fallId, t);
+        }
+
+        // ------------------------------------------------------------------ falling remains
+
+        private static string FallId(string uid, string key, Vector2 pos) =>
+            (uid ?? "") + "|" + key + "|" + Mathf.RoundToInt(pos.x * 10f) + "," + Mathf.RoundToInt(pos.y * 10f);
+
+        /// <summary>The remains objects of this kind that already exist (to tell the new one apart).</summary>
+        private static HashSet<int> Remains(DamageManager dm)
+        {
+            if (dm == null || dm.DeadReplace == null) return null;
+            string n = dm.DeadReplace.name;
+            var set = new HashSet<int>();
+            foreach (var t in Object.FindObjectsOfType<Transform>())
+                if (t.parent == null && t.name.StartsWith(n)) set.Add(t.GetInstanceID());
+            return set;
+        }
+
+        private static Transform NewRemains(DamageManager dm, HashSet<int> before, Vector3 near)
+        {
+            if (dm == null || dm.DeadReplace == null) return null;
+            string n = dm.DeadReplace.name;
+            Transform best = null; float bestD = 8f;
+            foreach (var t in Object.FindObjectsOfType<Transform>())
+            {
+                if (t.parent != null || !t.name.StartsWith(n) || before.Contains(t.GetInstanceID())) continue;
+                float d = Vector2.Distance(t.position, near);
+                if (d < bestD) { bestD = d; best = t; }
+            }
+            return best;
+        }
+
+        private static readonly List<(Transform t, string id, string scene, float until)> _falls = new List<(Transform, string, string, float)>();
+
+        /// <summary>Someone else's remains here: each moving piece and where the breaker's copy of it is.</summary>
+        private class FallCopy
+        {
+            public Transform Root;
+            public Transform[] Parts;
+            public Vector3[] Pos;
+            public float[] Rot;
+            public float Until;
+            public bool Follow;
+        }
+
+        private static readonly Dictionary<string, FallCopy> _fallCopies = new Dictionary<string, FallCopy>();
+        private static float _nextFall;
+        internal static int Breaking;
+        private static readonly HashSet<string> _unknownFalls = new HashSet<string>();
+
+        /// <summary>The pieces that move (the root, then every body in it: trunk, leaves...), same order on every machine.</summary>
+        private static Transform[] PartsOf(Transform root)
+        {
+            var list = new List<Transform> { root };
+            foreach (var rb in root.GetComponentsInChildren<Rigidbody2D>(true))
+                if (rb.transform != root && list.Count < 24) list.Add(rb.transform);
+            return list.ToArray();
+        }
+
+        private static void AddFallCopy(string id, Transform t)
+        {
+            var parts = PartsOf(t);
+            var c = new FallCopy { Root = t, Parts = parts, Pos = new Vector3[parts.Length], Rot = new float[parts.Length], Until = Time.unscaledTime + 12f };
+            for (int i = 0; i < parts.Length; i++) { c.Pos[i] = parts[i].position; c.Rot[i] = parts[i].eulerAngles.z; }
+            _fallCopies[id] = c;
+        }
+
+        private static void Freeze(Transform t)
+        {
+            foreach (var rb in t.GetComponentsInChildren<Rigidbody2D>(true)) { rb.velocity = Vector2.zero; rb.angularVelocity = 0f; rb.bodyType = RigidbodyType2D.Kinematic; }
+        }
+
+        /// <summary>We broke it: where each piece of its remains is now, 10x a second, for a few seconds.</summary>
+        private static void StreamFalls()
+        {
+            if (_falls.Count == 0 || Time.unscaledTime < _nextFall) return;
+            _nextFall = Time.unscaledTime + 1f / 60f;
+            var s = CoopSession.Instance;
+            for (int i = _falls.Count - 1; i >= 0; i--)
+            {
+                var f = _falls[i];
+                if (f.t == null || Time.unscaledTime > f.until || f.scene != HomeMaps.Current) { _falls.RemoveAt(i); continue; }
+                if (s == null || s.Peers.Count == 0) continue;
+                var parts = PartsOf(f.t);
+                using var w = Protocol.BeginOwned(MsgType.ObjFall, s.Me.m_SteamID, out var ms);
+                w.Write(f.scene); w.Write(f.id);
+                w.Write((byte)parts.Length);
+                foreach (var p in parts)
+                {
+                    bool on = p != null && p.gameObject.activeInHierarchy;
+                    w.Write(on);
+                    var pos = p != null ? p.position : Vector3.zero;
+                    w.Write(pos.x); w.Write(pos.y); w.Write(p != null ? p.eulerAngles.z : 0f);
+                }
+                w.Flush();
+                s.SendOwned(ms.ToArray(), reliable: false);
+            }
+        }
+
+        internal static void ReceiveFall(ulong owner, byte[] data)
+        {
+            try
+            {
+                using var r = Protocol.OpenPayload(data);
+                string scene = r.ReadString(), id = r.ReadString();
+                int n = r.ReadByte();
+                if (scene != HomeMaps.Current) return;
+                if (!_fallCopies.TryGetValue(id, out var c) || c.Root == null)
+                {
+                    if (_unknownFalls.Add(id)) Plugin.Log.LogInfo($"Falling remains: positions for {id}, but no remains of it here.");
+                    return;
+                }
+                if (!c.Follow)
+                {
+                    Freeze(c.Root);
+                    c.Follow = true;
+                    Plugin.Log.LogInfo($"Falling remains: following {id} ({n} piece(s) from the breaker, {c.Parts.Length} here) as it falls for the one who broke it.");
+                }
+                for (int i = 0; i < n; i++)
+                {
+                    bool on = r.ReadBoolean();
+                    float x = r.ReadSingle(), y = r.ReadSingle(), rz = r.ReadSingle();
+                    if (i >= c.Parts.Length || c.Parts[i] == null) continue;
+                    if (!on) { if (c.Parts[i].gameObject.activeSelf && i > 0) c.Parts[i].gameObject.SetActive(false); continue; }
+                    c.Pos[i] = new Vector3(x, y, c.Parts[i].position.z);
+                    c.Rot[i] = rz;
+                }
+                c.Until = Time.unscaledTime + 12f;
+            }
+            catch (System.Exception e) { Plugin.Log.LogWarning($"Falling remains: {e.Message}"); }
+        }
+
+        private static void MoveFalls()
+        {
+            if (_fallCopies.Count == 0) return;
+            float k = 1f - Mathf.Exp(-15f * Time.deltaTime);
+            List<string> done = null;
+            foreach (var kv in _fallCopies)
+            {
+                var c = kv.Value;
+                if (c.Root == null || Time.unscaledTime > c.Until) { (done ??= new List<string>()).Add(kv.Key); continue; }
+                if (!c.Follow) continue;
+                // root first: the pieces under it move with it, then go to their own spots
+                for (int i = 0; i < c.Parts.Length; i++)
+                {
+                    var t = c.Parts[i];
+                    if (t == null) continue;
+                    t.position = Vector3.Lerp(t.position, c.Pos[i], k);
+                    t.rotation = Quaternion.Slerp(t.rotation, Quaternion.Euler(0f, 0f, c.Rot[i]), k);
+                }
+            }
+            if (done != null) foreach (var d in done) _fallCopies.Remove(d);
+        }
+
+        /// <summary>
+        /// A shared monster's remains (the corpse thrown by the blow): where the map's controller's lands, everyone's
+        /// lands - the controller streams its pieces, the others' copies follow them (like a felled tree).
+        /// </summary>
+        [HarmonyPatch]
+        private static class MonsterRemainsPatches
+        {
+            [HarmonyPrefix, HarmonyPatch(typeof(DamageManager), nameof(DamageManager.Dead), typeof(bool))]
+            private static void Before(DamageManager __instance, out (HashSet<int> before, string id, Vector3 at, bool lead) __state)
+            {
+                __state = default;
+                try
+                {
+                    if (!CoopFlow.InSharedWorld || !(__instance is NPCCharacter npc) || !npc.IsAlive) return;
+                    var pup = npc.GetComponent<MonsterPuppet>();
+                    int netId = pup != null ? pup.NetId : (MonsterSync.Instance != null ? MonsterSync.Instance.NetIdOf(npc) : 0);
+                    if (netId == 0) return;
+                    __state = (Remains(npc), "mon|" + HomeMaps.Current + "|" + netId, npc.transform.position, pup == null);
+                }
+                catch { }
+            }
+
+            [HarmonyPostfix, HarmonyPatch(typeof(DamageManager), nameof(DamageManager.Dead), typeof(bool))]
+            private static void After(DamageManager __instance, (HashSet<int> before, string id, Vector3 at, bool lead) __state)
+            {
+                if (__state.before == null || __instance == null) return;
+                try
+                {
+                    var t = NewRemains(__instance, __state.before, __state.at);
+                    if (t == null) return;
+                    if (__state.lead) _falls.Add((t, __state.id, HomeMaps.Current, Time.unscaledTime + 8f));
+                    else AddFallCopy(__state.id, t);
+                }
+                catch (System.Exception e) { Plugin.Log.LogWarning($"Monster remains: {e.Message}"); }
+            }
+        }
+
+        [HarmonyPatch]
+        private static class BreakingPatches
+        {
+            /// <summary>Set while a world object breaks here (ours or replayed): what it makes is not sent as effects.</summary>
+            [HarmonyPrefix, HarmonyPriority(Priority.First), HarmonyPatch(typeof(DamageManager), nameof(DamageManager.Dead), typeof(bool))]
+            private static void BreakStart(DamageManager __instance, out bool __state)
+            {
+                __state = false;
+                try { if (IsWorldObject(__instance)) { Breaking++; __state = true; } } catch { }
+            }
+
+            [HarmonyFinalizer, HarmonyPatch(typeof(DamageManager), nameof(DamageManager.Dead), typeof(bool))]
+            private static void BreakEnd(bool __state) { if (__state && Breaking > 0) Breaking--; }
         }
 
         [HarmonyPatch]
         private static class Patches
         {
             [HarmonyPrefix, HarmonyPatch(typeof(DamageManager), nameof(DamageManager.Dead), typeof(bool))]
-            private static void BeforeDead(DamageManager __instance)
+            private static void BeforeDead(DamageManager __instance, out (HashSet<int> before, string id, Vector3 at) __state)
             {
-                try { AnnounceDead(__instance); } catch (System.Exception e) { Plugin.Log.LogWarning($"Object sync: {e.Message}"); }
+                __state = default;
+                try
+                {
+                    // Ours breaking (not someone else's being replayed): watch for the remains it leaves.
+                    // Its id as the others get it (the same message's uid, key and spot), taken before it breaks.
+                    if (!Applying && !ApplyingHit && CoopFlow.InSharedWorld && IsWorldObject(__instance) && __instance.IsAlive)
+                    {
+                        var p = __instance.transform.position;
+                        __state = (Remains(__instance), FallId(__instance.UID, KeyOf(__instance.gameObject), p), p);
+                    }
+                    AnnounceDead(__instance);
+                }
+                catch (System.Exception e) { Plugin.Log.LogWarning($"Object sync: {e.Message}"); }
+            }
+
+            [HarmonyPostfix, HarmonyPatch(typeof(DamageManager), nameof(DamageManager.Dead), typeof(bool))]
+            private static void AfterDead(DamageManager __instance, (HashSet<int> before, string id, Vector3 at) __state)
+            {
+                if (__state.before == null || __instance == null) return;
+                try
+                {
+                    var t = NewRemains(__instance, __state.before, __state.at);
+                    if (t != null) { _falls.Add((t, __state.id, HomeMaps.Current, Time.unscaledTime + 8f)); Plugin.Log.LogInfo($"Falling remains: {t.name} ({__state.id}) sent to the others as it falls."); }
+                    else Plugin.Log.LogInfo($"Falling remains: none found for {__state.id}");
+                }
+                catch (System.Exception e) { Plugin.Log.LogWarning($"Falling remains: {e.Message}"); }
             }
 
             [HarmonyPrefix, HarmonyPatch(typeof(DamageManager), nameof(DamageManager.ApplyDamage))]
@@ -346,7 +639,7 @@ namespace SanthaiCoop
                 {
                     if (dm == null || !IsWorldObject(__instance)) return;
                     float lost = __state - __instance.HealthPoint;
-                    if (lost > 0f) AnnounceHit(__instance, lost, dm.Type);
+                    if (lost > 0f) AnnounceHit(__instance, lost, dm.Type, dm.ActionAfterHit);
                 }
                 catch (System.Exception e) { Plugin.Log.LogWarning($"Object sync: {e.Message}"); }
             }

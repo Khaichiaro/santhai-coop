@@ -11,10 +11,10 @@ namespace SanthaiCoop
     {
         public const string Guid = "com.santhaicoop.mod";
         public const string Name = "Santhai Co-op";
-        public const string Version = "0.10.0";
+        public const string Version = "0.20.4";
 
         /// <summary>Bumped whenever the network messages change; peers with a different value refuse to play together.</summary>
-        public const int ProtocolVersion = 17;
+        public const int ProtocolVersion = 54;
 
         public const int MinPlayers = 2;
         public const int MaxPlayersCap = 4;
@@ -23,11 +23,16 @@ namespace SanthaiCoop
         internal static ConfigEntry<KeyboardShortcut> ToggleKey;
         internal static ConfigEntry<bool> AutoHost;
         internal static ConfigEntry<bool> SharedMoneyDefault;
+        internal static ConfigEntry<bool> HouseNearDefault;
+        internal static ConfigEntry<int> WaterHoursDefault;
+        internal static ConfigEntry<float> HouseGap;
         internal static ConfigEntry<int> MaxPlayersSetting;
         internal static ConfigEntry<bool> FriendsCanJoin;
         internal static ConfigEntry<bool> EchoTest;
+        internal static ConfigEntry<bool> DebugMode;
         internal static ConfigEntry<bool> AllowCommands;
         internal static ConfigEntry<float> UiScale;
+        internal static ConfigEntry<float> FriendVolume;
 
         private void Awake()
         {
@@ -38,6 +43,12 @@ namespace SanthaiCoop
                 "true = open your world automatically at startup. false = open it yourself from the Multiplayer button.");
             SharedMoneyDefault = Config.Bind("Host", "SharedMoneyForNewWorlds", false,
                 "Money mode for NEW multiplayer worlds: true = one shared purse, false = each character keeps its own money.");
+            HouseNearDefault = Config.Bind("Host", "HousesNearForNewWorlds", true,
+                "House layout for NEW multiplayer worlds: true = everyone's house side by side in one yard, false = each player has their own yard (warps between them).");
+            WaterHoursDefault = Config.Bind("Host", "WaterHoursForNewWorlds", 0,
+                "Crops for NEW multiplayer worlds: a watered crop takes at least this many game hours to dry (0 = as the game does it, up to 24).");
+            HouseGap = Config.Bind("Host", "HouseGap", 10f,
+                "Houses side by side: free space between two houses in the yard (for coops, fences, upgrades). Squeezed if the yard is too short.");
             MaxPlayersSetting = Config.Bind("Host", "MaxPlayers", MaxPlayersCap,
                 new ConfigDescription("How many players (including you) can be in your world.", new AcceptableValueRange<int>(MinPlayers, MaxPlayersCap)));
             FriendsCanJoin = Config.Bind("Host", "FriendsCanJoin", true,
@@ -47,6 +58,10 @@ namespace SanthaiCoop
             UiScale = Config.Bind("Display", "UiScale", 1f,
                 new ConfigDescription("Size of the whole game UI (1 = game default). Also set from the game's settings dialog.",
                     new AcceptableValueRange<float>(0.5f, 1.5f)));
+            FriendVolume = Config.Bind("Display", "FriendSoundVolume", 0.5f,
+                "How loud other players' sounds are (0-1), on top of the game's effects volume. Settings dialog: เสียงเพื่อน.");
+            DebugMode = Config.Bind("Debug", "DebugMode", false,
+                "true = show the debug window (money, level, points, job) while playing. Also ticked in the F8 window.");
             EchoTest = Config.Bind("Debug", "EchoTest", false,
                 "Shows a copy of your own character next to you, sent through the same sync code. For testing without a friend.");
 
@@ -56,6 +71,8 @@ namespace SanthaiCoop
             host.hideFlags = HideFlags.HideAndDontSave;
             host.AddComponent<CoopSession>();
             host.AddComponent<CoopUI>();
+            host.AddComponent<DebugPanel>();
+            HouseYard.Init();
             host.AddComponent<PlayerSync>();
             host.AddComponent<CoopFlow>();
             host.AddComponent<CoopChat>();
@@ -63,6 +80,7 @@ namespace SanthaiCoop
             host.AddComponent<DisplaySettings>();
             host.AddComponent<MonsterSync>();
             host.AddComponent<MpWorldsRunner>();
+            host.AddComponent<VillagerSync>();
 
             // Patch class by class: if the game changes and one hook can't be found, only that feature is lost.
             var harmony = new HarmonyLib.Harmony(Guid);
