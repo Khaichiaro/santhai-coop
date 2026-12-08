@@ -20,7 +20,7 @@ namespace SanthaiCoop
         public const ulong EchoOwner = 1;
         private static readonly Vector3 EchoOffset = new Vector3(1.6f, 0f, 0f);
 
-        private const float StateInterval = 1f / 20f;
+        private const float StateInterval = 1f / 60f;
         private const float AppearanceCheckInterval = 0.5f;
         private const float AppearanceResendInterval = 10f;
         private const float AvatarTimeout = 4f;
@@ -85,7 +85,7 @@ namespace SanthaiCoop
             foreach (var a in _avatars.Values) a.Destroy();
         }
 
-        private static GameObject LocalPlayer
+        internal static GameObject LocalPlayer
         {
             get
             {
@@ -291,7 +291,7 @@ namespace SanthaiCoop
                 w.Write(sr != null);
                 if (sr != null)
                 {
-                    w.Write(sr.sprite != null ? sr.sprite.name : "");
+                    w.Write(EffectSync.SpriteKey(sr.sprite));
                     w.Write(sr.enabled);
                     Color32 c = sr.color;
                     w.Write(c.r); w.Write(c.g); w.Write(c.b); w.Write(c.a);

@@ -26,7 +26,7 @@ namespace SanthaiCoop
 
         // ------------------------------------------------------------------ monster hits
 
-        internal static void SendMonsterHit(int netId, float damage, bool crit, ulong hitter)
+        internal static void SendMonsterHit(int netId, float damage, bool crit, ulong hitter, bool shown = true)
         {
             var s = S;
             if (s == null || s.Peers.Count == 0) return;
@@ -36,6 +36,7 @@ namespace SanthaiCoop
             w.Write(Mathf.Max(0, Mathf.RoundToInt(damage)));
             w.Write(crit);
             w.Write(hitter);
+            w.Write(shown);
             w.Flush();
             s.SendOwned(ms.ToArray(), reliable: true);
         }
@@ -47,7 +48,9 @@ namespace SanthaiCoop
             int damage = r.ReadInt32();
             bool crit = r.ReadBoolean();
             ulong hitter = r.ReadUInt64();
+            bool shown = r.BaseStream.Position < r.BaseStream.Length ? r.ReadBoolean() : true;
             if (S == null || hitter == S.Me.m_SteamID) return; // our own hit: the game already showed it here
+            if (!shown) return; // the game showed nothing for it there (a helper's small hit): nor here
             var npc = copyOf(netId);
             if (npc != null) PlayHit(npc, damage, crit);
         }
@@ -296,8 +299,9 @@ namespace SanthaiCoop
             if (name != null)
                 foreach (var rb in Object.FindObjectsOfType<Rigidbody2D>())
                     if (rb.name == name && !_before.Contains(rb.gameObject.GetInstanceID()))
-                    { _shots.Add(new Shot { Go = rb.gameObject, Item = item, Range = range }); any = true; }
-            if (!any) SendShot(item, Vector3.zero, Vector2.zero, 0f, 0f, 0f, false); // muzzle flash only
+                    { LiveSync.TrackHelper(rb.gameObject, LiveSync.NameOf(rb.gameObject)); any = true; }
+            // The muzzle flash; the arrow / bullet itself is live on their screens (its flight, where it sticks).
+            SendShot(item, Vector3.zero, Vector2.zero, 0f, 0f, 0f, false);
             _before.Clear();
         }
 
@@ -441,7 +445,17 @@ namespace SanthaiCoop
             [HarmonyPostfix, HarmonyPatch(typeof(SkillManager), nameof(SkillManager.UseSkill))]
             private static void AfterSkill(string key)
             {
-                try { foreach (var go in _castObjs) SendSkill(key, go); }
+                try
+                {
+                    var p = LocalPlayer;
+                    foreach (var go in _castObjs)
+                    {
+                        if (go == null) continue;
+                        bool onBody = p != null && go.transform.parent != null && go.transform.parent == p.transform;
+                        // On the body (buffs): with the figure. Anywhere else: live (it moves, changes, rolls) on their screens.
+                        LiveSync.TrackSkill(go, key, onBody); // on the body: with the figure; anywhere else: in the world
+                    }
+                }
                 catch (System.Exception e) { Plugin.Log.LogWarning($"Skill effect: {e.Message}"); }
                 finally { _casting = null; _castObjs.Clear(); }
             }

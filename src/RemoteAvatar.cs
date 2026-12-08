@@ -331,24 +331,31 @@ namespace SanthaiCoop
                     kv.Value.gameObject.SetActive(false);
         }
 
-        private static Sprite FindSprite(string name)
+        private static Sprite FindSprite(string key)
         {
             if (_sprites == null) RebuildSpriteIndex();
-            if (_sprites.TryGetValue(name, out var s) && s != null) return s;
+            if (_sprites.TryGetValue(key, out var s) && s != null) return s;
             // Sprites load lazily (e.g. an item this player has never seen): rescan, at most every 2 s.
             if (Time.unscaledTime - _spritesBuiltAt > 2f)
             {
                 RebuildSpriteIndex();
-                if (_sprites.TryGetValue(name, out s)) return s;
+                if (_sprites.TryGetValue(key, out s)) return s;
             }
-            return null;
+            // (an older friend: the name alone)
+            int cut = key.IndexOf((char)31);
+            return cut > 0 && _sprites.TryGetValue(key.Substring(0, cut), out s) ? s : null;
         }
 
         private static void RebuildSpriteIndex()
         {
             _sprites = new Dictionary<string, Sprite>();
             foreach (var s in Resources.FindObjectsOfTypeAll<Sprite>())
-                if (s != null && !_sprites.ContainsKey(s.name)) _sprites[s.name] = s;
+            {
+                if (s == null) continue;
+                if (!_sprites.ContainsKey(s.name)) _sprites[s.name] = s;
+                string full = EffectSync.SpriteKey(s); // the same name in another colour: the right one by its sheet
+                if (!_sprites.ContainsKey(full)) _sprites[full] = s;
+            }
             _spritesBuiltAt = Time.unscaledTime;
         }
 

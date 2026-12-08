@@ -44,12 +44,24 @@ namespace SanthaiCoop
             if (player == null) return;
             var pos = go.transform.position;
             float dist = Vector2.Distance(pos, player.transform.position);
-            if (dist > MaxDistance) return;
+            // A skill's own object (the cart, the duel ring, a buff on us, a meteor...): live on everyone's screen for
+            // as long as it lasts, if it is ours (made by our skill / our helper's code).
+            var skill = go.GetComponent<SkillBase>();
+            if (skill != null)
+            {
+                if (dist > 60f || !_seen.Add(go.GetInstanceID())) return;
+                string by = LiveSync.Running > 0 && LiveSync.Suppress == 0 ? null : ByOurPlayer(dist);
+                if (by == null || by.Contains("UseSkill") || by.Contains("MagicAttack") || by.Contains("ThrowObject"))
+                    LiveSync.TrackSkill(go, prefab.name, go.transform.parent != null && go.transform.parent == player.transform);
+                else if (_skipLogged < 80 && _skipNames.Add(prefab.name)) { _skipLogged++; Plugin.Log.LogInfo($"Skill object not sent: {prefab.name} ({by})"); }
+                return;
+            }
+            if (dist > (LiveSync.Running > 0 ? 80f : MaxDistance)) return; // our helpers / skill objects reach further (a star falls from high up)
             if (!_seen.Add(go.GetInstanceID())) return;
             string why = Excluded(go);
             if (why == null && go.GetComponentInChildren<Renderer>(true) == null && !HasLight(go))
                 why = "nothing to see (a sound only: the game plays those as 2D, everyone would hear it at full volume)";
-            if (why == null) why = ByOurPlayer(dist);
+            if (why == null) why = LiveSync.Running > 0 && LiveSync.Suppress == 0 ? null : ByOurPlayer(dist);
             if (why != null)
             {
                 if (_skipLogged < 80 && _skipNames.Add(prefab.name)) { _skipLogged++; Plugin.Log.LogInfo($"Effect not sent: {prefab.name} ({why})"); }
@@ -78,6 +90,9 @@ namespace SanthaiCoop
             if (go.name.StartsWith("Coop_") || go.name.StartsWith("SanthaiCoop")) return "ours";
             if (go.GetComponent<ObjectPlaced>() != null) return "placed object (synced)";
             if (go.GetComponent<FXTextUp>() != null) return "a number / text (sent as text)";
+            if (go.GetComponentInChildren<ResourceHavest>(true) != null) return "a corpse / something to pick (synced)";
+            if (go.GetComponent<Aim>() != null && Santhai.gameData != null && Santhai.gameData.AimObj != null && go.name.StartsWith(Santhai.gameData.AimObj.name))
+                return "a quest marker (each player has their own)";
             if (go.layer == 5 || go.GetComponentInChildren<GUIInteractive>(true) != null) return "our own on-screen prompt / UI";
             if (go.GetComponent<ItemDrop>() != null) return "item (synced)";
             if (go.GetComponentInChildren<CharacterSystem>(true) != null) return "character";
@@ -123,6 +138,8 @@ namespace SanthaiCoop
                 if (n == "NPCCharacter" || n == "AIController" || n.StartsWith("NPC") || n.StartsWith("Monster") || n.StartsWith("Boss"))
                     return "a monster / villager's (" + n + ")";
                 if (PlayerSide(n)) player = true;
+                // a skill's own code (also its delayed parts: coroutines are nested classes of the skill)
+                else if (t.IsSubclassOf(typeof(SkillBase)) || (t.DeclaringType != null && t.DeclaringType.IsSubclassOf(typeof(SkillBase)))) player = true;
                 else if (n == "CharacterSystem" && dist <= 4f) player = true;
             }
             return player ? null : "not from our player (" + Top(st) + ")";
@@ -248,8 +265,17 @@ namespace SanthaiCoop
             w.Flush();
             s.SendOwned(ms.ToArray(), reliable: true);
             go.AddComponent<EffectTracker>().Id = id;
-            if (!onPlayer) _moving.Add((go, id, t.position, t.eulerAngles.z, t.lossyScale.x));
+            LiveSync.TrackEffect(go, id, onPlayer); // where it goes and how it changes (lights fading...), every frame
             if (_logged < 40) { _logged++; Plugin.Log.LogInfo($"Effect shown to the others: {prefab.name}{(onPlayer ? " (on us)" : "")}"); }
+        }
+
+        /// <summary>Our copy of a friend's effect (null if none).</summary>
+        internal static GameObject CopyOf(ulong owner, int id) => _copies.TryGetValue((owner, id), out var c) ? c.go : null;
+
+        /// <summary>A copy followed live: it lasts as long as theirs (its goodbye message removes it), not a fixed time.</summary>
+        internal static void KeepLive(ulong owner, int id)
+        {
+            if (_copies.TryGetValue((owner, id), out var c) && c.go != null) _copies[(owner, id)] = (c.go, Time.unscaledTime + 600f);
         }
 
         internal static void Gone(int id)
@@ -332,7 +358,7 @@ namespace SanthaiCoop
             catch (System.Exception e) { Plugin.Log.LogWarning($"Effect: {e.Message}"); }
         }
 
-        private static GameObject MakeCopy(GameObject prefab, Vector3 pos, Quaternion rot, Vector3 scale, Transform parent, uint playing, bool local = false)
+        internal static GameObject MakeCopy(GameObject prefab, Vector3 pos, Quaternion rot, Vector3 scale, Transform parent, uint playing, bool local = false)
         {
             var staging = new GameObject("SanthaiCoop.Staging");
             staging.SetActive(false);
@@ -393,7 +419,7 @@ namespace SanthaiCoop
         private static Dictionary<string, List<GameObject>> _prefabs;
         private static float _prefabsAt = -999f;
 
-        private static GameObject FindPrefab(string name, int children)
+        internal static GameObject FindPrefab(string name, int children)
         {
             if (_prefabs == null || (!_prefabs.ContainsKey(name) && Time.unscaledTime - _prefabsAt > 5f))
             {
@@ -427,7 +453,7 @@ namespace SanthaiCoop
             var pos = at ?? player.transform.position;
             if (Vector2.Distance(pos, player.transform.position) > MaxDistance * 2f) return;
             if (_soundAt.TryGetValue(clip.name, out float last) && Time.unscaledTime - last < 0.05f) return;
-            if (ByOurPlayer(0f, sound: true) != null) return;
+            if (!(LiveSync.Running > 0 && LiveSync.Suppress == 0) && ByOurPlayer(0f, sound: true) != null) return;
             _soundAt[clip.name] = Time.unscaledTime;
             var s = S;
             using var w = Protocol.BeginOwned(MsgType.EffectSound, s.Me.m_SteamID, out var ms);
@@ -471,16 +497,35 @@ namespace SanthaiCoop
         private static Dictionary<string, Sprite> _spriteIdx;
         private static float _spritesAt = -999f;
 
-        private static Sprite FindSprite(string name)
+        /// <summary>
+        /// A picture's name plus the sheet it is cut from: the game has several pictures with one name (the same
+        /// bag in another colour), the name alone picked whichever came first.
+        /// </summary>
+        internal static string SpriteKey(Sprite sp) =>
+            sp == null ? "" : sp.texture != null ? sp.name + (char)31 + sp.texture.name : sp.name;
+
+        internal static Sprite FindSprite(string key)
         {
-            if (_spriteIdx == null || (!_spriteIdx.ContainsKey(name) && Time.unscaledTime - _spritesAt > 5f))
+            if (string.IsNullOrEmpty(key)) return null;
+            if (_spriteIdx == null || (!_spriteIdx.ContainsKey(key) && Time.unscaledTime - _spritesAt > 5f))
             {
                 _spriteIdx = new Dictionary<string, Sprite>();
-                foreach (var sp in Resources.FindObjectsOfTypeAll<Sprite>()) if (sp != null && !_spriteIdx.ContainsKey(sp.name)) _spriteIdx[sp.name] = sp;
+                foreach (var sp in Resources.FindObjectsOfTypeAll<Sprite>())
+                {
+                    if (sp == null) continue;
+                    if (!_spriteIdx.ContainsKey(sp.name)) _spriteIdx[sp.name] = sp;
+                    string full = SpriteKey(sp);
+                    if (!_spriteIdx.ContainsKey(full)) _spriteIdx[full] = sp;
+                }
                 _spritesAt = Time.unscaledTime;
             }
-            return _spriteIdx.TryGetValue(name, out var s) ? s : null;
+            if (_spriteIdx.TryGetValue(key, out var s)) return s;
+            int cut = key.IndexOf((char)31);
+            return cut > 0 && _spriteIdx.TryGetValue(key.Substring(0, cut), out s) ? s : null;
         }
+
+        /// <summary>The name part of a picture key (to compare with what a renderer shows).</summary>
+        internal static bool SameSprite(Sprite sp, string key) => sp == null ? string.IsNullOrEmpty(key) : SpriteKey(sp) == key || sp.name == key;
 
         private static AudioClip FindClip(string name)
         {

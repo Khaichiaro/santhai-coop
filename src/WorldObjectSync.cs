@@ -304,12 +304,13 @@ namespace SanthaiCoop
             CoopSession.Instance.SendOwned(ms.ToArray(), reliable: true);
         }
 
-        internal static void AnnounceHit(DamageManager dm, float amount, DamagesType type)
+        internal static void AnnounceHit(DamageManager dm, float amount, DamagesType type, bool shown = true)
         {
             if (Applying || ApplyingHit || !Active || !IsWorldObject(dm) || amount <= 0f) return;
             using var w = Begin(MsgType.ObjHit, dm, out var ms);
             w.Write(amount);
             w.Write((int)type);
+            w.Write(shown);
             w.Flush();
             CoopSession.Instance.SendOwned(ms.ToArray(), reliable: true);
         }
@@ -329,7 +330,7 @@ namespace SanthaiCoop
                 var target = Find(uid, key, pos);
                 if (target == null) return;
 
-                if ((MsgType)data[0] == MsgType.ObjHit) ReplayHit(target, r.ReadSingle(), (DamagesType)r.ReadInt32());
+                if ((MsgType)data[0] == MsgType.ObjHit) { float a = r.ReadSingle(); var ty = (DamagesType)r.ReadInt32(); bool sh = r.BaseStream.Position < r.BaseStream.Length ? r.ReadBoolean() : true; ReplayHit(target, a, ty, sh); }
                 else Destroy(target, FallId(uid, key, pos));
             }
             catch (System.Exception e) { Plugin.Log.LogWarning($"Object sync: {e.Message}"); }
@@ -351,7 +352,7 @@ namespace SanthaiCoop
         }
 
         /// <summary>Someone else's hit, through the game's damage code: effect, number, sound, shake.</summary>
-        private static void ReplayHit(DamageManager target, float amount, DamagesType type)
+        private static void ReplayHit(DamageManager target, float amount, DamagesType type, bool shown = true)
         {
             var pkg = new DamagePackage
             {
@@ -359,7 +360,7 @@ namespace SanthaiCoop
                 MinimumDamage = amount,
                 PureDamage = true,
                 Type = type,
-                ActionAfterHit = true,
+                ActionAfterHit = shown, // a number / shake only where the hitter's game showed one
                 Team = -1,
             };
             ApplyingHit = true;
@@ -463,7 +464,7 @@ namespace SanthaiCoop
         private static void StreamFalls()
         {
             if (_falls.Count == 0 || Time.unscaledTime < _nextFall) return;
-            _nextFall = Time.unscaledTime + 0.1f;
+            _nextFall = Time.unscaledTime + 1f / 60f;
             var s = CoopSession.Instance;
             for (int i = _falls.Count - 1; i >= 0; i--)
             {
@@ -541,6 +542,43 @@ namespace SanthaiCoop
             if (done != null) foreach (var d in done) _fallCopies.Remove(d);
         }
 
+        /// <summary>
+        /// A shared monster's remains (the corpse thrown by the blow): where the map's controller's lands, everyone's
+        /// lands - the controller streams its pieces, the others' copies follow them (like a felled tree).
+        /// </summary>
+        [HarmonyPatch]
+        private static class MonsterRemainsPatches
+        {
+            [HarmonyPrefix, HarmonyPatch(typeof(DamageManager), nameof(DamageManager.Dead), typeof(bool))]
+            private static void Before(DamageManager __instance, out (HashSet<int> before, string id, Vector3 at, bool lead) __state)
+            {
+                __state = default;
+                try
+                {
+                    if (!CoopFlow.InSharedWorld || !(__instance is NPCCharacter npc) || !npc.IsAlive) return;
+                    var pup = npc.GetComponent<MonsterPuppet>();
+                    int netId = pup != null ? pup.NetId : (MonsterSync.Instance != null ? MonsterSync.Instance.NetIdOf(npc) : 0);
+                    if (netId == 0) return;
+                    __state = (Remains(npc), "mon|" + HomeMaps.Current + "|" + netId, npc.transform.position, pup == null);
+                }
+                catch { }
+            }
+
+            [HarmonyPostfix, HarmonyPatch(typeof(DamageManager), nameof(DamageManager.Dead), typeof(bool))]
+            private static void After(DamageManager __instance, (HashSet<int> before, string id, Vector3 at, bool lead) __state)
+            {
+                if (__state.before == null || __instance == null) return;
+                try
+                {
+                    var t = NewRemains(__instance, __state.before, __state.at);
+                    if (t == null) return;
+                    if (__state.lead) _falls.Add((t, __state.id, HomeMaps.Current, Time.unscaledTime + 8f));
+                    else AddFallCopy(__state.id, t);
+                }
+                catch (System.Exception e) { Plugin.Log.LogWarning($"Monster remains: {e.Message}"); }
+            }
+        }
+
         [HarmonyPatch]
         private static class BreakingPatches
         {
@@ -601,7 +639,7 @@ namespace SanthaiCoop
                 {
                     if (dm == null || !IsWorldObject(__instance)) return;
                     float lost = __state - __instance.HealthPoint;
-                    if (lost > 0f) AnnounceHit(__instance, lost, dm.Type);
+                    if (lost > 0f) AnnounceHit(__instance, lost, dm.Type, dm.ActionAfterHit);
                 }
                 catch (System.Exception e) { Plugin.Log.LogWarning($"Object sync: {e.Message}"); }
             }

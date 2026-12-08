@@ -32,6 +32,7 @@ namespace SanthaiCoop
             public int Face;
             public float Speed;
             public int Hash;
+            public int Pending, PendingSeen; // a new pose only once it stays (the controller's may flick between two)
             public float LastSeen;
         }
 
@@ -62,6 +63,7 @@ namespace SanthaiCoop
         private static string NotVillager(NPCCharacter n)
         {
             if (n == null || n.IsPlayer || string.IsNullOrEmpty(n.NPCKey)) return "not an npc";
+            if (n.transform.root.name.StartsWith("SanthaiCoop")) return "a co-op copy";
             if (MonsterSync.IsCreature(n)) return "a monster";
             if (n.IsPet && n.Team != 0) return "a player's pet"; // map animals (chickens) are team 0
             var ai = n.GetComponent<AIController>();
@@ -200,9 +202,14 @@ namespace SanthaiCoop
                     var anim = f.Npc.animator;
                     if (anim != null && hash != 0 && hash != f.Hash && anim.isActiveAndEnabled && anim.HasState(0, hash))
                     {
-                        f.Hash = hash;
-                        anim.Play(hash, 0, time);
+                        if (hash != f.Pending) { f.Pending = hash; f.PendingSeen = 1; } else f.PendingSeen++;
+                        if (f.PendingSeen >= 2)
+                        {
+                            f.Hash = hash;
+                            if (anim.GetCurrentAnimatorStateInfo(0).fullPathHash != hash) anim.Play(hash, 0, time);
+                        }
                     }
+                    else f.Pending = 0;
                 }
             }
             catch (System.Exception e) { Plugin.Log.LogWarning($"Villager sync: {e.Message}"); }

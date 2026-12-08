@@ -114,6 +114,22 @@ namespace SanthaiCoop
             {
                 using var r = Protocol.OpenPayload(data);
                 string scene = r.ReadString();
+                if ((MsgType)data[0] == MsgType.ItemList)
+                {
+                    // the host's full list for this map: items only we have here (from an old drop that never got
+                    // to the host) aren't anyone else's: they go, everyone sees the same ground
+                    var keep = new HashSet<string>(); int n = r.ReadInt32();
+                    for (int i = 0; i < n; i++) keep.Add(r.ReadString());
+                    if (!CoopFlow.InSharedWorld || scene != SceneName) return;
+                    int gone = 0;
+                    foreach (var d in Object.FindObjectsOfType<ItemDrop>())
+                    {
+                        if (d == null || string.IsNullOrEmpty(d.ItemUID) || keep.Contains(d.ItemUID) || _settling.Exists(x => x.d == d) || _toAnnounce.Contains(d)) continue;
+                        d.IsPickAble = false; Object.Destroy(d.gameObject); gone++;
+                    }
+                    Plugin.Log.LogInfo($"Ground items in {scene}: {n} from the host" + (gone > 0 ? $", {gone} only we had removed." : "."));
+                    return;
+                }
                 string uid = r.ReadString();
                 if ((MsgType)data[0] == MsgType.ItemMove || (MsgType)data[0] == MsgType.ItemRest)
                 {
@@ -179,7 +195,7 @@ namespace SanthaiCoop
         private static void StreamFlights()
         {
             if (_settling.Count == 0 || Time.unscaledTime < _nextStream) return;
-            _nextStream = Time.unscaledTime + 0.1f;
+            _nextStream = Time.unscaledTime + 1f / 60f;
             for (int i = _settling.Count - 1; i >= 0; i--)
             {
                 var (d, since) = _settling[i];
@@ -251,7 +267,8 @@ namespace SanthaiCoop
                 using var r = new BinaryReader(new MemoryStream(data, 1, data.Length - 1));
                 string scene = r.ReadString();
                 if (CoopFlow.InSharedWorld && scene == SceneName) RefreshFromLive();
-                if (!_maps.TryGetValue(scene, out var map)) return;
+                _maps.TryGetValue(scene, out var map);
+                map ??= new Dictionary<string, Rec>();
                 Prune(map);
                 foreach (var kv in map)
                 {
@@ -267,6 +284,16 @@ namespace SanthaiCoop
                     var bytes = ms.ToArray();
                     SteamTransport.Send(from, bytes, bytes.Length, reliable: true);
                 }
+                // ...and that this is all there is: whatever else they have lying there is only on their screen
+                using (var w = Protocol.BeginOwned(MsgType.ItemList, S.Me.m_SteamID, out var ms))
+                {
+                    w.Write(scene); w.Write(map.Count);
+                    foreach (var k in map.Keys) w.Write(k);
+                    w.Flush();
+                    var bytes = ms.ToArray();
+                    SteamTransport.Send(from, bytes, bytes.Length, reliable: true);
+                }
+                Plugin.Log.LogInfo($"Ground items in {scene}: {map.Count} sent to {S.NameOf(from)}.");
             }
             catch (System.Exception e) { Plugin.Log.LogWarning($"Ground items (ask): {e.Message}"); }
         }

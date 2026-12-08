@@ -122,6 +122,20 @@ namespace SanthaiCoop
         RainCall = 76,
         /// <summary>Player-owned, reliable: Magic Fertilizer on a crop (map, x, y, value, set time, duration).</summary>
         FertGive = 77,
+        /// <summary>Player-owned, unreliable: our skill helpers here (map, count, then id, name, double, x, y, z, scale x, anim hash, time).</summary>
+        SummonState = 78,
+        /// <summary>Player-owned, reliable: what one of our skill helpers looks like (map, id, look).</summary>
+        SummonLook = 79,
+        /// <summary>Player-owned, reliable: we bumped into someone's cart (owner, id, direction): their real cart is pushed.</summary>
+        LivePush = 80,
+        /// <summary>Player-owned, reliable: one of our live objects is gone (kind, id).</summary>
+        LiveGone = 81,
+        /// <summary>Player-owned, reliable: "Swap" on the controller's monster (controller, map, net id).</summary>
+        MonsterWarp = 82,
+        /// <summary>Player-owned, reliable: a monster here hit someone's helper (owner, id, damage, pure, crit).</summary>
+        LiveHit = 83,
+        /// <summary>Host-owned, reliable, to one friend: every item lying in a map (scene, count, ids).</summary>
+        ItemList = 84,
     }
 
     internal static class Protocol
@@ -171,10 +185,11 @@ namespace SanthaiCoop
             type == MsgType.EffectSpawn || type == MsgType.EffectGone || type == MsgType.EffectMove || type == MsgType.EffectSound ||
             type == MsgType.EffectText || type == MsgType.EffectSpeech ||
             type == MsgType.PickState || type == MsgType.PickFull || type == MsgType.MonsterAct || type == MsgType.ObjFall ||
-            type == MsgType.RainCall || type == MsgType.FertGive;
+            type == MsgType.RainCall || type == MsgType.FertGive || type == MsgType.SummonState || type == MsgType.SummonLook || type == MsgType.LivePush ||
+            type == MsgType.LiveGone || type == MsgType.MonsterWarp || type == MsgType.LiveHit || type == MsgType.ItemList;
 
         public static bool IsReliable(MsgType type) =>
-            type != MsgType.PlayerState && type != MsgType.MonsterState && type != MsgType.VillagerState && type != MsgType.BuffBoxes && type != MsgType.ItemMove && type != MsgType.EffectMove && type != MsgType.EffectSound && type != MsgType.ObjFall;
+            type != MsgType.PlayerState && type != MsgType.MonsterState && type != MsgType.VillagerState && type != MsgType.BuffBoxes && type != MsgType.ItemMove && type != MsgType.EffectMove && type != MsgType.EffectSound && type != MsgType.ObjFall && type != MsgType.SummonState;
 
         public static byte[] WorldState(long gameTime, bool raining, float rainLeft, bool allowCommands)
         {

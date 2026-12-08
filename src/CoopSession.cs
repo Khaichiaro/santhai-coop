@@ -590,7 +590,8 @@ namespace SanthaiCoop
                 case MsgType.ItemSpawn:
                 case MsgType.ItemMove:
                 case MsgType.ItemRest:
-                case MsgType.ItemTaken: GroundItemSync.Receive(owner, data); break;
+                case MsgType.ItemTaken:
+                case MsgType.ItemList: GroundItemSync.Receive(owner, data); break;
                 case MsgType.ObjDestroyed:
                 case MsgType.ObjHit: WorldObjectSync.Receive(owner, data); break;
                 case MsgType.MonsterState:
@@ -612,6 +613,12 @@ namespace SanthaiCoop
                 case MsgType.ObjFall: WorldObjectSync.ReceiveFall(owner, data); break;
                 case MsgType.RainCall:
                 case MsgType.FertGive: FarmSkills.Receive(owner, data); break;
+                case MsgType.SummonState: LiveSync.ReceiveState(owner, data); break;
+                case MsgType.SummonLook: LiveSync.ReceiveFull(owner, data); break;
+                case MsgType.LivePush: LiveSync.ReceivePush(owner, data); break;
+                case MsgType.LiveGone: LiveSync.ReceiveGone(owner, data); break;
+                case MsgType.LiveHit: LiveSync.ReceiveHit(owner, data); break;
+                case MsgType.MonsterWarp: MonsterSync.Instance?.OnWarpRequest(owner, data); break;
                 case MsgType.MonsterHit: MonsterSync.Instance?.OnRemoteHit(owner, data); break;
                 case MsgType.MonsterAttack: PlayerProxies.Receive(owner, data); break;
                 case MsgType.PlacedAdd:

@@ -52,7 +52,8 @@ namespace SanthaiCoop
                 _windowFrom = Time.unscaledTime; _presses = 0; _windowPos = p.transform.position;
             }
             if (Input.anyKeyDown) _presses++;
-            bool stuck = _presses >= 10 && Vector2.Distance(p.transform.position, _windowPos) < 0.05f;
+            bool busy = Santhai.HUD != null && (Safe(() => Santhai.HUD.IsFishingGUI()) == "True" || Safe(() => Santhai.HUD.IsDialogOpenned()) == "True");
+            bool stuck = !busy && _presses >= 10 && Vector2.Distance(p.transform.position, _windowPos) < 0.05f; // (fishing / a window open: standing still is normal)
             if ((stuck || hotkey) && Time.unscaledTime - _lastDump > 30f)
             {
                 _lastDump = Time.unscaledTime;
