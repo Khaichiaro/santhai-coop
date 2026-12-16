@@ -712,6 +712,8 @@ namespace SanthaiCoop
             foreach (var a in go.GetComponentsInChildren<Animator>(true)) { a.fireEvents = false; a.enabled = true; }
             if (!c.Body && go.GetComponent<LiveTarget>() == null) foreach (var t in go.GetComponentsInChildren<Transform>(true)) t.gameObject.tag = "Untagged";
             c.Rb = go.GetComponent<Rigidbody2D>();
+            // someone's pet / follower ("name|KIND"): whose it is above its head, a person's hair in their colour
+            if (c.Kind == Kind.Helper && c.Name != null && c.Name.IndexOf('|') > 0) OwnerTag.Put(go, owner);
             if (c.Body)
             {
                 var relay = go.AddComponent<PushRelay>();
@@ -750,16 +752,11 @@ namespace SanthaiCoop
                 }
                 foreach (var j in go.GetComponentsInChildren<Joint2D>(true)) Object.DestroyImmediate(j);
                 foreach (var rb in go.GetComponentsInChildren<Rigidbody2D>(true)) { rb.bodyType = RigidbodyType2D.Kinematic; rb.velocity = Vector2.zero; }
-                // A person of the world with someone: still there to talk to (our own quests with them go on); they
-                // don't think or walk here (their owner's machine moves them).
-                var person = go.GetComponent<NPCCharacter>();
-                if (person != null && StaySync.IsTalkKind(person))
-                {
-                    person.enabled = true;
-                    foreach (var tr in go.GetComponentsInChildren<InteractiveTrigger>(true)) tr.enabled = true;
-                }
                 var cs = go.GetComponent<CharacterSystem>();
                 if (cs != null) cs.IsAlive = true;
+                // never into anyone's save (the game's save reads every NPC here; this one never started: it broke saving)
+                var asNpc = go.GetComponent<NPCCharacter>();
+                if (asNpc != null) asNpc.CanSaveData = false;
                 var tag = go.AddComponent<LiveTarget>();
                 tag.Owner = owner; tag.Id = id;
                 go.transform.SetParent(null, false);

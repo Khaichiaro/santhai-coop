@@ -7,41 +7,45 @@ using UnityEngine.SceneManagement;
 namespace SanthaiCoop
 {
     /// <summary>
-    /// Pets and followers a player left to stay in a map (the game's follower list with a map name instead of
-    /// "Following") belong to that map from then on, for everyone:
-    ///  - every player tells the others where theirs stay (kind, name, map, last spot);
-    ///  - whoever runs a map keeps the other players' stayers there as real NPCs (its own game makes its own), so they
-    ///    are there even when their owner is away; the villager sync shows them to everyone in the map, and anyone may
-    ///    pet / talk to them like a villager;
-    ///  - while they follow their owner they are only the owner's (shown live, nobody else can touch them).
+    /// Pets and followers (the game's follower list) in a shared world. Everyone has their own: a person one can get
+    /// to follow after quests (Chef J...) can be with several players at once; whoever hasn't got them yet still meets
+    /// them in the village as usual. Story people and the rest of the map are shared as always.
+    ///  - Following their owner: shown live to the others (see LiveSync), with the owner's name above and their hair
+    ///    in the owner's colour, so two of the same person are told apart. Nobody else can touch them.
+    ///  - Left to stay in a map: they stay there for everyone (whoever runs the map keeps the others' ones as real
+    ///    NPCs), anyone may pet / talk to / feed them, but only their owner can call them.
     /// </summary>
     internal static class StaySync
     {
         private class Entry { public ulong Owner; public string Uid, Key, Name, Map; public Vector2 Pos; public bool Following => Map == "Following"; }
 
-        private static readonly HashSet<string> Animals = new HashSet<string> { "COW", "CHICK", "KIDCHICK", "FPIG", "FPIGKID", "BUFFALO" };
-
-        /// <summary>A person of the world (a villager one can get to follow, after quests): only one of them in the world.</summary>
-        internal static bool IsUniqueVillager(NPCCharacter n)
+        /// <summary>Another player has one of this kind with them or staying somewhere (our own one of the map stays).</summary>
+        internal static bool OtherHasKind(string key)
         {
-            if (n == null || n.IsPet || n.CanFarm || n.IsPlayer || string.IsNullOrEmpty(n.NPCKey) || Animals.Contains(n.NPCKey)) return false;
-            if (n.Team == 4 || n.tag == "Enemy" || n.GetComponent<AIController>() == null) return false;
-            return n.tag == "NPC" || n.tag == "Interactable";
+            foreach (var e in _all.Values) if (e.Owner != Me && e.Key == key) return true;
+            return false;
         }
 
-        /// <summary>Kinds that are people placed in the maps (not made by the follower system): one of each in the world.</summary>
-        private static readonly HashSet<string> NativeKinds = new HashSet<string>();
-
-        /// <summary>A copy of someone's follower of this kind may be talked to (quests with that person go on).</summary>
-        internal static bool IsTalkKind(NPCCharacter n) => n != null && (NativeKinds.Contains(n.NPCKey) || IsUniqueVillager(n));
-
-        private static bool IsNative(NPCCharacter n) => n != null && !n.name.Contains("(Clone)") && n.gameObject.scene.IsValid();
-
-        /// <summary>Someone else has this person with them / staying somewhere (its owner), 0 if nobody.</summary>
-        internal static ulong ClaimedBy(string key)
+        /// <summary>Whose stayer this is (0 = not a stayer).</summary>
+        internal static ulong StayOwner(NPCCharacter n)
         {
-            foreach (var e in _all.Values) if (e.Owner != Me && e.Key == key) return e.Owner;
-            return 0;
+            if (n == null) return 0;
+            var c = n.GetComponent<StayCopy>();
+            if (c != null) return c.Owner;
+            var tag = n.GetComponent<OwnerTag>();
+            if (tag != null) return tag.Owner;
+            return IsOwnStay(n) ? Me : 0;
+        }
+
+        private static bool IsOwnStay(NPCCharacter n)
+        {
+            if (n == null || !CoopFlow.InSharedWorld) return false;
+            var nm = Santhai.npcManger;
+            if (nm != null && nm.FollowerList != null)
+                foreach (var f in nm.FollowerList)
+                    if (f != null && (string.IsNullOrEmpty(n.UID) ? string.IsNullOrEmpty(f.UID) && f.NPCKey == n.NPCKey : f.UID == n.UID))
+                        return f.SceneStay != "Following" && !string.IsNullOrEmpty(f.SceneStay);
+            return false;
         }
 
         private static readonly Dictionary<string, Entry> _all = new Dictionary<string, Entry>(); // uid -> entry
@@ -52,17 +56,7 @@ namespace SanthaiCoop
         private static ulong Me => S != null ? S.Me.m_SteamID : 0;
 
         /// <summary>A stayer here (ours by the game, or one we keep for another player): shared like a villager.</summary>
-        internal static bool IsStay(NPCCharacter n)
-        {
-            if (n == null) return false;
-            if (n.GetComponent<StayCopy>() != null) return true;
-            if (string.IsNullOrEmpty(n.UID) || !CoopFlow.InSharedWorld) return false;
-            var nm = Santhai.npcManger;
-            if (nm != null && nm.FollowerList != null)
-                foreach (var f in nm.FollowerList)
-                    if (f != null && f.UID == n.UID) return f.SceneStay != "Following" && !string.IsNullOrEmpty(f.SceneStay);
-            return false;
-        }
+        internal static bool IsStay(NPCCharacter n) => n != null && (n.GetComponent<StayCopy>() != null || IsOwnStay(n));
 
         /// <summary>The map id a follower's scene name stands for (a house map: its owner's copy).</summary>
         private static string MapOf(string scene, ulong owner)
@@ -81,13 +75,15 @@ namespace SanthaiCoop
             if (s == null || nm == null || nm.FollowerList == null || !CoopFlow.InSharedWorld || Santhai.IsLoadingScene) return;
             // where ours stand now (if we are in their map)
             foreach (var n in Object.FindObjectsOfType<NPCCharacter>())
-                if (n != null && !string.IsNullOrEmpty(n.UID) && n.GetComponent<StayCopy>() == null) _lastPos[n.UID] = n.transform.position;
+                if (n != null && n.GetComponent<StayCopy>() == null && n.GetComponent<LiveTarget>() == null && !string.IsNullOrEmpty(n.NPCKey))
+                    _lastPos[string.IsNullOrEmpty(n.UID) ? "KEY:" + n.NPCKey : n.UID] = n.transform.position;
             var list = new List<Entry>();
             foreach (var f in nm.FollowerList)
             {
-                if (f == null || string.IsNullOrEmpty(f.UID) || string.IsNullOrEmpty(f.SceneStay)) continue;
-                _lastPos.TryGetValue(f.UID, out var pos);
-                list.Add(new Entry { Owner = Me, Uid = f.UID, Key = f.NPCKey, Name = f.Name ?? "", Map = f.SceneStay == "Following" ? "Following" : MapOf(f.SceneStay, Me), Pos = pos });
+                if (f == null || string.IsNullOrEmpty(f.SceneStay)) continue;
+                string uid = string.IsNullOrEmpty(f.UID) ? "KEY:" + f.NPCKey : f.UID; // (a person placed in a map may have none)
+                _lastPos.TryGetValue(uid, out var pos);
+                list.Add(new Entry { Owner = Me, Uid = uid, Key = f.NPCKey, Name = f.Name ?? "", Map = f.SceneStay == "Following" ? "Following" : MapOf(f.SceneStay, Me), Pos = pos });
             }
             var sig = new System.Text.StringBuilder();
             foreach (var e in list) sig.Append(e.Uid).Append(e.Map).Append(e.Following ? 0 : Mathf.RoundToInt(e.Pos.x)).Append(e.Following ? 0 : Mathf.RoundToInt(e.Pos.y)).Append(';');
@@ -121,7 +117,14 @@ namespace SanthaiCoop
                 for (int i = 0; i < n; i++)
                     list.Add(new Entry { Owner = owner, Uid = r.ReadString(), Key = r.ReadString(), Name = r.ReadString(), Map = r.ReadString(), Pos = new Vector2(r.ReadSingle(), r.ReadSingle()) });
                 Remember(owner, list);
-                if (CoopFlow.InSharedWorld && !Santhai.IsLoadingScene) HideTaken(); // at once: never two of one person
+                var sig = new System.Text.StringBuilder();
+                foreach (var e in list) if (!e.Following) sig.Append(e.Key).Append('@').Append(e.Map).Append(' ');
+                string sg = sig.ToString();
+                if (!_heardSig.TryGetValue(owner, out var was) || was != sg)
+                {
+                    _heardSig[owner] = sg;
+                    Plugin.Log.LogInfo($"{S?.NameOf(new Steamworks.CSteamID(owner))}'s pets / followers left in maps: {(sg.Length > 0 ? sg : "(none)")}");
+                }
             }
             catch (System.Exception e) { Plugin.Log.LogWarning($"Stayers: {e.Message}"); }
         }
@@ -129,6 +132,8 @@ namespace SanthaiCoop
         // ------------------------------------------------------------------ the map's runner keeps the others' stayers
 
         private static readonly Dictionary<string, NPCCharacter> _kept = new Dictionary<string, NPCCharacter>();
+        private static readonly Dictionary<ulong, string> _heardSig = new Dictionary<ulong, string>();
+        private static readonly HashSet<string> _noPrefabLogged = new HashSet<string>();
         private static int _keptScene = -1;
 
         private static void Keep()
@@ -150,130 +155,148 @@ namespace SanthaiCoop
                 if (_kept.ContainsKey(uid)) continue;
                 var e = _all[uid];
                 var prefab = Santhai.npcManger != null ? Santhai.npcManger.FindNPCObjectResourceByKey(e.Key) : null;
-                if (prefab == null) continue;
+                if (prefab == null) { var t = GameTemplates.Find(e.Key); if (t != null) prefab = t.GetComponent<NPCCharacter>(); }
+                if (prefab == null) { if (_noPrefabLogged.Add(e.Key)) Plugin.Log.LogInfo($"Can't keep {e.Key} here: no prefab of it on this machine."); continue; }
                 Vector3 at = e.Pos != Vector2.zero ? (Vector3)e.Pos : (Santhai.playerManager != null && Santhai.playerManager.Player != null ? Santhai.playerManager.Player.transform.position : Vector3.zero);
                 var npc = Object.Instantiate(prefab, at, Quaternion.identity);
                 npc.UID = e.Uid; npc.Name = e.Name; npc.SceneStay = SceneManager.GetActiveScene().name;
                 npc.CanSaveData = false; // never into our own save
                 var tag = npc.gameObject.AddComponent<StayCopy>();
                 tag.Owner = e.Owner; tag.Uid = e.Uid;
+                OwnerTag.Put(npc.gameObject, e.Owner);
                 _kept[uid] = npc;
                 Plugin.Log.LogInfo($"Keeping {S?.NameOf(new Steamworks.CSteamID(e.Owner))}'s {e.Key} '{e.Name}' in {map} (left here by them).");
             }
         }
 
-        // ------------------------------------------------------------------ one of each person in the world
-
-        private static readonly List<GameObject> _hiddenNatives = new List<GameObject>();
-        private static int _hideScene = -1;
-
-        /// <summary>Someone else has this person (following them / staying where they left them): ours of the map goes.</summary>
-        private static void HideTaken()
+        /// <summary>Our own stayers here get our name and colour too (everyone sees the same).</summary>
+        private static void TagOwn()
         {
             var scene = SceneManager.GetActiveScene();
-            if (scene.handle != _hideScene) { _hideScene = scene.handle; _hiddenNatives.Clear(); }
-            // back what is free again
-            for (int i = _hiddenNatives.Count - 1; i >= 0; i--)
-            {
-                var go = _hiddenNatives[i];
-                if (go == null) { _hiddenNatives.RemoveAt(i); continue; }
-                var n = go.GetComponent<NPCCharacter>();
-                if (n == null || ClaimedBy(n.NPCKey) == 0) { go.SetActive(true); _hiddenNatives.RemoveAt(i); }
-            }
             foreach (var n in Object.FindObjectsOfType<NPCCharacter>())
-            {
-                if (n == null || n.gameObject.scene != scene || string.IsNullOrEmpty(n.NPCKey) || n.tag == "Enemy" || n.Team == 4) continue;
-                // a person placed in this map (the map's own one), not one made by the follower system (farm animals...)
-                if (!IsNative(n)) continue;
-                NativeKinds.Add(n.NPCKey);
-                if (n.GetComponent<StayCopy>() != null || n.GetComponent<LiveTarget>() != null || n.GetComponent<MonsterPuppet>() != null || n.transform.root.name.StartsWith("SanthaiCoop")) continue;
-                if (IsMineFollower(n)) continue;
-                ulong by = ClaimedBy(n.NPCKey);
-                if (by == 0) continue;
-                n.gameObject.SetActive(false);
-                _hiddenNatives.Add(n.gameObject);
-                Plugin.Log.LogInfo($"'{n.NPCKey}' is with {S?.NameOf(new Steamworks.CSteamID(by))}: ours of this map hidden (one of each in the world).");
-            }
-        }
-
-        private static bool IsMineFollower(NPCCharacter n)
-        {
-            var nm = Santhai.npcManger;
-            if (nm == null || nm.FollowerList == null || string.IsNullOrEmpty(n.UID)) return false;
-            foreach (var f in nm.FollowerList) if (f != null && f.UID == n.UID) return true;
-            return false;
-        }
-
-        /// <summary>We called someone who was with another player (both of us got that far in their quests): ours now.</summary>
-        internal static void TakeOver(string key)
-        {
-            var s = S;
-            if (s == null || s.Peers.Count == 0) return;
-            using var w = Protocol.BeginOwned(MsgType.NpcTake, s.Me.m_SteamID, out var ms);
-            w.Write(key);
-            w.Flush();
-            s.SendOwned(ms.ToArray(), reliable: true);
-            Plugin.Log.LogInfo($"'{key}' comes with us now (taken over from {S.NameOf(new Steamworks.CSteamID(ClaimedBy(key)))}).");
-        }
-
-        internal static void ReceiveTake(ulong from, byte[] data)
-        {
-            try
-            {
-                using var r = Protocol.OpenPayload(data);
-                string key = r.ReadString();
-                var nm = Santhai.npcManger;
-                if (nm == null || nm.FollowerList == null) return;
-                string uid = null;
-                foreach (var f in nm.FollowerList) if (f != null && f.NPCKey == key) { uid = f.UID; break; }
-                if (uid == null) return;
-                nm.RemoveFollowing(key); // the game's own: out of our list, back to their own life
-                foreach (var n in Object.FindObjectsOfType<NPCCharacter>()) if (n != null && n.UID == uid) Object.Destroy(n.gameObject);
-                _sentSig = null; // tell everyone right away
-                Plugin.Log.LogInfo($"'{key}' went with {S?.NameOf(new Steamworks.CSteamID(from))} (they called them).");
-                Santhai.AddActionText($"{key} ไปกับ {S?.NameOf(new Steamworks.CSteamID(from))} แล้ว", Santhai.gameData != null ? Santhai.gameData.WarningIcon : null, "npctake", 5f, permanence: false);
-            }
-            catch (System.Exception e) { Plugin.Log.LogWarning($"NPC take: {e.Message}"); }
+                if (n != null && n.gameObject.scene == scene && n.GetComponent<OwnerTag>() == null && IsOwnStay(n)) OwnerTag.Put(n.gameObject, Me);
         }
 
         internal static void Tick()
         {
             var s = S;
             if (s == null || !s.InLobby) { _all.Clear(); _kept.Clear(); _sentSig = null; return; }
+            if (CoopFlow.InSharedWorld) NativeWatch.Tick();
             if (Time.unscaledTime < _nextScan) return;
             _nextScan = Time.unscaledTime + 2f;
             SendOurs();
-            if (CoopFlow.InSharedWorld && !Santhai.IsLoadingScene) { Keep(); HideTaken(); }
+            if (CoopFlow.InSharedWorld && !Santhai.IsLoadingScene) { Keep(); TagOwn(); }
         }
 
         [HarmonyPatch]
         private static class Patches
         {
-            /// <summary>
-            /// Calling a person who is with another player (their copy here, talked to like them): we get our own one
-            /// of them, and they leave the other player. Both must have got that far in their quests (the game only
-            /// offers the call then).
-            /// </summary>
+            /// <summary>Only its owner can call a pet / follower: someone else's (staying here, or following them) can't be.</summary>
             [HarmonyPrefix, HarmonyPatch(typeof(NPCManager), nameof(NPCManager.AddNPC))]
-            private static bool BeforeAdd(NPCCharacter newNpc, string sceneStay)
+            private static bool BeforeAdd(NPCCharacter newNpc)
             {
                 try
                 {
-                    if (newNpc == null || newNpc.GetComponent<LiveTarget>() == null) return true;
-                    var prefab = Santhai.npcManger.FindNPCObjectResourceByKey(newNpc.NPCKey);
-                    if (prefab == null) return false;
-                    TakeOver(newNpc.NPCKey);
-                    var mine = Object.Instantiate(prefab, newNpc.transform.position, Quaternion.identity);
-                    mine.UID = Santhai.GetUniqueID();
-                    mine.Name = newNpc.Name;
-                    mine.SceneStay = sceneStay;
-                    var ai = mine.GetComponent<AIController>();
-                    if (ai != null && sceneStay == "Following" && Santhai.playerManager != null) ai.SetLeader(Santhai.playerManager.Player.gameObject);
-                    Santhai.npcManger.AddNPC(mine, sceneStay, sceneStay == "Following" ? "Following" : Santhai.sceneLoader.SceneKey);
-                    newNpc.gameObject.SetActive(false); // their copy goes when they let go of it
+                    if (newNpc == null || !CoopFlow.InSharedWorld) return true;
+                    ulong owner = 0;
+                    var tag = newNpc.GetComponent<OwnerTag>();
+                    if (tag != null) owner = tag.Owner;
+                    var lt = newNpc.GetComponent<LiveTarget>();
+                    if (lt != null) owner = lt.Owner;
+                    if (owner == 0 || owner == Me) return true;
+                    string who = S != null ? S.NameOf(new Steamworks.CSteamID(owner)) : "?";
+                    Santhai.AddActionText($"{newNpc.Name} เป็นของ {who} - เรียกได้แค่เจ้าของ", Santhai.gameData != null ? Santhai.gameData.WarningIcon : null, "notyours", 4f, permanence: false);
+                    Plugin.Log.LogInfo($"Calling {newNpc.NPCKey}: it is {who}'s, not ours.");
+                    return false;
                 }
-                catch (System.Exception e) { Plugin.Log.LogWarning($"NPC call: {e.Message}"); }
-                return false;
+                catch (System.Exception e) { Plugin.Log.LogWarning($"NPC call: {e.Message}"); return true; }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whose pet / follower this is, shown above its head; a person (with hair) gets their hair in the owner's colour.
+    /// </summary>
+    internal class OwnerTag : MonoBehaviour
+    {
+        public ulong Owner;
+        public string Label;
+        public Color Tint;
+        internal static readonly List<OwnerTag> All = new List<OwnerTag>();
+
+        private static readonly Color[] Palette =
+        {
+            new Color(0.40f, 0.62f, 1f), new Color(1f, 0.45f, 0.45f), new Color(0.45f, 0.95f, 0.50f),
+            new Color(0.78f, 0.52f, 1f), new Color(1f, 0.75f, 0.30f),
+        };
+
+        internal static OwnerTag Put(GameObject go, ulong owner)
+        {
+            if (go == null || owner == 0) return null;
+            var t = go.GetComponent<OwnerTag>() ?? go.AddComponent<OwnerTag>();
+            if (t.Owner == owner) return t;
+            t.Owner = owner;
+            var s = CoopSession.Instance;
+            t.Label = s != null ? s.NameOf(new Steamworks.CSteamID(owner)) : owner.ToString();
+            t.Tint = Palette[(int)(owner % (ulong)Palette.Length)]; // the name's colour (the look itself stays as it is)
+            return t;
+        }
+
+        private void OnEnable() { if (!All.Contains(this)) All.Add(this); }
+        private void OnDisable() => All.Remove(this);
+    }
+
+    /// <summary>
+    /// The people a player can win over with quests (Chef J, Chin, Grean, the white bear): each player's own. When the
+    /// map's own one goes away on this machine, the log says when and why (the game took them away because they are in
+    /// our followers list, the game's hours, something switched them off...).
+    /// </summary>
+    internal static class NativeWatch
+    {
+        internal static readonly string[] Keys = { "JAY", "CHIN", "GREAN", "BEAR" };
+        private static int _scene = -1;
+
+        internal static void Tick()
+        {
+            var sc = SceneManager.GetActiveScene();
+            if (sc.handle == _scene || Santhai.IsLoadingScene || Time.timeSinceLevelLoad < 0.3f) return;
+            _scene = sc.handle;
+            var nm = Santhai.npcManger;
+            var sb = new System.Text.StringBuilder();
+            foreach (var n in Object.FindObjectsOfType<NPCCharacter>())
+            {
+                if (n == null || System.Array.IndexOf(Keys, n.NPCKey) < 0) continue;
+                if (n.GetComponent<LiveTarget>() != null || n.GetComponent<StayCopy>() != null || n.transform.root.name.StartsWith("SanthaiCoop")) continue;
+                if (n.GetComponent<Watcher>() == null) n.gameObject.AddComponent<Watcher>().Key = n.NPCKey;
+                sb.Append(n.NPCKey).Append('(').Append(n.name).Append(") ");
+            }
+            var list = new System.Text.StringBuilder();
+            if (nm != null && nm.FollowerList != null)
+                foreach (var f in nm.FollowerList)
+                    if (f != null && System.Array.IndexOf(Keys, f.NPCKey) >= 0) list.Append(f.NPCKey).Append('=').Append(string.IsNullOrEmpty(f.SceneStay) ? "''" : f.SceneStay).Append(' ');
+            var hours = new System.Text.StringBuilder();
+            if (nm != null) foreach (var k in Keys) { try { if (!nm.IsNPCInTime(k, sc.name)) hours.Append(k).Append(' '); } catch { } }
+            Plugin.Log.LogInfo($"Quest people in {sc.name}: here {(sb.Length > 0 ? sb.ToString() : "(none)")}| in our followers list: {(list.Length > 0 ? list.ToString() : "(none)")}| off-hours now: {(hours.Length > 0 ? hours.ToString() : "(none)")}");
+        }
+
+        private class Watcher : MonoBehaviour
+        {
+            public string Key;
+            private void OnDisable()
+            {
+                if (Santhai.IsLoadingScene || !gameObject.scene.isLoaded) return;
+                var st = System.Environment.StackTrace.Split('\n');
+                var why = new System.Text.StringBuilder();
+                for (int i = 2; i < st.Length && i < 9; i++) why.Append(st[i].Trim()).Append(" / ");
+                Plugin.Log.LogWarning($"Quest person {Key} ({name}) switched off here after {Time.timeSinceLevelLoad:0.0}s: {why}");
+            }
+            private void OnDestroy()
+            {
+                if (Santhai.IsLoadingScene || !gameObject.scene.isLoaded) return;
+                bool inList = false;
+                var nm = Santhai.npcManger;
+                if (nm != null && nm.FollowerList != null) foreach (var f in nm.FollowerList) if (f != null && f.NPCKey == Key) inList = true;
+                Plugin.Log.LogWarning($"Quest person {Key} ({name}) taken away here after {Time.timeSinceLevelLoad:0.0}s" + (inList ? " (the game does that when they are in our followers list)" : ""));
             }
         }
     }

@@ -966,6 +966,8 @@ namespace SanthaiCoop
             Watchdog.Step = "SleepSync"; try { SleepSync.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"Sleep: {e.Message}"); }
             Watchdog.Step = "PickSync"; try { PickSync.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"Picked things: {e.Message}"); }
             Watchdog.Step = "CropOwners"; try { CropOwners.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"Crop planters: {e.Message}"); }
+            Watchdog.Step = "WorldEvents"; try { WorldEvents.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"Host events: {e.Message}"); }
+            Watchdog.Step = "DockBoats"; try { DockBoats.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"Dock boats: {e.Message}"); }
             Watchdog.Step = "StaySync"; try { StaySync.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"Stayers: {e.Message}"); }
             Watchdog.Step = "CombatSync"; try { CombatSync.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"Combat sync: {e.Message}"); }
             Watchdog.Step = "LiveSync"; try { LiveSync.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"Live objects: {e.Message}"); }

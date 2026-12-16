@@ -75,6 +75,41 @@ namespace SanthaiCoop
             try { Santhai.StopWaiting("savegame"); if (++_saveFixes > 1 || !Santhai.IsPlayable) Santhai.StopWaiting("all"); } catch (System.Exception e) { Plugin.Log.LogWarning($"Save unstick: {e.Message}"); }
         }
 
+        /// <summary>
+        /// A save step that fails (an NPC of ours the game doesn't expect...) used to stop the whole save, and a map
+        /// change waits for that save: stuck for good. A failing step is written down and the save goes on.
+        /// </summary>
+        [HarmonyLib.HarmonyPatch]
+        private static class SavePatches
+        {
+            [HarmonyLib.HarmonyFinalizer, HarmonyLib.HarmonyPatch(typeof(PlayerManager), "savingHeavyTask")]
+            private static System.Exception AfterSaveStep(System.Exception __exception, int index)
+            {
+                if (__exception != null) Plugin.Log.LogWarning($"Save step {index} failed (the save goes on): {__exception}");
+                return null;
+            }
+
+            /// <summary>Our copies of other players' NPCs (helpers, pets, followers, stayers) are never saved as this map's.</summary>
+            [HarmonyLib.HarmonyPrefix, HarmonyLib.HarmonyPatch(typeof(GameSave), "SaveSceneNPC")]
+            private static void BeforeSaveNpc()
+            {
+                try
+                {
+                    foreach (var n in Object.FindObjectsOfType<NPCCharacter>())
+                        if (n != null && n.CanSaveData && (n.GetComponent<LiveTarget>() != null || n.GetComponent<StayCopy>() != null || n.transform.root.name.StartsWith("SanthaiCoop")))
+                            n.CanSaveData = false;
+                }
+                catch { }
+            }
+
+            [HarmonyLib.HarmonyFinalizer, HarmonyLib.HarmonyPatch(typeof(GameSave), "SaveSceneNPC")]
+            private static System.Exception AfterSaveNpc(System.Exception __exception)
+            {
+                if (__exception != null) Plugin.Log.LogWarning($"Saving this map's NPCs failed (skipped): {__exception.Message}");
+                return null;
+            }
+        }
+
         internal static void CheckInput()
         {
             var pm0 = Santhai.playerManager;

@@ -76,7 +76,18 @@ namespace SanthaiCoop
         private readonly HashSet<string> _skipLogged = new HashSet<string>();
 
         /// <summary>Controller's id for a villager: its kind plus its object id there (stable for the session).</summary>
-        private static string IdOf(NPCCharacter n) => n.NPCKey + "#" + n.GetInstanceID();
+        private static string IdOf(NPCCharacter n)
+        {
+            // a pet / follower left to stay here: whose (so it is paired with the right one, and named)
+            ulong owner = StaySync.StayOwner(n);
+            return n.NPCKey + "#" + n.GetInstanceID() + (owner != 0 ? "@" + owner : "");
+        }
+
+        private static ulong OwnerOfId(string id)
+        {
+            int at = id.LastIndexOf('@');
+            return at > 0 && ulong.TryParse(id.Substring(at + 1), out var o) ? o : 0;
+        }
         private static string KindOf(string id) { int i = id.LastIndexOf('#'); return i > 0 ? id.Substring(0, i) : id; }
 
         private float _nextIndex;
@@ -181,10 +192,13 @@ namespace SanthaiCoop
                         _retryAfter[id] = Time.unscaledTime + 5f;
                         // Pair with the nearest of our villagers of the same kind that isn't taken yet.
                         string kind = KindOf(id);
+                        ulong stayOwner = OwnerOfId(id);
                         NPCCharacter npc = null; float best = float.MaxValue;
                         foreach (var cand in _local)
                         {
                             if (cand == null || cand.NPCKey != kind || IsFollowing(cand)) continue;
+                            // someone's stayer pairs only with that one; the map's own people only with the map's own
+                            if (StaySync.StayOwner(cand) != stayOwner) continue;
                             if (!cand.gameObject.activeSelf && !_hidden.Contains(cand)) continue; // the game hides it (schedule, quest)
                             float d = Vector2.Distance(cand.transform.position, pos);
                             if (d < best) { best = d; npc = cand; }
@@ -198,6 +212,7 @@ namespace SanthaiCoop
                         if (f.Ai != null) f.Ai.enabled = false;
                         if (f.Body != null) { f.BodyType = f.Body.bodyType; f.Body.bodyType = RigidbodyType2D.Kinematic; f.Body.velocity = Vector2.zero; }
                         _following[id] = f;
+                        if (stayOwner != 0) OwnerTag.Put(npc.gameObject, stayOwner);
                     }
                     f.Target = pos; f.Face = face; f.Speed = speed; f.LastSeen = Time.unscaledTime;
                     var anim = f.Npc.animator;
@@ -222,7 +237,10 @@ namespace SanthaiCoop
             // (Also when the controller has none here at all: ours that it doesn't have don't stand around.)
             if ((_following.Count > 0 && Time.unscaledTime - _followSince > 2f) || (_heardSince >= 0f && Time.unscaledTime - _heardSince > 2f))
                 foreach (var n in _local)
-                    if (n != null && n.gameObject.activeSelf && !IsFollowing(n) && !_pinned.Contains(n)) { n.gameObject.SetActive(false); _hidden.Add(n); }
+                    if (n != null && n.gameObject.activeSelf && !IsFollowing(n) && !_pinned.Contains(n) &&
+                        // the controller's one of this person went with them (their follower): ours still lives here
+                        !(StaySync.OtherHasKind(n.NPCKey) && StaySync.StayOwner(n) == 0))
+                    { n.gameObject.SetActive(false); _hidden.Add(n); }
 
             // The controller stopped reporting one (it left / despawned there), or the game removed/hid ours: let go.
             List<string> stale = null;
@@ -276,7 +294,8 @@ namespace SanthaiCoop
                 NPCCharacter real = null;
                 foreach (var n in all)
                     if (n != null && n.NPCKey == kind && !_copies.Contains(n) && n.gameObject.activeInHierarchy && !IsFollowing(n) &&
-                        n.gameObject.scene == SceneManager.GetActiveScene()) { real = n; break; }
+                        n.gameObject.scene == SceneManager.GetActiveScene() && StaySync.StayOwner(n) == OwnerOfId(id) &&
+                        n.GetComponent<LiveTarget>() == null && !n.transform.root.name.StartsWith("SanthaiCoop")) { real = n; break; }
                 if (real == null) continue;
                 var copy = f.Npc;
                 _copies.Remove(copy); _local.Remove(copy);

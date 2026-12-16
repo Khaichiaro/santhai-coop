@@ -623,7 +623,8 @@ namespace SanthaiCoop
                 case MsgType.MonsterStun: CombatSync.ReceiveStun(owner, data); break;
                 case MsgType.BalloonHere: CombatSync.ReceiveBalloon(owner, data); break;
                 case MsgType.StayList: StaySync.Receive(owner, data); break;
-                case MsgType.NpcTake: StaySync.ReceiveTake(owner, data); break;
+                case MsgType.HostEvents: WorldEvents.Receive(owner, data); break;
+                case MsgType.DockSkills: DockBoats.Receive(owner, data); break;
                 case MsgType.MonsterHit: MonsterSync.Instance?.OnRemoteHit(owner, data); break;
                 case MsgType.MonsterAttack: PlayerProxies.Receive(owner, data); break;
                 case MsgType.PlacedAdd:

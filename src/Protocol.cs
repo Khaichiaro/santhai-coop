@@ -146,6 +146,10 @@ namespace SanthaiCoop
         StayList = 88,
         /// <summary>Player-owned, reliable: we called a person who was with another player (key): they let go.</summary>
         NpcTake = 89,
+        /// <summary>Host-owned, reliable: the host's story events (count, then keys): map things shown by progress follow them.</summary>
+        HostEvents = 90,
+        /// <summary>Player-owned, reliable: byte flags of the dock skills we have (1 = Rafter's raft, 2 = Captain's boat).</summary>
+        DockSkills = 91,
     }
 
     internal static class Protocol
@@ -197,7 +201,7 @@ namespace SanthaiCoop
             type == MsgType.PickState || type == MsgType.PickFull || type == MsgType.MonsterAct || type == MsgType.ObjFall ||
             type == MsgType.RainCall || type == MsgType.FertGive || type == MsgType.SummonState || type == MsgType.SummonLook || type == MsgType.LivePush ||
             type == MsgType.LiveGone || type == MsgType.MonsterWarp || type == MsgType.LiveHit || type == MsgType.ItemList ||
-            type == MsgType.PlayerHide || type == MsgType.MonsterStun || type == MsgType.BalloonHere || type == MsgType.StayList || type == MsgType.NpcTake;
+            type == MsgType.PlayerHide || type == MsgType.MonsterStun || type == MsgType.BalloonHere || type == MsgType.StayList || type == MsgType.NpcTake || type == MsgType.HostEvents || type == MsgType.DockSkills;
 
         public static bool IsReliable(MsgType type) =>
             type != MsgType.PlayerState && type != MsgType.MonsterState && type != MsgType.VillagerState && type != MsgType.BuffBoxes && type != MsgType.ItemMove && type != MsgType.EffectMove && type != MsgType.EffectSound && type != MsgType.ObjFall && type != MsgType.SummonState;

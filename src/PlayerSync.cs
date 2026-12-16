@@ -502,7 +502,7 @@ namespace SanthaiCoop
 
         private void OnGUI()
         {
-            if (_avatars.Count == 0 || GameUiCovering) return;
+            if ((_avatars.Count == 0 && OwnerTag.All.Count == 0) || GameUiCovering) return;
             var cam = Camera.main;
             if (cam == null) return;
 
@@ -526,6 +526,23 @@ namespace SanthaiCoop
                 GUI.Label(shadow, a.Name, _tagShadow);
                 GUI.Label(rect, a.Name, _tagStyle);
             }
+            // pets / followers: whose they are (smaller, in their owner's colour)
+            if (OwnerTag.All.Count == 0) return;
+            int small = Mathf.Max(10, Mathf.RoundToInt(size * 0.75f));
+            var old = (_tagStyle.fontSize, _tagShadow.fontSize, _tagStyle.normal.textColor);
+            _tagStyle.fontSize = _tagShadow.fontSize = small;
+            foreach (var t in OwnerTag.All)
+            {
+                if (t == null || !t.isActiveAndEnabled || string.IsNullOrEmpty(t.Label)) continue;
+                Vector3 sp = cam.WorldToScreenPoint(RemoteAvatar.HeadPointOf(t.gameObject));
+                if (sp.z < 0) continue;
+                var rect = new Rect(sp.x - 150, Screen.height - sp.y - small * 1.5f, 300, small * 1.4f);
+                var shadow = rect; shadow.x += 1; shadow.y += 1;
+                _tagStyle.normal.textColor = Color.Lerp(t.Tint, Color.white, 0.35f);
+                GUI.Label(shadow, t.Label, _tagShadow);
+                GUI.Label(rect, t.Label, _tagStyle);
+            }
+            _tagStyle.fontSize = old.Item1; _tagShadow.fontSize = old.Item2; _tagStyle.normal.textColor = old.Item3;
         }
 
         // ------------------------------------------------------------------ debug
