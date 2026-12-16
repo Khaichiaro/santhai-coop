@@ -423,11 +423,17 @@ namespace SanthaiCoop
         }
 
         /// <summary>Guest: the host saved; save our character now (it is then sent to the host).</summary>
+        private static bool _hostSavePending;
+
         internal static void OnHostSaved()
         {
-            if (_savingForHost || PlayingGuestChar() == null || Santhai.IsLoadingScene) return;
+            if (_savingForHost || PlayingGuestChar() == null) return;
             var pm = Santhai.playerManager;
             if (pm == null || pm.Player == null) return;
+            // Not while a map loads, something covers the screen or a save of ours runs: the game's save would wait
+            // behind that cover for good (stuck on "saving"). Done as soon as the screen is free.
+            if (Santhai.IsLoadingScene || !Santhai.IsPlayable || !pm.IsSavedGame) { _hostSavePending = true; return; }
+            _hostSavePending = false;
             _savingForHost = true;
             try { pm.SaveGame(); }
             catch (Exception e) { Plugin.Log.LogWarning($"Save with host failed: {e.Message}"); }
@@ -437,6 +443,7 @@ namespace SanthaiCoop
         internal static void Tick()
         {
             if (PlayingGuestChar() == null) return;
+            if (_hostSavePending && !Santhai.IsLoadingScene && Santhai.IsPlayable) OnHostSaved();
             if (_uploadAt > 0f && Time.unscaledTime >= _uploadAt) { _uploadAt = -1f; UploadNow(); }
             else if (Time.unscaledTime >= _nextPeriodic) { _nextPeriodic = Time.unscaledTime + 60f; UploadNow(); }
         }
@@ -959,6 +966,8 @@ namespace SanthaiCoop
             Watchdog.Step = "SleepSync"; try { SleepSync.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"Sleep: {e.Message}"); }
             Watchdog.Step = "PickSync"; try { PickSync.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"Picked things: {e.Message}"); }
             Watchdog.Step = "CropOwners"; try { CropOwners.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"Crop planters: {e.Message}"); }
+            Watchdog.Step = "StaySync"; try { StaySync.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"Stayers: {e.Message}"); }
+            Watchdog.Step = "CombatSync"; try { CombatSync.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"Combat sync: {e.Message}"); }
             Watchdog.Step = "LiveSync"; try { LiveSync.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"Live objects: {e.Message}"); }
             Watchdog.Step = "CropWater"; try { CropWater.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"Crop water: {e.Message}"); }
             Watchdog.Step = "PlacedSync"; try { PlacedSync.Tick(); } catch (Exception e) { Plugin.Log.LogWarning($"World objects: {e.Message}"); }

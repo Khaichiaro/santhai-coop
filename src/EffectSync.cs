@@ -44,6 +44,12 @@ namespace SanthaiCoop
             if (player == null) return;
             var pos = go.transform.position;
             float dist = Vector2.Distance(pos, player.transform.position);
+            // The controller's monster shooting: its arrow / muzzle flash live on the others' screens (their copies don't shoot).
+            if (CombatSync.MonsterShooting > 0)
+            {
+                if (_seen.Add(go.GetInstanceID()) && go.GetComponent<CharacterSystem>() == null) LiveSync.TrackHelper(go, prefab.name);
+                return;
+            }
             // A skill's own object (the cart, the duel ring, a buff on us, a meteor...): live on everyone's screen for
             // as long as it lasts, if it is ours (made by our skill / our helper's code).
             var skill = go.GetComponent<SkillBase>();
@@ -90,7 +96,8 @@ namespace SanthaiCoop
             if (go.name.StartsWith("Coop_") || go.name.StartsWith("SanthaiCoop")) return "ours";
             if (go.GetComponent<ObjectPlaced>() != null) return "placed object (synced)";
             if (go.GetComponent<FXTextUp>() != null) return "a number / text (sent as text)";
-            if (go.GetComponentInChildren<ResourceHavest>(true) != null) return "a corpse / something to pick (synced)";
+            if (go.GetComponentInChildren<ResourceHavest>(true) != null || go.GetComponent<DeadBody>() != null || go.name.Contains("_Dead"))
+                return "a corpse / something to pick (synced)";
             if (go.GetComponent<Aim>() != null && Santhai.gameData != null && Santhai.gameData.AimObj != null && go.name.StartsWith(Santhai.gameData.AimObj.name))
                 return "a quest marker (each player has their own)";
             if (go.layer == 5 || go.GetComponentInChildren<GUIInteractive>(true) != null) return "our own on-screen prompt / UI";
@@ -121,7 +128,7 @@ namespace SanthaiCoop
             if (Hurt > 0) return null;
             // A tree / rock breaking: every screen replays the break itself (its leaves, sound, falling remains).
             if (WorldObjectSync.Breaking > 0) return "a world object breaking (replayed on every screen)";
-            bool player = false;
+            bool player = false, strong = false, npc = false; string npcName = null;
             var st = new StackTrace(3, false);
             for (int i = 0; i < st.FrameCount; i++)
             {
@@ -136,12 +143,15 @@ namespace SanthaiCoop
                     return "menu sound";
                 if (SkipMethods.Contains(m.Name)) return "shown another way (" + m.Name + ")";
                 if (n == "NPCCharacter" || n == "AIController" || n.StartsWith("NPC") || n.StartsWith("Monster") || n.StartsWith("Boss"))
-                    return "a monster / villager's (" + n + ")";
-                if (PlayerSide(n)) player = true;
+                { if (!npc) { npc = true; npcName = n; } continue; }
+                if (PlayerSide(n)) { player = true; strong = true; }
                 // a skill's own code (also its delayed parts: coroutines are nested classes of the skill)
-                else if (t.IsSubclassOf(typeof(SkillBase)) || (t.DeclaringType != null && t.DeclaringType.IsSubclassOf(typeof(SkillBase)))) player = true;
+                else if (t.IsSubclassOf(typeof(SkillBase)) || (t.DeclaringType != null && t.DeclaringType.IsSubclassOf(typeof(SkillBase)))) { player = true; strong = true; }
                 else if (n == "CharacterSystem" && dist <= 4f) player = true;
             }
+            // An NPC's own reaction to something our player did (petting a dog: its hearts, talking, feeding): ours to
+            // show. An NPC acting on its own (a monster near us): not ours.
+            if (npc) return strong ? null : "a monster / villager's (" + npcName + ")";
             return player ? null : "not from our player (" + Top(st) + ")";
         }
 

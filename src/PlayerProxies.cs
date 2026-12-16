@@ -45,6 +45,7 @@ namespace SanthaiCoop
                 proxy.transform.position = pos;
                 bool alive = PlayerSync.Instance.IsAlive(id);
                 proxy.IsAlive = alive;
+                proxy.IsWildWalked = CombatSync.IsHidden(id); // hidden (Aspect of Cat...): the monsters skip them
                 proxy.HealthPoint = alive ? proxy.HealthPointMax : 0f;
             }
 

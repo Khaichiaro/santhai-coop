@@ -64,6 +64,7 @@ namespace SanthaiCoop
         {
             if (n == null || n.IsPlayer || string.IsNullOrEmpty(n.NPCKey)) return "not an npc";
             if (n.transform.root.name.StartsWith("SanthaiCoop")) return "a co-op copy";
+            if (StaySync.IsStay(n)) return null; // a pet / follower left to stay in this map: the map's, like a villager
             if (MonsterSync.IsCreature(n)) return "a monster";
             if (n.IsPet && n.Team != 0) return "a player's pet"; // map animals (chickens) are team 0
             var ai = n.GetComponent<AIController>();
@@ -229,6 +230,8 @@ namespace SanthaiCoop
             {
                 var fn = kv.Value.Npc;
                 bool gone = fn == null || !fn.gameObject.activeInHierarchy;
+                // ours became a follower of our player (we called them): ours to move now, let go at once
+                if (!gone && !_copies.Contains(fn) && !IsVillager(fn)) { (stale ??= new List<string>()).Add(kv.Key); continue; }
                 if (gone) _retryAfter[kv.Key] = Time.unscaledTime + 15f;
                 if (gone || Time.unscaledTime - kv.Value.LastSeen > 3f) (stale ??= new List<string>()).Add(kv.Key);
             }
@@ -373,6 +376,8 @@ namespace SanthaiCoop
                     if (n != null && n.NPCKey == kind && n.gameObject.scene == SceneManager.GetActiveScene() && !_copies.Contains(n)) { hereAlready = true; break; }
                 if (!hereAlready) t = GameTemplates.Find(kind);
             }
+            // a pet / follower kind (only in the game's resources)
+            if (t == null && Santhai.npcManger != null) { var r = Santhai.npcManger.FindNPCObjectResourceByKey(kind); if (r != null) t = r.gameObject; }
             _templates[kind] = t;
             return t;
         }

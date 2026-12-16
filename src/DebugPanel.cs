@@ -103,6 +103,11 @@ namespace SanthaiCoop
             GUILayout.Label($"เวลา {(tm != null && tm.WorldDate != null ? tm.WorldDate.deltaHour.ToString("0.0") : "-")} ชม. / ตรวจบ้าน", _title);
             Row(("เวลา +3 ชม.", () => AddHours(3)), ("ตรวจแสงบ้าน (log)", () => Done(HouseYard.DumpLights())));
 
+            GUILayout.Label($"สัตว์เลี้ยง / ผู้ติดตาม (เดินตาม {FollowCount()}/{(Santhai.npcManger != null ? Santhai.npcManger.CanFollowingCount : 0)})", _title);
+            Row(("เสกสัตว์เลี้ยง", () => SpawnFollower(pet: true)), ("เสกผู้ติดตาม", () => SpawnFollower(pet: false)));
+            var spawned = Spawned();
+            Row(($"ลบตัวล่าสุดที่เสก", () => RemoveSpawned(true)), ($"ลบทุกตัวที่เสก ({spawned.Count})", () => RemoveSpawned(false)));
+
             GUILayout.EndScrollView();
             if (!string.IsNullOrEmpty(_last)) GUILayout.Label(_last, _label);
             GUI.DragWindow();
@@ -127,6 +132,85 @@ namespace SanthaiCoop
         }
 
         /// <summary>Moves the clock only (no sleeping, no growing): for looking at day/night things.</summary>
+        // ---- pets / followers (spawned the game's own way: CharacterInventory.SpawnNPC, like a pet item)
+
+        private static List<NPCCharacter> _pets, _followers;
+        private int _petAt, _followerAt;
+        /// <summary>What this window made, per character, kept across restarts (so it can always be taken away again).</summary>
+        private static string SpawnKey => "SanthaiCoop_DebugSpawned_" + (Santhai.playerManager != null ? Santhai.playerManager.PlayerUID : "");
+
+        private static List<string> Spawned()
+        {
+            var list = new List<string>();
+            foreach (var u in PlayerPrefs.GetString(SpawnKey, "").Split(';')) if (!string.IsNullOrEmpty(u)) list.Add(u);
+            return list;
+        }
+
+        private static void SaveSpawned(List<string> list) { PlayerPrefs.SetString(SpawnKey, string.Join(";", list.ToArray())); PlayerPrefs.Save(); }
+
+        private static int FollowCount()
+        {
+            var nm = Santhai.npcManger;
+            int n = 0;
+            if (nm != null && nm.FollowerList != null) foreach (var f in nm.FollowerList) if (f != null && f.SceneStay == "Following") n++;
+            return n;
+        }
+
+        private static void BuildKinds()
+        {
+            if (_pets != null) return;
+            _pets = new List<NPCCharacter>(); _followers = new List<NPCCharacter>();
+            var seen = new HashSet<string>();
+            foreach (var n in Resources.LoadAll<NPCCharacter>(""))
+            {
+                if (n == null || string.IsNullOrEmpty(n.NPCKey) || n.IsPlayer || !seen.Add(n.NPCKey)) continue;
+                if (n.GetComponent<AIController>() == null || n.IsBoss || n.tag == "Enemy" || n.Team == 4) continue;
+                if (n.IsPet) _pets.Add(n); else _followers.Add(n);
+            }
+            Plugin.Log.LogInfo($"Debug: {_pets.Count} pet kind(s), {_followers.Count} follower kind(s): pets {string.Join(" ", _pets.ConvertAll(x => x.NPCKey).ToArray())}");
+        }
+
+        private void SpawnFollower(bool pet)
+        {
+            BuildKinds();
+            var list = pet ? _pets : _followers;
+            if (list.Count == 0) { _last = pet ? "ไม่พบสัตว์เลี้ยงในเกม" : "ไม่พบผู้ติดตามในเกม"; return; }
+            int i = pet ? _petAt++ % list.Count : _followerAt++ % list.Count;
+            var kind = list[i];
+            var nm = Santhai.npcManger;
+            int before = nm != null && nm.FollowerList != null ? nm.FollowerList.Count : 0;
+            Player.Inventory.SpawnNPC(kind.gameObject, 1);
+            // remember what we made (to take it away again)
+            if (nm != null && nm.FollowerList != null && nm.FollowerList.Count > before)
+            {
+                var made = Spawned();
+                made.Add(nm.FollowerList[nm.FollowerList.Count - 1].UID);
+                SaveSpawned(made);
+            }
+            bool full = FollowCount() > (nm != null ? nm.CanFollowingCount : 0) - 1 && !nm.IsFollowing(kind.NPCKey);
+            Done($"{(pet ? "สัตว์เลี้ยง" : "ผู้ติดตาม")}: {kind.Name} ({kind.NPCKey}){(full ? " - เดินตามเต็มแล้ว ตัวนี้อยู่ประจำแมพนี้แทน" : "")}");
+        }
+
+        /// <summary>Takes away what this window made: from the map we stand in and from the character's follower list
+        /// (also ones that stayed in another map because the following slots were full).</summary>
+        private void RemoveSpawned(bool lastOnly)
+        {
+            var nm = Santhai.npcManger;
+            var list = Spawned();
+            if (nm == null || list.Count == 0) { _last = "ไม่มีตัวที่เสกจากหน้าต่างนี้"; return; }
+            var take = lastOnly ? new List<string> { list[list.Count - 1] } : new List<string>(list);
+            int n = 0;
+            foreach (var uid in take)
+            {
+                foreach (var c in FindObjectsOfType<NPCCharacter>()) if (c != null && c.UID == uid) Destroy(c.gameObject);
+                nm.RemoveNPCByUID(uid); // out of the list for good (the game's "unfollow" would leave it in this map)
+                list.Remove(uid);
+                n++;
+            }
+            SaveSpawned(list);
+            Done($"ลบตัวที่เสก {n} ตัว (ออกจากแมพและรายการผู้ติดตามแล้ว เหลือ {list.Count})");
+        }
+
         private void AddHours(int h)
         {
             var s = CoopSession.Instance;

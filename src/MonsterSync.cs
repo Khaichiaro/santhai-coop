@@ -156,6 +156,8 @@ namespace SanthaiCoop
         internal static bool IsCreature(NPCCharacter n)
         {
             if (n == null || n.IsPlayer || n.IsPlayerTeam || n.IsPet) return false;
+            // someone's helper / pet / follower shown here, or a stayer kept here: never one of the map's monsters
+            if (n.GetComponent<LiveTarget>() != null || n.GetComponent<StayCopy>() != null || n.transform.root.name.StartsWith("SanthaiCoop")) return false;
             var ai = n.GetComponent<AIController>();
             if (ai == null || ai.IsFollowerNPC) return false;
             var p = Santhai.playerManager != null ? Santhai.playerManager.Player : null;
@@ -263,6 +265,7 @@ namespace SanthaiCoop
             float amount = r.ReadSingle();
             int critLevel = r.BaseStream.Position < r.BaseStream.Length ? r.ReadInt32() : 0;
             bool shown = r.BaseStream.Position < r.BaseStream.Length ? r.ReadBoolean() : true;
+            var force = r.BaseStream.Position + 12 <= r.BaseStream.Length ? new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()) : Vector3.zero;
             if (!_byNetId.TryGetValue(netId, out var npc) || npc == null || !npc.IsAlive || amount <= 0f) return;
 
             AddHitter(netId, from);
@@ -276,7 +279,7 @@ namespace SanthaiCoop
             {
                 // Through the game's own damage code: hit animation, damage number, the monster turns to fight, and its
                 // "recently hit" timers start (otherwise it heals straight back). Then set the exact HP the hitter dealt.
-                var pkg = new DamagePackage { Damage = amount, MinimumDamage = amount, PureDamage = true, ActionAfterHit = shown, Team = -1, LevelDamage = critLevel };
+                var pkg = new DamagePackage { Damage = amount, MinimumDamage = amount, PureDamage = true, ActionAfterHit = shown, Team = -1, LevelDamage = critLevel, Force = force };
                 RemoteHitFrom = from; // the hit effect we pass on is theirs
                 try { npc.ApplyDamage(pkg); } finally { RemoteHitFrom = 0; }
                 // It fights back against whoever hit it (their stand-in here), not us.
@@ -713,6 +716,18 @@ namespace SanthaiCoop
             c is NPCCharacter npc && _netIdByInstance.TryGetValue(npc.GetInstanceID(), out int id) ? id : 0;
 
         /// <summary>Our copy of the controller's monster <paramref name="netId"/>, if shown.</summary>
+        /// <summary>Controller: the net id of a monster that is dying right now (its entry may be gone already).</summary>
+        internal int DeathNetId(NPCCharacter npc)
+        {
+            if (npc == null) return 0;
+            int key = npc.GetInstanceID();
+            if (_netIdByInstance.TryGetValue(key, out int id)) return id;
+            return _justDied.TryGetValue(key, out id) ? id : 0;
+        }
+
+        /// <summary>Controller: our shared monster <paramref name="netId"/> (null if none).</summary>
+        internal NPCCharacter ControlledNpc(int netId) => HostMode && _byNetId.TryGetValue(netId, out var n) && n != null ? n : null;
+
         internal NPCCharacter PuppetNpc(int netId) =>
             _puppets.TryGetValue(netId, out var p) && p.Npc != null ? p.Npc : null;
 
@@ -803,7 +818,7 @@ namespace SanthaiCoop
         }
 
         /// <summary>Friend: we hit a puppet; the host applies it to the real monster.</summary>
-        internal static void ReportHit(MonsterPuppet puppet, float amount, int critLevel = 0, bool shown = true)
+        internal static void ReportHit(MonsterPuppet puppet, float amount, int critLevel = 0, bool shown = true, Vector3 force = default)
         {
             var s = CoopSession.Instance;
             if (s == null || !PuppetMode || amount <= 0f) return;
@@ -814,6 +829,7 @@ namespace SanthaiCoop
             w.Write(amount);
             w.Write(critLevel); // a critical hit shows as one for everyone
             w.Write(shown);     // the game shows a number / reaction for this hit (not for every helper's hit)
+            w.Write(force.x); w.Write(force.y); w.Write(force.z); // its push, done to the real monster
             w.Flush();
             s.SendOwned(ms.ToArray(), reliable: true);
         }
@@ -872,7 +888,7 @@ namespace SanthaiCoop
                 float lost = __state - hpAfter; // full damage, even past 0 (the copy is held at 0.01)
                 if (lost <= 0f) return;
                 var puppet = __instance.GetComponent<MonsterPuppet>();
-                if (puppet != null) { MonsterSync.ReportHit(puppet, lost, dm != null ? dm.LevelDamage : 0, dm == null || dm.ActionAfterHit); return; }
+                if (puppet != null) { MonsterSync.ReportHit(puppet, lost, dm != null ? dm.LevelDamage : 0, dm == null || dm.ActionAfterHit, dm != null ? dm.Force : Vector3.zero); return; }
                 if (__instance is NPCCharacter hitNpc) MonsterSync.Instance?.OnControllerDamaged(hitNpc, lost, dm);
                 // Host: remember that we (or our pet/ally) hit it, for the EXP share.
                 var player = Santhai.playerManager != null ? Santhai.playerManager.Player : null;

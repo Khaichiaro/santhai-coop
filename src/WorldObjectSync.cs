@@ -481,6 +481,8 @@ namespace SanthaiCoop
                     w.Write(on);
                     var pos = p != null ? p.position : Vector3.zero;
                     w.Write(pos.x); w.Write(pos.y); w.Write(p != null ? p.eulerAngles.z : 0f);
+                    var sc = p != null ? p.localScale : Vector3.one; // its size (a corpse takes its monster's size there)
+                    w.Write(sc.x); w.Write(sc.y);
                 }
                 w.Flush();
                 s.SendOwned(ms.ToArray(), reliable: false);
@@ -510,7 +512,9 @@ namespace SanthaiCoop
                 {
                     bool on = r.ReadBoolean();
                     float x = r.ReadSingle(), y = r.ReadSingle(), rz = r.ReadSingle();
+                    float sx = r.ReadSingle(), sy = r.ReadSingle();
                     if (i >= c.Parts.Length || c.Parts[i] == null) continue;
+                    if (Mathf.Abs(sx) > 1e-4f && Mathf.Abs(sy) > 1e-4f) { var cur = c.Parts[i].localScale; c.Parts[i].localScale = new Vector3(sx, sy, cur.z); }
                     if (!on) { if (c.Parts[i].gameObject.activeSelf && i > 0) c.Parts[i].gameObject.SetActive(false); continue; }
                     c.Pos[i] = new Vector3(x, y, c.Parts[i].position.z);
                     c.Rot[i] = rz;
@@ -557,7 +561,7 @@ namespace SanthaiCoop
                 {
                     if (!CoopFlow.InSharedWorld || !(__instance is NPCCharacter npc) || !npc.IsAlive) return;
                     var pup = npc.GetComponent<MonsterPuppet>();
-                    int netId = pup != null ? pup.NetId : (MonsterSync.Instance != null ? MonsterSync.Instance.NetIdOf(npc) : 0);
+                    int netId = pup != null ? pup.NetId : (MonsterSync.Instance != null ? MonsterSync.Instance.DeathNetId(npc) : 0);
                     if (netId == 0) return;
                     __state = (Remains(npc), "mon|" + HomeMaps.Current + "|" + netId, npc.transform.position, pup == null);
                 }
@@ -571,8 +575,8 @@ namespace SanthaiCoop
                 try
                 {
                     var t = NewRemains(__instance, __state.before, __state.at);
-                    if (t == null) return;
-                    if (__state.lead) _falls.Add((t, __state.id, HomeMaps.Current, Time.unscaledTime + 8f));
+                    if (t == null) { Plugin.Log.LogInfo($"Monster remains: none found for {__state.id}"); return; }
+                    if (__state.lead) { _falls.Add((t, __state.id, HomeMaps.Current, Time.unscaledTime + 8f)); Plugin.Log.LogInfo($"Monster remains: {t.name} ({__state.id}) sent as it falls."); }
                     else AddFallCopy(__state.id, t);
                 }
                 catch (System.Exception e) { Plugin.Log.LogWarning($"Monster remains: {e.Message}"); }

@@ -40,10 +40,48 @@ namespace SanthaiCoop
         /// Every frame: many key presses in a few seconds while our character does not move (and no map is loading),
         /// or Ctrl+Shift+D: write down everything that can stop the game from taking input.
         /// </summary>
+        private static float _notLoadedSince = -1f;
+        private static bool _loadDumped;
+
+        /// <summary>The game shows its loading cover (not loaded) for long while no map is loading: write down why.</summary>
+        private static void CheckStuckLoad(PlayerCharacter p)
+        {
+            bool stuck = !Santhai.GameIsLoaded && !Santhai.IsLoadingScene;
+            if (!stuck) { _notLoadedSince = -1f; _loadDumped = false; return; }
+            if (_notLoadedSince < 0f) _notLoadedSince = Time.unscaledTime;
+            if (_loadDumped || Time.unscaledTime - _notLoadedSince < 20f) return;
+            _loadDumped = true;
+            try { Plugin.Log.LogWarning("The game has shown 'not loaded' for 20 s with no map loading - state:" + Dump(p)); } catch { }
+        }
+
+        private static float _saveSince = -1f;
+        private static int _saveFixes;
+
+        /// <summary>
+        /// The game's save waits, after writing everything, until nothing covers the screen. A save started while
+        /// something else covered it (the host's save arriving during a map change...) could wait forever behind its own
+        /// "saving" cover. Once the save is written and it still waits, the cover goes and the save finishes.
+        /// </summary>
+        private static void CheckStuckSave(PlayerManager pm)
+        {
+            if (pm.IsSavedGame) { _saveSince = -1f; return; }
+            if (_saveSince < 0f) { _saveSince = Time.unscaledTime; return; }
+            if (Time.unscaledTime - _saveSince < 12f || !pm.IsGameSaved) return;
+            _saveSince = Time.unscaledTime; // (again in 12 s if still stuck)
+            var gd = Santhai.gameData;
+            var sb = new StringBuilder();
+            if (gd != null && gd.PreloadObjects != null) foreach (var g in gd.PreloadObjects) if (g != null && g.activeSelf) sb.Append(' ').Append(g.name);
+            Plugin.Log.LogWarning($"Save written but still waiting after 12 s (IsPlayable={Santhai.IsPlayable}, timeScale={Time.timeScale}, covers:{sb}): taking the covers away so it can finish.");
+            try { Santhai.StopWaiting("savegame"); if (++_saveFixes > 1 || !Santhai.IsPlayable) Santhai.StopWaiting("all"); } catch (System.Exception e) { Plugin.Log.LogWarning($"Save unstick: {e.Message}"); }
+        }
+
         internal static void CheckInput()
         {
+            var pm0 = Santhai.playerManager;
+            if (pm0 != null) try { CheckStuckSave(pm0); } catch { }
             var pm = Santhai.playerManager;
             var p = pm != null ? pm.Player : null;
+            if (p != null) CheckStuckLoad(p);
             if (p == null || Santhai.IsLoadingScene) { _presses = 0; return; }
             bool hotkey = (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)) &&
                           (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) && Input.GetKeyDown(KeyCode.D);

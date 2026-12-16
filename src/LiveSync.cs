@@ -43,6 +43,8 @@ namespace SanthaiCoop
             public ParticleSystem[] Ps; public int[] PsAt;
             public LineRenderer[] Lr; public int[] LrAt;
             public int[] BdAt; // parts that move by their own physics (a cart's wheels)
+            public float[] RestRot; public Vector2[] RestPos; public Vector2[] RestScale; // how each part sat when it was made
+            public List<int> Moved = new List<int>(); // parts its code has turned / moved since (a turret's barrel)
             public Animator Anim;
             public int Count;
         }
@@ -109,6 +111,13 @@ namespace SanthaiCoop
             p.Ps = ps.ToArray(); p.PsAt = psAt.ToArray();
             p.Lr = lr.ToArray(); p.LrAt = lrAt.ToArray();
             p.BdAt = bdAt.ToArray();
+            p.RestRot = new float[n]; p.RestPos = new Vector2[n]; p.RestScale = new Vector2[n];
+            for (int i = 0; i < n; i++)
+            {
+                p.RestRot[i] = p.T[i] != null ? p.T[i].localEulerAngles.z : 0f;
+                p.RestPos[i] = p.T[i] != null ? (Vector2)p.T[i].localPosition : Vector2.zero;
+                p.RestScale[i] = p.T[i] != null ? (Vector2)p.T[i].localScale : Vector2.one;
+            }
             p.Anim = go.GetComponentInChildren<Animator>();
             return p;
         }
@@ -127,7 +136,7 @@ namespace SanthaiCoop
             foreach (var s in p.Sr)
             {
                 if (s == null) { w.Write((byte)0); w.Write(0); continue; }
-                w.Write((byte)(s.enabled ? 1 : 0));
+                w.Write((byte)((s.enabled ? 1 : 0) | (s.flipX ? 2 : 0) | (s.flipY ? 4 : 0)));
                 Color32 c = s.color; w.Write(c.r); w.Write(c.g); w.Write(c.b); w.Write(c.a);
             }
             foreach (var l in p.L)
@@ -152,6 +161,24 @@ namespace SanthaiCoop
                 int n2 = l != null ? Mathf.Min(l.positionCount, 32) : 0;
                 w.Write((byte)(l != null && l.enabled ? 1 : 0)); w.Write((byte)n2);
                 for (int i = 0; i < n2; i++) { var v = l.GetPosition(i); w.Write(v.x); w.Write(v.y); w.Write(v.z); }
+            }
+            // parts its code turned or moved (a turret's barrel aiming): their own turn and place
+            for (int i = 1; i < p.T.Length && p.Moved.Count < 16; i++)
+            {
+                var t = p.T[i];
+                if (t == null || p.Moved.Contains(i) || System.Array.IndexOf(p.BdAt, i) >= 0) continue;
+                if (Mathf.Abs(Mathf.DeltaAngle(t.localEulerAngles.z, p.RestRot[i])) > 1f || ((Vector2)t.localPosition - p.RestPos[i]).sqrMagnitude > 1e-4f ||
+                    ((Vector2)t.localScale - p.RestScale[i]).sqrMagnitude > 1e-4f) p.Moved.Add(i);
+            }
+            w.Write((byte)p.Moved.Count);
+            foreach (var i in p.Moved)
+            {
+                var t = p.T[i];
+                w.Write((ushort)i);
+                var lp = t != null ? t.localPosition : Vector3.zero;
+                w.Write(lp.x); w.Write(lp.y); w.Write(t != null ? t.localEulerAngles.z : 0f);
+                var ls = t != null ? t.localScale : Vector3.one; // a barrel flipped to aim the other way
+                w.Write(ls.x); w.Write(ls.y);
             }
             // parts turning / moving by their own physics (wheels)
             w.Write((byte)p.BdAt.Length);
@@ -547,9 +574,9 @@ namespace SanthaiCoop
             }
             foreach (var sr in c.Sr)
             {
-                bool on = r.ReadByte() != 0; var col = new Color32(r.ReadByte(), r.ReadByte(), r.ReadByte(), r.ReadByte());
+                byte fl = r.ReadByte(); var col = new Color32(r.ReadByte(), r.ReadByte(), r.ReadByte(), r.ReadByte());
                 if (sr == null) continue;
-                sr.enabled = on; sr.color = col;
+                sr.enabled = (fl & 1) != 0; sr.color = col; sr.flipX = (fl & 2) != 0; sr.flipY = (fl & 4) != 0;
             }
             for (int i = 0; i < c.L.Length; i++)
             {
@@ -589,6 +616,17 @@ namespace SanthaiCoop
                 }
             }
             if (r.BaseStream.Position >= r.BaseStream.Length) return;
+            int nm = r.ReadByte();
+            for (int i = 0; i < nm; i++)
+            {
+                int at = r.ReadUInt16(); float x = r.ReadSingle(), y = r.ReadSingle(), rz = r.ReadSingle();
+                float sx = r.ReadSingle(), sy = r.ReadSingle();
+                var t = at < c.T.Length ? c.T[at] : null;
+                if (t == null || t == c.Go.transform) continue;
+                t.localPosition = new Vector3(x, y, t.localPosition.z);
+                t.localRotation = Quaternion.Euler(0f, 0f, rz);
+                if (Mathf.Abs(sx) > 1e-4f && Mathf.Abs(sy) > 1e-4f) t.localScale = new Vector3(sx, sy, t.localScale.z);
+            }
             int nb = r.ReadByte();
             for (int i = 0; i < nb; i++)
             {
@@ -639,7 +677,19 @@ namespace SanthaiCoop
                 try { data = Santhai.gameData != null && Santhai.gameData.Skills != null ? Santhai.gameData.Skills.GetSkillData(c.Name) : null; } catch { }
                 src = data != null ? data.SkillObj : EffectSync.FindPrefab(c.Name, -1);
             }
-            else src = EffectSync.FindPrefab(c.Name, -1);
+            else
+            {
+                // "name|KIND": a pet / follower, loaded by its kind if this machine never had one
+                string name = c.Name, kind = null;
+                int bar = name.IndexOf('|');
+                if (bar > 0) { kind = name.Substring(bar + 1); name = name.Substring(0, bar); }
+                src = EffectSync.FindPrefab(name, -1);
+                if (src == null && !string.IsNullOrEmpty(kind) && Santhai.npcManger != null)
+                {
+                    var npc = Santhai.npcManger.FindNPCObjectResourceByKey(kind);
+                    if (npc != null) src = npc.gameObject;
+                }
+            }
             if (src == null)
             {
                 if (_unknown.Add(c.Name)) Plugin.Log.LogInfo($"A friend's '{c.Name}': not known here, not shown.");
@@ -700,6 +750,14 @@ namespace SanthaiCoop
                 }
                 foreach (var j in go.GetComponentsInChildren<Joint2D>(true)) Object.DestroyImmediate(j);
                 foreach (var rb in go.GetComponentsInChildren<Rigidbody2D>(true)) { rb.bodyType = RigidbodyType2D.Kinematic; rb.velocity = Vector2.zero; }
+                // A person of the world with someone: still there to talk to (our own quests with them go on); they
+                // don't think or walk here (their owner's machine moves them).
+                var person = go.GetComponent<NPCCharacter>();
+                if (person != null && StaySync.IsTalkKind(person))
+                {
+                    person.enabled = true;
+                    foreach (var tr in go.GetComponentsInChildren<InteractiveTrigger>(true)) tr.enabled = true;
+                }
                 var cs = go.GetComponent<CharacterSystem>();
                 if (cs != null) cs.IsAlive = true;
                 var tag = go.AddComponent<LiveTarget>();
@@ -886,8 +944,42 @@ namespace SanthaiCoop
                 _theirs.Clear(); _ours.Clear(); _ourRoots.Clear();
                 return;
             }
+            ScanFollowers();
             Stream();
             MoveCopies();
+        }
+
+        // ================================================================== pets and NPCs following us
+
+        private static float _nextFollowScan;
+
+        /// <summary>
+        /// Our pets and the NPCs following us (the game's follower list, "Following"): they live on our machine like
+        /// skill helpers; the others see them move, look and act the same, and their monsters can go after them.
+        /// </summary>
+        private static void ScanFollowers()
+        {
+            if (Time.unscaledTime < _nextFollowScan || Can == Active.No || S.Peers.Count == 0) return;
+            _nextFollowScan = Time.unscaledTime + 1f;
+            var nm = Santhai.npcManger;
+            var player = Santhai.playerManager != null ? Santhai.playerManager.Player : null;
+            if (nm == null || player == null) return;
+            var following = new HashSet<string>();
+            if (nm.FollowerList != null)
+                foreach (var f in nm.FollowerList)
+                    if (f != null && f.SceneStay == "Following" && !string.IsNullOrEmpty(f.UID)) following.Add(f.UID);
+            var scene = SceneManager.GetActiveScene();
+            foreach (var n in Object.FindObjectsOfType<NPCCharacter>())
+            {
+                if (n == null || n.IsPlayer || !n.IsAlive || n.gameObject.scene != scene) continue;
+                if (n.GetComponent<MonsterPuppet>() != null || n.GetComponent<LiveTarget>() != null || n.transform.root.name.StartsWith("SanthaiCoop")) continue;
+                bool ours = (!string.IsNullOrEmpty(n.UID) && following.Contains(n.UID)) || (n.IsPet && n.Team == player.Team && n.Team != 0 && !StaySync.IsStay(n));
+                if (!ours) continue;
+                var root = n.transform.root.gameObject;
+                if (_ours.Exists(o => o.Go == root)) continue;
+                TrackHelper(root, NameOf(root) + "|" + n.NPCKey); // (the kind too: its prefab may not be loaded on their side)
+                Plugin.Log.LogInfo($"{(n.IsPet ? "Pet" : "Follower")} '{n.NPCKey}' ({root.name}): live on the others' screens.");
+            }
         }
 
         // ================================================================== what to follow

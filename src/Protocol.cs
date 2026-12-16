@@ -136,6 +136,16 @@ namespace SanthaiCoop
         LiveHit = 83,
         /// <summary>Host-owned, reliable, to one friend: every item lying in a map (scene, count, ids).</summary>
         ItemList = 84,
+        /// <summary>Player-owned, reliable: we are hidden from monsters or not (bool).</summary>
+        PlayerHide = 85,
+        /// <summary>Player-owned, reliable: stun / push-lock on the controller's monster (controller, map, net id, kind, time).</summary>
+        MonsterStun = 86,
+        /// <summary>Player-owned, reliable: the Businessman's balloon waits in this map (map).</summary>
+        BalloonHere = 87,
+        /// <summary>Player-owned, reliable: our pets / followers left to stay in maps (count, then uid, kind, name, map, x, y).</summary>
+        StayList = 88,
+        /// <summary>Player-owned, reliable: we called a person who was with another player (key): they let go.</summary>
+        NpcTake = 89,
     }
 
     internal static class Protocol
@@ -186,7 +196,8 @@ namespace SanthaiCoop
             type == MsgType.EffectText || type == MsgType.EffectSpeech ||
             type == MsgType.PickState || type == MsgType.PickFull || type == MsgType.MonsterAct || type == MsgType.ObjFall ||
             type == MsgType.RainCall || type == MsgType.FertGive || type == MsgType.SummonState || type == MsgType.SummonLook || type == MsgType.LivePush ||
-            type == MsgType.LiveGone || type == MsgType.MonsterWarp || type == MsgType.LiveHit || type == MsgType.ItemList;
+            type == MsgType.LiveGone || type == MsgType.MonsterWarp || type == MsgType.LiveHit || type == MsgType.ItemList ||
+            type == MsgType.PlayerHide || type == MsgType.MonsterStun || type == MsgType.BalloonHere || type == MsgType.StayList || type == MsgType.NpcTake;
 
         public static bool IsReliable(MsgType type) =>
             type != MsgType.PlayerState && type != MsgType.MonsterState && type != MsgType.VillagerState && type != MsgType.BuffBoxes && type != MsgType.ItemMove && type != MsgType.EffectMove && type != MsgType.EffectSound && type != MsgType.ObjFall && type != MsgType.SummonState;
