@@ -51,6 +51,8 @@ namespace SanthaiCoop
             ApplyToCanvases(UiScale);
         }
 
+        private static bool FrontScene(string name) => name == "menu" || name.StartsWith("loading");
+
         private void ApplyToCanvases(float scale)
         {
             foreach (var scaler in Resources.FindObjectsOfTypeAll<CanvasScaler>())
@@ -62,13 +64,19 @@ namespace SanthaiCoop
                     orig = (scaler.referenceResolution, scaler.scaleFactor);
                     _original[id] = orig;
                 }
+                // the front page and the loading screens stay as the game made them: their layouts are made for the
+                // game's own canvas size (e.g. the settings window's list is stretched across it with fixed edges: on a
+                // bigger canvas it slid behind the buttons)
+                float s = FrontScene(scaler.gameObject.scene.name) ? 1f : scale;
                 switch (scaler.uiScaleMode)
                 {
                     case CanvasScaler.ScaleMode.ScaleWithScreenSize:
-                        scaler.referenceResolution = orig.res / scale; // bigger reference = smaller UI
+                        var res = orig.res / s; // bigger reference = smaller UI
+                        if (scaler.referenceResolution != res) scaler.referenceResolution = res;
                         break;
                     case CanvasScaler.ScaleMode.ConstantPixelSize:
-                        scaler.scaleFactor = orig.factor * scale;
+                        float f = orig.factor * s;
+                        if (!Mathf.Approximately(scaler.scaleFactor, f)) scaler.scaleFactor = f;
                         break;
                 }
             }

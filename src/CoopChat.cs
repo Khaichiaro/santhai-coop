@@ -156,10 +156,10 @@ namespace SanthaiCoop
             {
                 string v = cmd.Contains("=") ? cmd.Substring(cmd.IndexOf('=') + 1) : arg.ToLowerInvariant();
                 bool on = v == "true" || v == "1" || v == "on";
-                if (!on && v != "false" && v != "0" && v != "off") { System("/ilovekhaichiaro=true หรือ =false"); return; }
+                if (!on && v != "false" && v != "0" && v != "off") { System(Lang.T("/ilovekhaichiaro=true หรือ =false", "/ilovekhaichiaro=true or =false")); return; }
                 Plugin.DebugUnlocked.Value = on;
                 if (!on) { Plugin.DebugMode.Value = false; Plugin.EchoTest.Value = false; }
-                System(on ? "ปุ่ม debug เปิดแล้ว (F8)" : "ปุ่ม debug ปิดแล้ว");
+                System(on ? Lang.T("ปุ่ม debug เปิดแล้ว (F8)", "Debug buttons on (F8)") : Lang.T("ปุ่ม debug ปิดแล้ว", "Debug buttons off"));
                 return;
             }
 
@@ -168,19 +168,19 @@ namespace SanthaiCoop
                 case "/tp":
                 case "/warp":
                 {
-                    if (!CoopFlow.CanWarp(out string why)) { System("วาร์ปไม่ได้: " + why); return; }
+                    if (!CoopFlow.CanWarp(out string why)) { System(Lang.T("วาร์ปไม่ได้: ", "Can't warp: ") + why); return; }
                     ulong target;
                     if (arg.Length == 0)
                     {
-                        if (s.IsHost) { System("พิมพ์ /tp ชื่อเพื่อน  (เช่น /tp " + (s.Members.Count > 0 ? s.InGameName(s.Members[0].m_SteamID) : "ชื่อ") + ")"); return; }
+                        if (s.IsHost) { System(Lang.T("พิมพ์ /tp ชื่อเพื่อน  (เช่น /tp ", "Type /tp and a friend's name  (e.g. /tp ") + (s.Members.Count > 0 ? s.InGameName(s.Members[0].m_SteamID) : Lang.T("ชื่อ", "name")) + ")"); return; }
                         target = s.HostId.m_SteamID;
                     }
                     else if (!TryFindPlayer(s, arg, out target, out string err)) { System(err); return; }
 
-                    string error = "ระบบยังไม่พร้อม";
+                    string error = Lang.T("ระบบยังไม่พร้อม", "Not ready yet");
                     if (CoopFlow.Instance != null && CoopFlow.Instance.WarpTo(target, out error))
-                        System("วาร์ปไปหา " + s.InGameName(target) + "...");
-                    else System("วาร์ปไม่ได้: " + error);
+                        System(Lang.T("วาร์ปไปหา ", "Warping to ") + s.InGameName(target) + "...");
+                    else System(Lang.T("วาร์ปไม่ได้: ", "Can't warp: ") + error);
                     return;
                 }
                 case "/home":
@@ -189,16 +189,16 @@ namespace SanthaiCoop
                     ulong owner = s.Me.m_SteamID;
                     if (arg.Length > 0 && !TryFindPlayer(s, arg, out owner, out string err)) { System(err); return; }
                     if (HomeMaps.VisitHouse(owner, out string why))
-                        System(owner == s.Me.m_SteamID ? "กลับบ้านตัวเอง..." : "ไปบ้านของ " + s.InGameName(owner) + "...");
-                    else System("ไปไม่ได้: " + why);
+                        System(owner == s.Me.m_SteamID ? Lang.T("กลับบ้านตัวเอง...", "Going home...") : Lang.T("ไปบ้านของ " + s.InGameName(owner) + "...", "Going to " + s.InGameName(owner) + "'s house..."));
+                    else System(Lang.T("ไปไม่ได้: ", "Can't go: ") + why);
                     return;
                 }
                 case "/help":
                 case "/?":
-                    System("คำสั่ง: /tp = วาร์ปไปหา host · /tp ชื่อ = วาร์ปไปหาคนนั้น  (เพื่อนใช้ได้เมื่อ host เปิด \"อนุญาตคำสั่ง\") · /home = กลับบ้านตัวเอง · /home ชื่อ = ไปบ้านเพื่อน");
+                    System(Lang.T("คำสั่ง: /tp = วาร์ปไปหา host · /tp ชื่อ = วาร์ปไปหาคนนั้น  (เพื่อนใช้ได้เมื่อ host เปิด \"อนุญาตคำสั่ง\") · /home = กลับบ้านตัวเอง · /home ชื่อ = ไปบ้านเพื่อน", "Commands: /tp = warp to the host · /tp name = warp to that player  (friends can use it when the host turns on \"Allow commands\") · /home = go home · /home name = go to a friend's house"));
                     return;
                 default:
-                    System($"ไม่รู้จักคำสั่ง {cmd} — พิมพ์ /help");
+                    System(Lang.T($"ไม่รู้จักคำสั่ง {cmd} — พิมพ์ /help", $"Unknown command {cmd}. Type /help"));
                     return;
             }
         }
@@ -218,7 +218,7 @@ namespace SanthaiCoop
                 }
             }
             if (matches.Count == 1) { id = matches[0].m_SteamID; return true; }
-            error = matches.Count == 0 ? $"ไม่เจอผู้เล่นชื่อ \"{query}\"" : $"มีหลายคนที่ชื่อตรงกับ \"{query}\" — พิมพ์ชื่อให้เต็มกว่านี้";
+            error = matches.Count == 0 ? Lang.T($"ไม่เจอผู้เล่นชื่อ \"{query}\"", $"No player named \"{query}\"") : Lang.T($"มีหลายคนที่ชื่อตรงกับ \"{query}\" — พิมพ์ชื่อให้เต็มกว่านี้", $"More than one player matches \"{query}\". Type more of the name");
             return false;
         }
 
@@ -420,7 +420,7 @@ namespace SanthaiCoop
                 if (GUIUtility.GetStateObject(typeof(TextEditor), GUIUtility.keyboardControl) is TextEditor te) { te.text = _input; te.MoveTextEnd(); }
                 _caretPending = false;
             }
-            GUI.Label(new Rect(rect.x + 4, rect.yMax + 2, 640, 24), "Enter = ส่ง   ·   Esc = ยกเลิก", _hint);
+            GUI.Label(new Rect(rect.x + 4, rect.yMax + 2, 640, 24), Lang.T("Enter = ส่ง   ·   Esc = ยกเลิก", "Enter = send   ·   Esc = cancel"), _hint);
         }
 
         private void DrawBubbles()

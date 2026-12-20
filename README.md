@@ -6,7 +6,7 @@ A mod for the game Santhai that lets you play in the same world with friends ove
 
 Made by **Khaichiaro**.
 
-Current version: **0.25.42** (protocol 80). Everyone must use the same version. If versions don't match, the Multiplayer page says you can't join.
+Current version: **0.25.43** (protocol 80). Everyone must use the same version. If versions don't match, the Multiplayer page says you can't join.
 
 > This mod is not made with the game's developers. The repo has no game files and no code taken from the game. Everyone needs their own copy of the game.
 > The mod doesn't touch login, Cloud Save or in-game purchases.
@@ -223,7 +223,7 @@ All values are in `BepInEx/config/com.santhaicoop.mod.cfg`:
 | Host | HouseGap | Space between houses (houses close together) |
 | Host | FriendsCanJoin / AllowCommands | Who can join, allow commands |
 | Host | MaxPlayers and the settings ending in ForNewWorlds | Defaults for the create-world page (set them on that page; they don't show on the Mods page) |
-| Display | UiScale / FriendSoundVolume | UI size, friends' sounds |
+| Display | UiScale / FriendSoundVolume | UI size in the game (the front page and loading screens keep the game's own size), friends' sounds |
 | Display | BlackScreenAfterLoad | Keep the screen black after a map loads until the map's shared things have arrived (when friends are in the world) |
 | Performance | QuietGameLogs | Don't write the game's info lines to the log (about 50 every frame). Warnings and errors are still written |
 | Performance | SharedScans | Game code that searches the whole map every frame (sprinklers, button pop-ups, quest arrow...) shares one search, 4 times a second |
@@ -232,6 +232,8 @@ All values are in `BepInEx/config/com.santhaicoop.mod.cfg`:
 The three Performance settings are on by default. Turn one off to get the game's own behaviour back (it changes right away).
 
 Players don't need the same settings. In the Host section only the host's values are used (everyone gets the host's house spacing). Everything else only changes your own game.
+
+The mod's own text (windows, messages, the lines it adds to NPCs) follows the game's language button in Settings: Thai or English.
 
 ![Multiplayer button](docs/multiplayer-button.jpg)
 ![Multiplayer page](docs/multiplayer-panel.jpg)

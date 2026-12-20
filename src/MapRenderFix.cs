@@ -56,7 +56,7 @@ namespace SanthaiCoop
             }
             sb.Append($"  ({n} parts)");
             Plugin.Log.LogInfo(sb.ToString());
-            return $"จดสิ่งที่อยู่บนจอ {n} ชิ้นลง log แล้ว";
+            return Lang.T($"จดสิ่งที่อยู่บนจอ {n} ชิ้นลง log แล้ว", $"Wrote {n} things on screen to the log");
         }
 
         private void OnEnable() => SceneManager.sceneLoaded += OnLoaded;

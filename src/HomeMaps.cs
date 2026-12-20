@@ -99,7 +99,7 @@ namespace SanthaiCoop
         internal static bool VisitHouse(ulong owner, out string error)
         {
             error = null;
-            if (!CoopFlow.InSharedSession || Santhai.playerManager == null) { error = "ต้องอยู่ในโลกของ host ก่อน"; return false; }
+            if (!CoopFlow.InSharedSession || Santhai.playerManager == null) { error = Lang.T("ต้องอยู่ในโลกของ host ก่อน", "Enter the host's world first"); return false; }
             string scene = HouseNear ? "myhouse" : "home";
             SetNextOwner(owner);
             Santhai.playerManager.ChangeScene(scene, 0f, "");

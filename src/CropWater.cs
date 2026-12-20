@@ -24,7 +24,7 @@ namespace SanthaiCoop
         private static float Day => Santhai.timer != null && Santhai.timer.SecPerDay > 0f ? Santhai.timer.SecPerDay : 0f;
         private static string _published;
 
-        internal static string HoursText(int h) => h <= 0 ? "ตามเกม" : h >= 24 ? "1 วัน" : h + " ชม.";
+        internal static string HoursText(int h) => h <= 0 ? Lang.T("ตามเกม", "game default") : h >= 24 ? Lang.T("1 วัน", "1 day") : h + Lang.T(" ชม.", " h");
 
         internal static int NextHours(int h)
         {

@@ -72,7 +72,7 @@ namespace SanthaiCoop
         private static string NameOf(string key)
         {
             var d = Santhai.npcManger != null ? Santhai.npcManger.GetNPCData(key) : null;
-            if (d == null) return key == "JAY" ? "เชฟเจ" : key == "CHIN" ? "ชีโน่" : key;
+            if (d == null) return key == "JAY" ? Lang.T("เชฟเจ", "Chef J") : key == "CHIN" ? Lang.T("ชีโน่", "Shino") : key;
             return Santhai.Language == Santhai.GameLanguage.TH || string.IsNullOrEmpty(d.NameENG) ? d.Name : d.NameENG;
         }
 
@@ -90,11 +90,11 @@ namespace SanthaiCoop
         {
             get
             {
-                if (!CoopFlow.InSharedSession) return "โหมดคู่แต่งงาน: (ยังไม่ได้เล่นด้วยกัน)";
-                if (Copies) return "โหมดคู่แต่งงาน: ซ้ำกันได้ (คนละตัว)";
-                var sb = new System.Text.StringBuilder("โหมดคู่แต่งงาน: ตัวเดียวทั้งโลก" + (_known ? "" : " (ยังไม่ได้ข้อมูลจาก host)"));
+                if (!CoopFlow.InSharedSession) return Lang.T("โหมดคู่แต่งงาน: (ยังไม่ได้เล่นด้วยกัน)", "Spouse mode: (not playing together)");
+                if (Copies) return Lang.T("โหมดคู่แต่งงาน: ซ้ำกันได้ (คนละตัว)", "Spouse mode: one each per player");
+                var sb = new System.Text.StringBuilder(Lang.T("โหมดคู่แต่งงาน: ตัวเดียวทั้งโลก", "Spouse mode: one for the whole world") + (_known ? "" : Lang.T(" (ยังไม่ได้ข้อมูลจาก host)", " (no data from the host yet)")));
                 foreach (var k in Keys)
-                    sb.Append(" | ").Append(NameOf(k)).Append(": อยู่กับ ").Append(Who(HolderOf(k))).Append(", คู่ ").Append(Who(SpouseOf(k)));
+                    sb.Append(" | ").Append(NameOf(k)).Append(Lang.T(": อยู่กับ ", ": with ")).Append(Who(HolderOf(k))).Append(Lang.T(", คู่ ", ", spouse ")).Append(Who(SpouseOf(k)));
                 return sb.ToString();
             }
         }
@@ -185,7 +185,7 @@ namespace SanthaiCoop
                 Plugin.Log.LogInfo($"{key} now with {Who(holder)}, married to {Who(spouse)} (from {Who(owner)}).");
                 if (s.IsHost) Save();
                 if (wasHolder == Me && holder != Me && holder != 0 && CoopFlow.InSharedSession)
-                    Tell($"{NameOf(key)} ไปอยู่กับ {Who(holder)} แล้ว");
+                    Tell(Lang.T($"{NameOf(key)} ไปอยู่กับ {Who(holder)} แล้ว", $"{NameOf(key)} is with {Who(holder)} now"));
                 _next = 0f; // act on it now
             }
             catch (System.Exception e) { Plugin.Log.LogWarning($"Spouse state: {e.Message}"); }
@@ -451,7 +451,7 @@ namespace SanthaiCoop
             if (rm != null) { rm.SetRelationShip(key, 6); rm.SetMaximumRelationship(); }
             Plugin.Log.LogInfo($"{key} married {Who(newSpouse)}: we are no longer married to it (relationship back to 6).");
             Marriage.NoteLeft(key);
-            Tell($"{Who(newSpouse)} แต่งงานกับ{NameOf(key)}แล้ว - ถ้าอยากได้คืนต้องขอแต่งงานใหม่", 7f);
+            Tell(Lang.T($"{Who(newSpouse)} แต่งงานกับ{NameOf(key)}แล้ว - ถ้าอยากได้คืนต้องขอแต่งงานใหม่", $"{Who(newSpouse)} married {NameOf(key)}. Propose again to get them back"), 7f);
         }
 
         // ------------------------------------------------------------------ taking it
@@ -475,11 +475,11 @@ namespace SanthaiCoop
         {
             string key = copy.NPCKey, name = NameOf(key);
             var st = _st[key];
-            if (!_known) { if (!warping) Warn("รอข้อมูลจาก host สักครู่"); return; }
-            if (copy.GetComponent<LiveTarget>() != null) { if (!warping) Warn($"{name}กำลังติดตาม {Who(owner)} อยู่"); return; }
-            if (st.Spouse != 0 && st.Spouse != Me) { if (!warping) Warn($"{name}แต่งงานกับ {Who(st.Spouse)} แล้ว - เรียกได้แค่คู่"); return; }
+            if (!_known) { if (!warping) Warn(Lang.T("รอข้อมูลจาก host สักครู่", "Waiting for the host's data")); return; }
+            if (copy.GetComponent<LiveTarget>() != null) { if (!warping) Warn(Lang.T($"{name}กำลังติดตาม {Who(owner)} อยู่", $"{name} is following {Who(owner)}")); return; }
+            if (st.Spouse != 0 && st.Spouse != Me) { if (!warping) Warn(Lang.T($"{name}แต่งงานกับ {Who(st.Spouse)} แล้ว - เรียกได้แค่คู่", $"{name} is married to {Who(st.Spouse)}. Only their spouse can call them")); return; }
             var nm = Santhai.npcManger;
-            if (nm.GetFollowCount() >= nm.CanFollowingCount) { Warn("ผู้ติดตามเต็มแล้ว"); return; }
+            if (nm.GetFollowCount() >= nm.CanFollowingCount) { Warn(Lang.T("ผู้ติดตามเต็มแล้ว", "Your followers are full")); return; }
             if (Santhai.HUD != null) { Santhai.HUD.BackToFocusPlayer(); Santhai.HUD.CloseAll(); }
             TakeOver(copy, "Following", "", $"called it from {Who(owner)}");
         }
@@ -494,8 +494,8 @@ namespace SanthaiCoop
             var st = _st[key];
             if (!Santhai.Wedding)
             {
-                if (live) { Warn($"{NameOf(key)}กำลังติดตาม {Who(owner)} อยู่"); return false; }
-                if (st.Spouse != 0 && st.Spouse != Me) { Warn($"{NameOf(key)}แต่งงานกับ {Who(st.Spouse)} แล้ว - เรียกได้แค่คู่"); return false; }
+                if (live) { Warn(Lang.T($"{NameOf(key)}กำลังติดตาม {Who(owner)} อยู่", $"{NameOf(key)} is following {Who(owner)}")); return false; }
+                if (st.Spouse != 0 && st.Spouse != Me) { Warn(Lang.T($"{NameOf(key)}แต่งงานกับ {Who(st.Spouse)} แล้ว - เรียกได้แค่คู่", $"{NameOf(key)} is married to {Who(st.Spouse)}. Only their spouse can call them")); return false; }
             }
             TakeOver(copy, sceneStay, sceneKey, Santhai.Wedding ? $"our wedding (it was with {Who(owner)})" : $"the game gave it to us from {Who(owner)}");
             return false;

@@ -200,7 +200,7 @@ namespace SanthaiCoop
             if (s == null || !s.InLobby || s.IsHost) return true;
             var f = Instance;
             if (f != null && f.HostInWorld && !string.IsNullOrEmpty(f.HostScene)) return true;
-            whyNot = $"รอ {s.NameOf(s.HostId)} เข้าโลกก่อน แล้วค่อยกดเริ่มเกม (หรือออกจากโลกเพื่อนในหน้า Multiplayer เพื่อเล่นโลกตัวเอง)";
+            whyNot = Lang.T($"รอ {s.NameOf(s.HostId)} เข้าโลกก่อน แล้วค่อยกดเริ่มเกม (หรือออกจากโลกเพื่อนในหน้า Multiplayer เพื่อเล่นโลกตัวเอง)", $"Wait for {s.NameOf(s.HostId)} to enter the world, then press Start (or leave your friend's world on the Multiplayer page to play your own)");
             return false;
         }
 
@@ -225,7 +225,7 @@ namespace SanthaiCoop
             {
                 // Lost the host (game closed / disconnect / we left) while in their world: back to the menu.
                 if (Stage == ClientStage.InHostWorld && !InMenu && !_kicking)
-                    KickToMenu("หลุดจากโลกของ host - กลับหน้าเมนู");
+                    KickToMenu(Lang.T("หลุดจากโลกของ host - กลับหน้าเมนู", "Lost the connection to the host's world. Back to the menu"));
                 ResetState();
                 return;
             }
@@ -343,7 +343,7 @@ namespace SanthaiCoop
                     else if (_hostGoneSince < 0f) _hostGoneSince = Time.unscaledTime;
                     else if (Time.unscaledTime - _hostGoneSince > 2f && !InMenu && !_kicking)
                     {
-                        KickToMenu($"{s.NameOf(s.HostId)} ออกจากโลกแล้ว - กลับหน้าเมนู");
+                        KickToMenu(Lang.T($"{s.NameOf(s.HostId)} ออกจากโลกแล้ว - กลับหน้าเมนู", $"{s.NameOf(s.HostId)} left the world. Back to the menu"));
                         Stage = ClientStage.LeavingOwnWorld;
                     }
                     break;
@@ -357,7 +357,7 @@ namespace SanthaiCoop
         {
             var s = CoopSession.Instance;
             if (s == null || Stage != ClientStage.InHostWorld || InMenu || _kicking) return;
-            KickToMenu($"{s.NameOf(s.HostId)} ออกจากโลกแล้ว - กลับหน้าเมนู");
+            KickToMenu(Lang.T($"{s.NameOf(s.HostId)} ออกจากโลกแล้ว - กลับหน้าเมนู", $"{s.NameOf(s.HostId)} left the world. Back to the menu"));
             Stage = ClientStage.LeavingOwnWorld;
         }
         private bool _kicking;
@@ -535,11 +535,11 @@ namespace SanthaiCoop
         {
             whyNot = null;
             var s = CoopSession.Instance;
-            if (s == null || !s.InLobby) { whyNot = "ยังไม่ได้อยู่ในโลกออนไลน์"; return false; }
+            if (s == null || !s.InLobby) { whyNot = Lang.T("ยังไม่ได้อยู่ในโลกออนไลน์", "Not in an online world"); return false; }
             if (!s.IsHost && (WorldSync.Instance == null || !WorldSync.Instance.CommandsAllowed))
-            { whyNot = "host ยังไม่ได้เปิด \"อนุญาตคำสั่ง\" ในหน้า Multiplayer"; return false; }
-            if (!LocalInWorld) { whyNot = "ต้องอยู่ในโลกก่อน"; return false; }
-            if (!InSharedWorld) { whyNot = "ต้องเข้าโลกของ host ก่อน (เลือกตัวละครแล้วกดเริ่มเกม)"; return false; }
+            { whyNot = Lang.T("host ยังไม่ได้เปิด \"อนุญาตคำสั่ง\" ในหน้า Multiplayer", "The host hasn't turned on \"Allow commands\" on the Multiplayer page"); return false; }
+            if (!LocalInWorld) { whyNot = Lang.T("ต้องอยู่ในโลกก่อน", "Enter the world first"); return false; }
+            if (!InSharedWorld) { whyNot = Lang.T("ต้องเข้าโลกของ host ก่อน (เลือกตัวละครแล้วกดเริ่มเกม)", "Enter the host's world first (pick a character and press Start)"); return false; }
             return true;
         }
 
@@ -549,9 +549,9 @@ namespace SanthaiCoop
             error = null;
             if (!CanWarp(out error)) return false;
             var s = CoopSession.Instance;
-            if (owner == s.Me.m_SteamID) { error = "นั่นคือตัวคุณเอง"; return false; }
+            if (owner == s.Me.m_SteamID) { error = Lang.T("นั่นคือตัวคุณเอง", "That's you"); return false; }
             if (PlayerSync.Instance == null || !PlayerSync.Instance.TryGetPlayer(owner, out string scene, out _))
-            { error = $"ยังไม่รู้ตำแหน่งของ {s.NameOf(new CSteamID(owner))} (อาจอยู่หน้าเมนู หรืออยู่ในโลกของตัวเอง)"; return false; }
+            { error = Lang.T($"ยังไม่รู้ตำแหน่งของ {s.NameOf(new CSteamID(owner))} (อาจอยู่หน้าเมนู หรืออยู่ในโลกของตัวเอง)", $"Don't know where {s.NameOf(new CSteamID(owner))} is yet (maybe on the menu or in their own world)"); return false; }
 
             if (scene == HomeMaps.Current)
             {
@@ -575,16 +575,16 @@ namespace SanthaiCoop
             if (s == null || !s.InLobby) return "";
             if (s.IsHost)
             {
-                if (!HostEverEnteredWorld) return "เพื่อนเข้ามารอได้ - จะเริ่มเมื่อคุณเข้าโลก";
-                return HostJoinable ? "อยู่ในโลก - เพื่อนเข้าได้" : "อยู่หน้าเมนู - ปิดรับคนใหม่จนกว่าจะเข้าโลก";
+                if (!HostEverEnteredWorld) return Lang.T("เพื่อนเข้ามารอได้ - จะเริ่มเมื่อคุณเข้าโลก", "Friends can join and wait. It starts when you enter the world");
+                return HostJoinable ? Lang.T("อยู่ในโลก - เพื่อนเข้าได้", "In the world. Friends can join") : Lang.T("อยู่หน้าเมนู - ปิดรับคนใหม่จนกว่าจะเข้าโลก", "On the menu. No new players until you enter the world");
             }
             switch (Stage)
             {
-                case ClientStage.LeavingOwnWorld: return "กำลังเซฟและออกจากโลกของคุณ...";
-                case ClientStage.WaitingForHost: return $"รอ {s.NameOf(s.HostId)} เข้าโลก...";
-                case ClientStage.ChooseCharacter: return "เลือกหรือสร้างตัวละคร แล้วกดเริ่มเกม";
+                case ClientStage.LeavingOwnWorld: return Lang.T("กำลังเซฟและออกจากโลกของคุณ...", "Saving and leaving your world...");
+                case ClientStage.WaitingForHost: return Lang.T($"รอ {s.NameOf(s.HostId)} เข้าโลก...", $"Waiting for {s.NameOf(s.HostId)} to enter the world...");
+                case ClientStage.ChooseCharacter: return Lang.T("เลือกหรือสร้างตัวละคร แล้วกดเริ่มเกม", "Pick or create a character, then press Start");
                 case ClientStage.InHostWorld:
-                    return HostInWorld ? $"อยู่ในโลกของ {s.NameOf(s.HostId)}" : $"{s.NameOf(s.HostId)} ออกจากโลกไปหน้าเมนู";
+                    return HostInWorld ? Lang.T($"อยู่ในโลกของ {s.NameOf(s.HostId)}", $"In {s.NameOf(s.HostId)}'s world") : Lang.T($"{s.NameOf(s.HostId)} ออกจากโลกไปหน้าเมนู", $"{s.NameOf(s.HostId)} left the world for the menu");
             }
             return "";
         }

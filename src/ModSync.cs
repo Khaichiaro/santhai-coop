@@ -63,7 +63,7 @@ namespace SanthaiCoop
             OnList(ListBytes(out _));
             foreach (var r in Rows) if (r.Status == RowStatus.Same || r.Status == RowStatus.Different) { r.Status = RowStatus.Missing; r.Picked = true; }
             Rows.RemoveAll(r => r.Status == RowStatus.HostLacks);
-            HostName = "ตัวเอง (ทดสอบ)";
+            HostName = Lang.T("ตัวเอง (ทดสอบ)", "Yourself (test)");
             _show = true;
         }
 
@@ -296,7 +296,7 @@ namespace SanthaiCoop
             string hash = new ModLoader.Mod { Name = row.Name, Path = single ? Path.Combine(root, row.Name + ".dll") : root, Single = single }.Hash;
             if (!string.IsNullOrEmpty(row.Hash) && hash != row.Hash)
             {
-                row.Status = RowStatus.Failed; row.Why = "ไฟล์ไม่ตรง";
+                row.Status = RowStatus.Failed; row.Why = Lang.T("ไฟล์ไม่ตรง", "Files don't match");
                 Plugin.Log.LogWarning($"Mods: {row.Name} from the host doesn't match its list; not kept.");
                 try { Directory.Delete(root, true); } catch { }
                 return;
@@ -319,32 +319,32 @@ namespace SanthaiCoop
             var s = S;
             if (HasList && !_loopback && (s == null || !s.InLobby || s.IsHost))
             {
-                foreach (var r in Rows) if (r.Status == RowStatus.Queued || r.Status == RowStatus.Loading) { r.Status = RowStatus.Failed; r.Why = "หลุดจากห้อง"; }
+                foreach (var r in Rows) if (r.Status == RowStatus.Queued || r.Status == RowStatus.Loading) { r.Status = RowStatus.Failed; r.Why = Lang.T("หลุดจากห้อง", "Left the room"); }
                 HasList = false; _show = false; Rows.Clear();
             }
             if (Busy && Time.unscaledTime - _lastChunk > 30f)
-                foreach (var r in Rows) if (r.Status == RowStatus.Queued || r.Status == RowStatus.Loading) { r.Status = RowStatus.Failed; r.Why = "host ไม่ตอบ"; }
+                foreach (var r in Rows) if (r.Status == RowStatus.Queued || r.Status == RowStatus.Loading) { r.Status = RowStatus.Failed; r.Why = Lang.T("host ไม่ตอบ", "No answer from the host"); }
         }
 
         internal static string StatusText(Row r)
         {
             switch (r.Status)
             {
-                case RowStatus.Missing: return "ยังไม่มี";
-                case RowStatus.Different: return "ไม่ตรงกับ host";
-                case RowStatus.Off: return "ปิดอยู่";
-                case RowStatus.Same: return "มีแล้ว";
-                case RowStatus.Queued: return "รอ...";
+                case RowStatus.Missing: return Lang.T("ยังไม่มี", "Missing");
+                case RowStatus.Different: return Lang.T("ไม่ตรงกับ host", "Different from the host's");
+                case RowStatus.Off: return Lang.T("ปิดอยู่", "Off");
+                case RowStatus.Same: return Lang.T("มีแล้ว", "Have it");
+                case RowStatus.Queued: return Lang.T("รอ...", "Waiting...");
                 case RowStatus.Loading: return r.Size > 0 ? $"{Math.Max(0L, Math.Min(100L, r.Received * 100 / r.Size))}%" : "...";
-                case RowStatus.Done: return r.WasOff ? "เปิดแล้ว" : "โหลดแล้ว";
-                case RowStatus.Failed: return string.IsNullOrEmpty(r.Why) ? "ไม่สำเร็จ" : "ไม่สำเร็จ: " + r.Why;
-                default: return "host ไม่มี";
+                case RowStatus.Done: return r.WasOff ? Lang.T("เปิดแล้ว", "Turned on") : Lang.T("โหลดแล้ว", "Downloaded");
+                case RowStatus.Failed: return string.IsNullOrEmpty(r.Why) ? Lang.T("ไม่สำเร็จ", "Failed") : Lang.T("ไม่สำเร็จ: ", "Failed: ") + r.Why;
+                default: return Lang.T("host ไม่มี", "The host doesn't have it");
             }
         }
 
         internal static string FooterText =>
-            Busy ? "กำลังโหลด..." :
-            Rows.Any(r => r.Status == RowStatus.Done) || ModLoader.Pending.Count > 0 ? "เปิดเกมใหม่เพื่อใช้" :
-            "โหลดเฉพาะจาก host ที่ไว้ใจ";
+            Busy ? Lang.T("กำลังโหลด...", "Downloading...") :
+            Rows.Any(r => r.Status == RowStatus.Done) || ModLoader.Pending.Count > 0 ? Lang.T("เปิดเกมใหม่เพื่อใช้", "Restart the game to use them") :
+            Lang.T("โหลดเฉพาะจาก host ที่ไว้ใจ", "Only download from a host you trust");
     }
 }

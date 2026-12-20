@@ -1243,8 +1243,9 @@ namespace SanthaiCoop
                 var tag = t.GetComponent<OwnerTag>();
                 var s = CoopSession.Instance;
                 string who = s != null ? s.InGameName(t.Owner) : "?";
-                string name = (tag != null ? StaySync.NameOf(t.Owner, tag.Uid) : null) ?? (n != null ? n.Name : "");
-                Santhai.AddActionText($"{name}กำลังติดตาม{who}อยู่", Santhai.gameData != null ? Santhai.gameData.WarningIcon : null, "notyours", 4f, permanence: false);
+                string given = tag != null ? StaySync.NameOf(t.Owner, tag.Uid) : null;
+                string name = n != null ? Lang.Npc(n, given) : given ?? "";
+                Santhai.AddActionText(Lang.T($"{name}กำลังติดตาม{who}อยู่", $"{name} is following {who}"), Santhai.gameData != null ? Santhai.gameData.WarningIcon : null, "notyours", 4f, permanence: false);
                 return false;
             }
             catch { return true; }

@@ -29,7 +29,7 @@ namespace SanthaiCoop
         private static string NameOf(string key)
         {
             var d = Santhai.npcManger != null ? Santhai.npcManger.GetNPCData(key) : null;
-            if (d == null) return key == "JAY" ? "เชฟเจ" : key == "CHIN" ? "ชีโน่" : key;
+            if (d == null) return key == "JAY" ? Lang.T("เชฟเจ", "Chef J") : key == "CHIN" ? Lang.T("ชีโน่", "Shino") : key;
             return Santhai.Language == Santhai.GameLanguage.TH || string.IsNullOrEmpty(d.NameENG) ? d.Name : d.NameENG;
         }
 
@@ -60,7 +60,7 @@ namespace SanthaiCoop
                 string map = r.ReadString(), key = r.ReadString();
                 if (!CoopFlow.InSharedSession) return;
                 string who = S != null ? S.InGameName(owner) : "?";
-                Tell($"{who} แต่งงานกับ{NameOf(key)}แล้ว");
+                Tell(Lang.T($"{who} แต่งงานกับ{NameOf(key)}แล้ว", $"{who} married {NameOf(key)}"));
                 bool here = map == HomeMaps.Current;
                 if (here && Santhai.gameData != null && Santhai.gameData.WeddingSong != null) Santhai.Play2DSound(Santhai.gameData.WeddingSong, true);
                 Plugin.Log.LogInfo($"{who} married {key} in {map}{(here ? " (here: the wedding song plays)" : "")}.");
@@ -83,11 +83,11 @@ namespace SanthaiCoop
                 foreach (var k in Spouses)
                 {
                     int lv = rm.GetRelationLevel(k);
-                    sb.Append(NameOf(k)).Append(": ").Append(pm.IsEvented(WedEvent(k)) ? "แต่งแล้ว" : lv < 0 ? "ยังไม่รู้จัก" : "ความสัมพันธ์ " + lv).Append(" | ");
+                    sb.Append(NameOf(k)).Append(": ").Append(pm.IsEvented(WedEvent(k)) ? Lang.T("แต่งแล้ว", "married") : lv < 0 ? Lang.T("ยังไม่รู้จัก", "not met") : Lang.T("ความสัมพันธ์ ", "bond ") + lv).Append(" | ");
                 }
                 var ring = Ring();
                 int rings = ring != null && pm.Player.Inventory != null ? pm.Player.Inventory.GetItemNumber(ring) : 0;
-                sb.Append("แหวน ").Append(rings).Append(" | บ้าน ").Append(pm.IsEvented("MYHOUSE") || pm.IsEvented("UPGRADED") ? "มีแล้ว" : "ยังไม่มี");
+                sb.Append(Lang.T("แหวน ", "rings ")).Append(rings).Append(Lang.T(" | บ้าน ", " | house ")).Append(pm.IsEvented("MYHOUSE") || pm.IsEvented("UPGRADED") ? Lang.T("มีแล้ว", "yes") : Lang.T("ยังไม่มี", "no"));
                 return sb.ToString();
             }
         }
@@ -288,7 +288,7 @@ namespace SanthaiCoop
                     PlayerPrefs.SetInt(pk, today);
                     PlayerPrefs.Save();
                     Plugin.Log.LogInfo($"Spouse gift: {k} left {names.Count} in our house chest ({days} day(s) since the last): {string.Join(", ", names.ToArray())}.");
-                    try { Santhai.AddActionText($"{NameOf(k)}วางของขวัญไว้ในหีบในบ้าน", Santhai.gameData != null ? Santhai.gameData.LoveIcon : null, "spousegift" + k, 4f, permanence: false); } catch { }
+                    try { Santhai.AddActionText(Lang.T($"{NameOf(k)}วางของขวัญไว้ในหีบในบ้าน", $"{NameOf(k)} left a gift in the chest at home"), Santhai.gameData != null ? Santhai.gameData.LoveIcon : null, "spousegift" + k, 4f, permanence: false); } catch { }
                 }
             }
             catch (System.Exception e) { Plugin.Log.LogWarning($"Spouse gifts: {e.Message}"); }
@@ -327,24 +327,24 @@ namespace SanthaiCoop
         internal static string DebugReady()
         {
             var pm = Santhai.playerManager; var rm = Santhai.relationshipManager;
-            if (pm == null || pm.Player == null || rm == null) return "เข้าเกมก่อน";
+            if (pm == null || pm.Player == null || rm == null) return Lang.T("เข้าเกมก่อน", "Enter the game first");
             foreach (var k in Spouses) if (!pm.IsEvented(WedEvent(k))) rm.SetRelationShip(k, 6);
             var ring = Ring();
-            if (ring == null) return "ตั้งความสัมพันธ์ 6 แล้ว แต่หาแหวนในเกมไม่เจอ (ไปที่ที่มีเชฟเจหรือชีโน่ก่อนแล้วกดใหม่)";
+            if (ring == null) return Lang.T("ตั้งความสัมพันธ์ 6 แล้ว แต่หาแหวนในเกมไม่เจอ (ไปที่ที่มีเชฟเจหรือชีโน่ก่อนแล้วกดใหม่)", "Bond set to 6, but no ring was found in the game (go where Chef J or Shino is, then press again)");
             int have = pm.Player.Inventory.GetItemNumber(ring);
             if (have < 2) pm.Player.Inventory.AddItemByItemData(ring, 2 - have, "");
-            string house = pm.IsEvented("MYHOUSE") || pm.IsEvented("UPGRADED") ? "" : " (ยังไม่มีบ้าน: เกมจะยังไม่ให้แต่ง)";
-            return "ความสัมพันธ์เชฟเจ/ชีโน่ 6 + แหวน 2 วง แล้ว: คุยกับเชฟเจหรือชีโน่เพื่อขอแต่งงาน" + house;
+            string house = pm.IsEvented("MYHOUSE") || pm.IsEvented("UPGRADED") ? "" : Lang.T(" (ยังไม่มีบ้าน: เกมจะยังไม่ให้แต่ง)", " (no house yet: the game won't allow the wedding)");
+            return Lang.T("ความสัมพันธ์เชฟเจ/ชีโน่ 6 + แหวน 2 วง แล้ว: คุยกับเชฟเจหรือชีโน่เพื่อขอแต่งงาน", "Chef J/Shino bond 6 + 2 rings: talk to Chef J or Shino to propose") + house;
         }
 
         /// <summary>The house the game wants before a wedding (as buying it does): to test without buying one.</summary>
         internal static string DebugHouse()
         {
             var pm = Santhai.playerManager;
-            if (pm == null || pm.Player == null) return "เข้าเกมก่อน";
-            if (pm.IsEvented("MYHOUSE") || pm.IsEvented("UPGRADED")) return "มีบ้านอยู่แล้ว";
+            if (pm == null || pm.Player == null) return Lang.T("เข้าเกมก่อน", "Enter the game first");
+            if (pm.IsEvented("MYHOUSE") || pm.IsEvented("UPGRADED")) return Lang.T("มีบ้านอยู่แล้ว", "You already have a house");
             pm.SetEvented("MYHOUSE");
-            return "นับว่ามีบ้านแล้ว (เหมือนซื้อบ้าน): ขอแต่งงานได้ถ้ามีแหวนและความสัมพันธ์ถึง";
+            return Lang.T("นับว่ามีบ้านแล้ว (เหมือนซื้อบ้าน): ขอแต่งงานได้ถ้ามีแหวนและความสัมพันธ์ถึง", "Counted as having a house (like buying one): you can propose with a ring and enough bond");
         }
 
         /// <summary>Undo the wedding with one of them on this character (to test again); the other one stays married.</summary>
@@ -365,13 +365,13 @@ namespace SanthaiCoop
         internal static string DebugUnwed(string key)
         {
             var pm = Santhai.playerManager; var rm = Santhai.relationshipManager;
-            if (pm == null || rm == null) return "เข้าเกมก่อน";
-            if (!pm.IsEvented(WedEvent(key))) return $"ยังไม่ได้แต่งกับ{NameOf(key)}";
+            if (pm == null || rm == null) return Lang.T("เข้าเกมก่อน", "Enter the game first");
+            if (!pm.IsEvented(WedEvent(key))) return Lang.T($"ยังไม่ได้แต่งกับ{NameOf(key)}", $"Not married to {NameOf(key)}");
             pm.RemoveEvented(WedEvent(key));
             rm.SetRelationShip(key, 6);
             rm.SetMaximumRelationship();
             SpouseShare.OnUnwed(key);
-            return $"ยกเลิกแต่งงานกับ{NameOf(key)}แล้ว (ความสัมพันธ์กลับเป็น 6 และแต่งใหม่จะมีบทพูดหลังแต่งอีกครั้ง) ถ้าไม่แต่งใหม่ คืนนี้{NameOf(key)}จะกลับไปที่เดิมของตัวเองตามเกม";
+            return Lang.T($"ยกเลิกแต่งงานกับ{NameOf(key)}แล้ว (ความสัมพันธ์กลับเป็น 6 และแต่งใหม่จะมีบทพูดหลังแต่งอีกครั้ง) ถ้าไม่แต่งใหม่ คืนนี้{NameOf(key)}จะกลับไปที่เดิมของตัวเองตามเกม", $"Wedding with {NameOf(key)} undone (bond back to 6; marrying again plays the after-wedding talk again). If you don't marry again, tonight {NameOf(key)} goes back to their own place, as in the game");
         }
 
         [HarmonyPatch]
@@ -393,7 +393,7 @@ namespace SanthaiCoop
                     if (!SpouseShare.Copies) { Plugin.Log.LogInfo($"Proposing to {n.NPCKey} (with {S?.InGameName(o)}): one in the world, a wedding takes it."); return false; }
                     string who = S != null ? S.InGameName(o) : "?";
                     if (Santhai.HUD != null) { Santhai.HUD.BackToFocusPlayer(); Santhai.HUD.CloseAll(); }
-                    Santhai.AddActionText($"{n.Name} ของ {who} - แต่งงานได้กับ{n.Name}ของตัวเองเท่านั้น",
+                    Santhai.AddActionText(Lang.T($"{n.Name} ของ {who} - แต่งงานได้กับ{n.Name}ของตัวเองเท่านั้น", $"{Lang.Npc(n)} is {who}'s. You can only marry your own {Lang.Npc(n)}"),
                                           Santhai.gameData != null ? Santhai.gameData.WarningIcon : null, "notyours", 4f, permanence: false);
                     Plugin.Log.LogInfo($"Proposing to {who}'s {n.NPCKey}: refused (only our own one).");
                     return true;

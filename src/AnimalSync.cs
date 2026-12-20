@@ -563,7 +563,7 @@ namespace SanthaiCoop
             if (nm == null || npc == null) return;
             if (nm.GetFollowCount() >= nm.CanFollowingCount)
             {
-                Santhai.AddActionText("ผู้ติดตามเต็มแล้ว", Santhai.gameData != null ? Santhai.gameData.WarningIcon : null, "notyours", 4f, permanence: false);
+                Santhai.AddActionText(Lang.T("ผู้ติดตามเต็มแล้ว", "Your followers are full"), Santhai.gameData != null ? Santhai.gameData.WarningIcon : null, "notyours", 4f, permanence: false);
                 return;
             }
             if (_taking.TryGetValue(uid, out var t) && Time.unscaledTime - t.At < 5f) return;
@@ -585,7 +585,7 @@ namespace SanthaiCoop
                     {
                         var t = _taking[uid];
                         _taking.Remove(uid);
-                        Santhai.AddActionText($"{t.Name}: {S?.InGameName(t.From)} ไม่ตอบ", Santhai.gameData != null ? Santhai.gameData.WarningIcon : null, "notyours", 4f, permanence: false);
+                        Santhai.AddActionText(Lang.T($"{t.Name}: {S?.InGameName(t.From)} ไม่ตอบ", $"{t.Name}: no answer from {S?.InGameName(t.From)}"), Santhai.gameData != null ? Santhai.gameData.WarningIcon : null, "notyours", 4f, permanence: false);
                         Plugin.Log.LogInfo($"No answer from {S?.InGameName(t.From)} about {uid}.");
                     }
             }
@@ -711,7 +711,7 @@ namespace SanthaiCoop
                         _taking.TryGetValue(uid, out var t);
                         _taking.Remove(uid);
                         string name = t != null ? t.Name : uid;
-                        Santhai.AddActionText(string.IsNullOrEmpty(follows) ? $"{name} ไม่อยู่แล้ว" : $"{name}กำลังติดตาม{follows}อยู่",
+                        Santhai.AddActionText(string.IsNullOrEmpty(follows) ? Lang.T($"{name} ไม่อยู่แล้ว", $"{name} isn't here anymore") : Lang.T($"{name}กำลังติดตาม{follows}อยู่", $"{name} is following {follows}"),
                             Santhai.gameData != null ? Santhai.gameData.WarningIcon : null, "notyours", 4f, permanence: false);
                         Plugin.Log.LogInfo($"{who} can't hand over {uid}: {(string.IsNullOrEmpty(follows) ? "gone" : "it follows " + follows)}.");
                         break;
@@ -1050,7 +1050,8 @@ namespace SanthaiCoop
                 string who = S != null ? S.InGameName(owner) : "?";
                 if (stayer && !following && IsShared(__instance)) { k.Owner = owner; k.Uid = uid; k.Tell = true; __state = k; return true; }
                 Santhai.ResetOptions();
-                string text = following ? $"{__instance.Name}กำลังติดตาม{who}อยู่" : $"{__instance.Name} เป็นของ {who} - เจ้าของเท่านั้นที่ทำได้";
+                string text = following ? Lang.T($"{__instance.Name}กำลังติดตาม{who}อยู่", $"{Lang.Npc(__instance)} is following {who}")
+                    : Lang.T($"{__instance.Name} เป็นของ {who} - เจ้าของเท่านั้นที่ทำได้", $"{Lang.Npc(__instance)} is {who}'s. Only the owner can do that");
                 Santhai.AddActionText(text, Santhai.gameData != null ? Santhai.gameData.WarningIcon : null, "notyours", 4f, permanence: false);
                 return false;
             }
@@ -1113,7 +1114,9 @@ namespace SanthaiCoop
                             return false;
                         }
                         Santhai.HUD.NPCCloseAll();
-                        Santhai.AddActionText(following ? $"{n.Name}กำลังติดตาม{who}อยู่" : field ? $"{n.Name} เป็นของ {who} - เจ้าของเท่านั้นที่ทำได้" : $"{n.Name} ไถได้เฉพาะในนา",
+                        Santhai.AddActionText(following ? Lang.T($"{n.Name}กำลังติดตาม{who}อยู่", $"{Lang.Npc(n)} is following {who}")
+                            : field ? Lang.T($"{n.Name} เป็นของ {who} - เจ้าของเท่านั้นที่ทำได้", $"{Lang.Npc(n)} is {who}'s. Only the owner can do that")
+                            : Lang.T($"{n.Name} ไถได้เฉพาะในนา", $"{Lang.Npc(n)} can only plow in a rice field"),
                             Santhai.gameData != null ? Santhai.gameData.WarningIcon : null, "notyours", 4f, permanence: false);
                         Plugin.Log.LogInfo($"Not plowing with {n.NPCKey}: {(following ? who + " has it with them" : field ? "it is " + who + "'s" : "not a field")}.");
                         return false;
@@ -1221,7 +1224,8 @@ namespace SanthaiCoop
                         string who = S != null ? S.InGameName(owner) : "?";
                         if (!following && uid != null && IsShared(n)) { VillagerSync.Instance?.EndHold(n); RequestTake(n, owner, uid, ride: true, then: then); return false; }
                         Santhai.HUD.NPCCloseAll();
-                        Santhai.AddActionText(following ? $"{n.Name}กำลังติดตาม{who}อยู่" : $"{n.Name} เป็นของ {who} - เจ้าของเท่านั้นที่ทำได้",
+                        Santhai.AddActionText(following ? Lang.T($"{n.Name}กำลังติดตาม{who}อยู่", $"{Lang.Npc(n)} is following {who}")
+                            : Lang.T($"{n.Name} เป็นของ {who} - เจ้าของเท่านั้นที่ทำได้", $"{Lang.Npc(n)} is {who}'s. Only the owner can do that"),
                             Santhai.gameData != null ? Santhai.gameData.WarningIcon : null, "notyours", 4f, permanence: false);
                         return false;
                     }
