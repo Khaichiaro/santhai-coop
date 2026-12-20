@@ -313,27 +313,27 @@ namespace SanthaiCoop
         internal static string DebugGo(Boss b, bool door)
         {
             string scene = door ? (b.Kind == Kind.Open ? b.Scene : b.Door) : b.Scene;
-            if (string.IsNullOrEmpty(scene)) return $"{b.Th}: ไม่มีประตูให้ไป (เข้าจากสนามมวย)";
-            if (Santhai.playerManager == null || Santhai.IsLoadingScene) return "ตอนนี้ย้ายแมพไม่ได้";
-            if (HomeMaps.Current == scene) return $"อยู่ที่ {scene} แล้ว";
+            if (string.IsNullOrEmpty(scene)) return Lang.T($"{b.Th}: ไม่มีประตูให้ไป (เข้าจากสนามมวย)", $"{b.En}: no door to go to (enter from the boxing ring)");
+            if (Santhai.playerManager == null || Santhai.IsLoadingScene) return Lang.T("ตอนนี้ย้ายแมพไม่ได้", "Can't change maps right now");
+            if (HomeMaps.Current == scene) return Lang.T($"อยู่ที่ {scene} แล้ว", $"Already in {scene}");
             Plugin.Log.LogInfo($"Debug: to {scene} ({(door ? "the door to " : "")}{b.Key}).");
             Santhai.playerManager.ChangeScene(scene, 0f, "");
-            return $"ไป {scene}";
+            return Lang.T($"ไป {scene}", $"Going to {scene}");
         }
 
         internal static string DebugCredit(Boss b)
         {
-            if (Santhai.playerQuest == null) return "เข้าเกมก่อน";
-            if (Killed(b.Key)) return $"{b.Th}: ฆ่าไปแล้ว";
+            if (Santhai.playerQuest == null) return Lang.T("เข้าเกมก่อน", "Enter the game first");
+            if (Killed(b.Key)) return Lang.T($"{b.Th}: ฆ่าไปแล้ว", $"{b.En}: already killed");
             Credit(b);
-            return $"{b.Th}: นับว่าฆ่าแล้ว";
+            return Lang.T($"{b.Th}: นับว่าฆ่าแล้ว", $"{b.En}: counted as killed");
         }
 
         /// <summary>Takes the kill off this character (and the marks it left), so the fight can be tried again.</summary>
         internal static string DebugReset(Boss b)
         {
             var pq = Santhai.playerQuest; var pm = Santhai.playerManager;
-            if (pq == null || pm == null) return "เข้าเกมก่อน";
+            if (pq == null || pm == null) return Lang.T("เข้าเกมก่อน", "Enter the game first");
             int n = pq.Killed.RemoveAll(k => k != null && k.TargetKey == b.Key);
             int ev = 0;
             foreach (var e in b.Events) if (pm.IsEvented(e)) { pm.RemoveEvented(e); ev++; }
@@ -343,7 +343,7 @@ namespace SanthaiCoop
             _joined = (ushort)(_joined & ~b.Bit);
             _nextLook = 0f;
             Plugin.Log.LogInfo($"Debug: {b.Key} reset on this character ({n} kill entries, {ev} marks taken off).");
-            return n == 0 && ev == 0 ? $"{b.Th}: ยังไม่เคยฆ่าอยู่แล้ว" : $"{b.Th}: ล้างการฆ่าแล้ว (ออกจากแมพแล้วเข้าใหม่ บอสจะกลับมา)";
+            return n == 0 && ev == 0 ? Lang.T($"{b.Th}: ยังไม่เคยฆ่าอยู่แล้ว", $"{b.En}: not killed yet anyway") : Lang.T($"{b.Th}: ล้างการฆ่าแล้ว (ออกจากแมพแล้วเข้าใหม่ บอสจะกลับมา)", $"{b.En}: kill cleared (leave the map and come back: the boss returns)");
         }
 
         // the berserk pilot: the boxer's last quest (BOX12, from the boxer in the village) sends you to him
@@ -356,8 +356,8 @@ namespace SanthaiCoop
             {
                 var pq = Santhai.playerQuest;
                 if (pq == null) return "";
-                string q = pq.IsCompleted(PalmQuest) ? "ส่งเควสแล้ว" : pq.IsIncompletedQuestKey(PalmQuest) ? "รับเควสอยู่" : "ยังไม่ได้รับเควส";
-                return $"{q}, บทพูดก่อนชก: {TalkState(pq, PalmTalkStart)}, บทพูดตอนจบ: {TalkState(pq, PalmTalkEnd)}";
+                string q = pq.IsCompleted(PalmQuest) ? Lang.T("ส่งเควสแล้ว", "turned in") : pq.IsIncompletedQuestKey(PalmQuest) ? Lang.T("รับเควสอยู่", "in progress") : Lang.T("ยังไม่ได้รับเควส", "not taken");
+                return Lang.T($"{q}, บทพูดก่อนชก: {TalkState(pq, PalmTalkStart)}, บทพูดตอนจบ: {TalkState(pq, PalmTalkEnd)}", $"{q}, talk before the fight: {TalkState(pq, PalmTalkStart)}, talk at the end: {TalkState(pq, PalmTalkEnd)}");
             }
         }
 
@@ -365,7 +365,7 @@ namespace SanthaiCoop
         internal const string PalmTalkStart = "PALMBS", PalmTalkEnd = "PALMBS2";
 
         internal static string TalkState(PlayerQuestsManager pq, string key) =>
-            pq == null ? "?" : pq.IsCompleted(key) ? "เคยแล้ว" : pq.IsIncompletedQuestKey(key) ? "พูดค้างอยู่" : "ยังไม่เคย";
+            pq == null ? "?" : pq.IsCompleted(key) ? Lang.T("เคยแล้ว", "done") : pq.IsIncompletedQuestKey(key) ? Lang.T("พูดค้างอยู่", "in progress") : Lang.T("ยังไม่เคย", "not yet");
 
         /// <summary>Debug: the pilot's talks play again (as on a first visit).</summary>
         private static int ResetPalmTalks(PlayerQuestsManager pq)
@@ -397,7 +397,7 @@ namespace SanthaiCoop
         internal static string DebugPalmQuest(bool give)
         {
             var pq = Santhai.playerQuest;
-            if (pq == null) return "เข้าเกมก่อน";
+            if (pq == null) return Lang.T("เข้าเกมก่อน", "Enter the game first");
             if (give)
             {
                 // a fresh start: what an earlier try counted for this quest goes (else it is done before the fight)
@@ -405,42 +405,42 @@ namespace SanthaiCoop
                 int talks = ResetPalmTalks(pq);
                 if (pq.IsIncompletedQuestKey(PalmQuest))
                 {
-                    if (cleared == 0 && talks == 0) return "รับเควสนักบินปาล์มอยู่แล้ว";
+                    if (cleared == 0 && talks == 0) return Lang.T("รับเควสนักบินปาล์มอยู่แล้ว", "You already have the Palm Pilot quest");
                     try { pq.SaveQuest(); } catch (System.Exception e) { Plugin.Log.LogWarning($"Quest save after Palm debug: {e.Message}"); }
                     _nextLook = 0f;
                     Plugin.Log.LogInfo($"Debug: {PalmQuest} already in progress; its kill count ({cleared}) and the pilot's talks ({talks}) were reset.");
-                    return "รับเควสนักบินปาล์มอยู่แล้ว ล้างการนับเดิมและบทพูดให้แล้ว ต้องชกใหม่";
+                    return Lang.T("รับเควสนักบินปาล์มอยู่แล้ว ล้างการนับเดิมและบทพูดให้แล้ว ต้องชกใหม่", "You already have the Palm Pilot quest: the old count and talks are cleared, fight again");
                 }
                 if (talks > 0) Plugin.Log.LogInfo($"Debug: the pilot's talks will play again ({talks} reset).");
                 var q = BoxerQuest(PalmQuest);
-                if (q == null) { Plugin.Log.LogWarning($"Debug: the boxer's quest {PalmQuest} wasn't found in the game's NPCs."); return "หาเควสของนักมวยไม่เจอ"; }
+                if (q == null) { Plugin.Log.LogWarning($"Debug: the boxer's quest {PalmQuest} wasn't found in the game's NPCs."); return Lang.T("หาเควสของนักมวยไม่เจอ", "Couldn't find the boxer's quest"); }
                 pq.RemoveCompletedQuest(PalmQuest);
                 pq.AddQuestToIncompleteList(q);
             }
             else
             {
-                if (!pq.IsIncompletedQuestKey(PalmQuest)) return "ไม่ได้รับเควสนักบินปาล์มอยู่";
+                if (!pq.IsIncompletedQuestKey(PalmQuest)) return Lang.T("ไม่ได้รับเควสนักบินปาล์มอยู่", "You don't have the Palm Pilot quest");
                 pq.InCompleteQuest.RemoveAll(x => x?.QuestInstance != null && x.QuestInstance.QuestKey == PalmQuest);
             }
             try { pq.SaveQuest(); } catch (System.Exception e) { Plugin.Log.LogWarning($"Quest save after Palm debug: {e.Message}"); }
             _nextLook = 0f;
             Plugin.Log.LogInfo($"Debug: the boxer's quest {PalmQuest} {(give ? "given to" : "taken from")} this character.");
-            return give ? "รับเควสนักบินปาล์มแล้ว (อย่าเอาไปส่งนักมวย ถ้าไม่อยากเปลี่ยนอาชีพเป็นนักมวยขั้น 2)" : "เอาเควสนักบินปาล์มออกแล้ว";
+            return give ? Lang.T("รับเควสนักบินปาล์มแล้ว (อย่าเอาไปส่งนักมวย ถ้าไม่อยากเปลี่ยนอาชีพเป็นนักมวยขั้น 2)", "Got the Palm Pilot quest (don't turn it in to the boxer unless you want to become a class 2 boxer)") : Lang.T("เอาเควสนักบินปาล์มออกแล้ว", "Palm Pilot quest removed");
         }
 
         /// <summary>Debug: go to the berserk pilot the way the boxer sends you (through the same waiting rules).</summary>
         internal static string DebugPalmGo()
         {
-            if (Santhai.playerManager == null || Santhai.sceneLoader == null || Santhai.IsLoadingScene) return "ตอนนี้ย้ายแมพไม่ได้";
-            if (HomeMaps.Current == PalmScene) return "อยู่ที่สนามนักบินปาล์มแล้ว";
+            if (Santhai.playerManager == null || Santhai.sceneLoader == null || Santhai.IsLoadingScene) return Lang.T("ตอนนี้ย้ายแมพไม่ได้", "Can't change maps right now");
+            if (HomeMaps.Current == PalmScene) return Lang.T("อยู่ที่สนามนักบินปาล์มแล้ว", "Already at the Palm Pilot's ring");
             var pq = Santhai.playerQuest;
-            if (pq != null && !pq.IsIncompletedQuestKey(PalmQuest) && !pq.IsKilled("PALMBS")) return "รับเควสนักบินปาล์มก่อน";
+            if (pq != null && !pq.IsIncompletedQuestKey(PalmQuest) && !pq.IsKilled("PALMBS")) return Lang.T("รับเควสนักบินปาล์มก่อน", "Take the Palm Pilot quest first");
             Santhai.sceneLoader.PreviousScene = Santhai.sceneLoader.SceneLoaded;
             Santhai.sceneLoader.SceneKey = BoxerKey;
             if (Santhai.gameData != null) Santhai.gameData.ClearSkilled();
             Plugin.Log.LogInfo($"Debug: to {PalmScene} the boxer's way (from {Santhai.sceneLoader.SceneLoaded}).");
             Santhai.playerManager.ChangeScene(PalmScene, 0f, BoxerKey);
-            return $"ไป {PalmScene}";
+            return Lang.T($"ไป {PalmScene}", $"Going to {PalmScene}");
         }
 
         internal static bool SundanDoneHere => Santhai.playerQuest != null && Santhai.playerQuest.IsCompleted(SundanQuest);
@@ -449,14 +449,14 @@ namespace SanthaiCoop
         internal static string DebugSundan(bool done)
         {
             var pq = Santhai.playerQuest;
-            if (pq == null) return "เข้าเกมก่อน";
+            if (pq == null) return Lang.T("เข้าเกมก่อน", "Enter the game first");
             bool has = pq.Completed.Contains(SundanQuest);
-            if (done == has) return done ? "เควสสันดานจังจบอยู่แล้ว" : "เควสสันดานจังยังไม่จบอยู่แล้ว";
+            if (done == has) return done ? Lang.T("เควสสันดานจังจบอยู่แล้ว", "Sundan's quest is already done") : Lang.T("เควสสันดานจังยังไม่จบอยู่แล้ว", "Sundan's quest isn't done anyway");
             if (done) pq.Completed.Add(SundanQuest); else pq.Completed.RemoveAll(k => k == SundanQuest);
             try { pq.SaveQuest(); } catch (System.Exception e) { Plugin.Log.LogWarning($"Quest save after Sundan debug: {e.Message}"); }
             _nextLook = 0f;
             Plugin.Log.LogInfo($"Debug: {SundanQuest} marked {(done ? "done" : "not done")} on this character.");
-            return done ? "นับว่าเควสสันดานจังจบแล้ว" : "ล้างเควสสันดานจังแล้ว";
+            return done ? Lang.T("นับว่าเควสสันดานจังจบแล้ว", "Sundan's quest counted as done") : Lang.T("ล้างเควสสันดานจังแล้ว", "Sundan's quest cleared");
         }
 
         /// <summary>The map's controller has beaten this one (null = not known, or we run the map ourselves).</summary>

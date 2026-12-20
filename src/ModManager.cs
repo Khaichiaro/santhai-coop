@@ -33,7 +33,8 @@ namespace SanthaiCoop
             public List<string> Dlls = new List<string>();
             public bool Enabled;
             public State State = State.Off;
-            public string Why = "";
+            public string WhyTh = "", WhyEn = "";
+            public string Why => Lang.T(WhyTh, WhyEn);
             public readonly List<PluginInfo> Plugins = new List<PluginInfo>();
             public bool NewSinceStart; // found by "look again": not loaded until the next start
             private string _hash;
@@ -232,9 +233,9 @@ namespace SanthaiCoop
                             found++;
                         }
                     }
-                    if (found == 0) { m.State = State.Skipped; m.Why = "ไม่ใช่ม็อด BepInEx"; }
+                    if (found == 0) { m.State = State.Skipped; m.WhyTh = "ไม่ใช่ม็อด BepInEx"; m.WhyEn = "Not a BepInEx mod"; }
                 }
-                catch (Exception e) { m.State = State.Failed; m.Why = e.Message; Plugin.Log.LogWarning($"Mods folder: {m.Name}: {e}"); }
+                catch (Exception e) { m.State = State.Failed; m.WhyTh = m.WhyEn = e.Message; Plugin.Log.LogWarning($"Mods folder: {m.Name}: {e}"); }
             }
 
             // load in order: one whose needed mods are there first (passes until nothing more can load)
@@ -257,19 +258,22 @@ namespace SanthaiCoop
                 }
             }
             foreach (var c in left) // waiting for each other
-                SetWhy(c.mod, State.Failed, $"{c.meta.Name}: ต้องใช้ม็อดที่รอกันเอง");
+                SetWhy(c.mod, State.Failed, $"{c.meta.Name}: ต้องใช้ม็อดที่รอกันเอง", $"{c.meta.Name}: needs mods that wait for each other");
 
             foreach (var m in Mods)
                 if (m.Enabled && m.State == State.Off) m.State = m.Plugins.Count > 0 ? State.Loaded : State.Skipped;
             foreach (var m in Mods)
-                Plugin.Log.LogInfo($"Mods folder: {m.Name}: {m.State}" + (string.IsNullOrEmpty(m.Why) ? "" : $" ({m.Why})") +
+                Plugin.Log.LogInfo($"Mods folder: {m.Name}: {m.State}" + (string.IsNullOrEmpty(m.WhyEn) ? "" : $" ({m.WhyEn})") +
                                    (m.Plugins.Count > 0 ? " - " + m.Title : ""));
         }
 
-        private static void SetWhy(Mod m, State s, string why)
+        private static void SetWhy(Mod m, State s, string why) => SetWhy(m, s, why, why);
+
+        private static void SetWhy(Mod m, State s, string th, string en)
         {
             if (m.State != State.Loaded) m.State = s;
-            m.Why = string.IsNullOrEmpty(m.Why) ? why : m.Why + "; " + why;
+            m.WhyTh = string.IsNullOrEmpty(m.WhyTh) ? th : m.WhyTh + "; " + th;
+            m.WhyEn = string.IsNullOrEmpty(m.WhyEn) ? en : m.WhyEn + "; " + en;
         }
 
         private static void TryLoad(Mod m, Type t, BepInPlugin meta, List<BepInDependency> hard, GameObject host)
@@ -278,32 +282,32 @@ namespace SanthaiCoop
             {
                 if (Chainloader.PluginInfos.ContainsKey(meta.GUID))
                 {
-                    SetWhy(m, State.Skipped, $"{meta.Name}: มีใน BepInEx\\plugins แล้ว");
+                    SetWhy(m, State.Skipped, $"{meta.Name}: มีใน BepInEx\\plugins แล้ว", $"{meta.Name}: already in BepInEx\\plugins");
                     return;
                 }
                 var procs = Attrs<BepInProcess>(t).ToList();
                 if (procs.Count > 0 && !procs.Any(p => string.Equals(System.IO.Path.GetFileNameWithoutExtension(p.ProcessName), Paths.ProcessName, StringComparison.OrdinalIgnoreCase)))
                 {
-                    SetWhy(m, State.Skipped, $"{meta.Name}: ของเกมอื่น");
+                    SetWhy(m, State.Skipped, $"{meta.Name}: ของเกมอื่น", $"{meta.Name}: made for another game");
                     return;
                 }
                 foreach (var d in hard)
                 {
                     if (!Chainloader.PluginInfos.TryGetValue(d.DependencyGUID, out var dep))
                     {
-                        SetWhy(m, State.Failed, $"{meta.Name}: ขาด {d.DependencyGUID}");
+                        SetWhy(m, State.Failed, $"{meta.Name}: ขาด {d.DependencyGUID}", $"{meta.Name}: missing {d.DependencyGUID}");
                         return;
                     }
                     if (d.MinimumVersion != null && dep.Metadata.Version < d.MinimumVersion)
                     {
-                        SetWhy(m, State.Failed, $"{meta.Name}: ต้องใช้ {dep.Metadata.Name} {d.MinimumVersion} ขึ้นไป");
+                        SetWhy(m, State.Failed, $"{meta.Name}: ต้องใช้ {dep.Metadata.Name} {d.MinimumVersion} ขึ้นไป", $"{meta.Name}: needs {dep.Metadata.Name} {d.MinimumVersion} or newer");
                         return;
                     }
                 }
                 foreach (var inc in Attrs<BepInIncompatibility>(t))
                     if (Chainloader.PluginInfos.ContainsKey(inc.IncompatibilityGUID))
                     {
-                        SetWhy(m, State.Skipped, $"{meta.Name}: ใช้ร่วมกับ {inc.IncompatibilityGUID} ไม่ได้");
+                        SetWhy(m, State.Skipped, $"{meta.Name}: ใช้ร่วมกับ {inc.IncompatibilityGUID} ไม่ได้", $"{meta.Name}: doesn't work with {inc.IncompatibilityGUID}");
                         return;
                     }
 
@@ -312,7 +316,7 @@ namespace SanthaiCoop
                 BaseUnityPlugin inst;
                 try { inst = (BaseUnityPlugin)host.AddComponent(t); }
                 catch { if (info != null) Chainloader.PluginInfos.Remove(meta.GUID); throw; }
-                if (inst == null) { if (info != null) Chainloader.PluginInfos.Remove(meta.GUID); SetWhy(m, State.Failed, $"{meta.Name}: สร้างไม่ได้"); return; }
+                if (inst == null) { if (info != null) Chainloader.PluginInfos.Remove(meta.GUID); SetWhy(m, State.Failed, $"{meta.Name}: สร้างไม่ได้", $"{meta.Name}: couldn't be created"); return; }
                 if (info != null) Set(info, "Instance", inst);
                 else { info = inst.Info; if (info != null) Chainloader.PluginInfos[meta.GUID] = info; }
                 FromModsFolder.Add(meta.GUID);
@@ -397,7 +401,7 @@ namespace SanthaiCoop
                     {
                         m.NewSinceStart = true;
                         m.State = State.Off;
-                        m.Why = "ใหม่: โหลดตอนเปิดเกมครั้งหน้า";
+                        m.WhyTh = "ใหม่: โหลดตอนเปิดเกมครั้งหน้า"; m.WhyEn = "New: loads next time the game starts";
                         Mods.Add(m);
                     }
                 Mods.RemoveAll(m => m.NewSinceStart && !File.Exists(m.Path) && !Directory.Exists(m.Path));
@@ -664,20 +668,20 @@ namespace SanthaiCoop
             Item(Plugin.Guid, $"Santhai Co-op {Plugin.Version}");
             GUILayout.Space(10);
             GUILayout.Label($"Mods ({ModLoader.Mods.Count})", _dim);
-            if (ModLoader.Mods.Count == 0) GUILayout.Label("ยังไม่มี", _dim);
+            if (ModLoader.Mods.Count == 0) GUILayout.Label(Lang.T("ยังไม่มี", "None yet"), _dim);
             foreach (var m in ModLoader.Mods)
             {
                 GUILayout.BeginHorizontal();
                 string key = m.Plugins.Count > 0 ? m.Plugins[0].Metadata.GUID : "mod:" + m.Name;
-                string st = ModLoader.Pending.Contains(m.Name) ? " · ใหม่" : m.State == ModLoader.State.Loaded ? "" :
-                            m.State == ModLoader.State.Off ? (m.Enabled ? " · ใหม่" : " · ปิด") : m.State == ModLoader.State.Failed ? " · ผิดพลาด" : " · ข้าม";
+                string st = ModLoader.Pending.Contains(m.Name) ? Lang.T(" · ใหม่", " · new") : m.State == ModLoader.State.Loaded ? "" :
+                            m.State == ModLoader.State.Off ? (m.Enabled ? Lang.T(" · ใหม่", " · new") : Lang.T(" · ปิด", " · off")) : m.State == ModLoader.State.Failed ? Lang.T(" · ผิดพลาด", " · error") : Lang.T(" · ข้าม", " · skipped");
                 bool on = GUILayout.Toggle(m.Enabled, GUIContent.none, _check);
                 if (on != m.Enabled) ModLoader.SetEnabled(m, on);
                 Item(key, m.Name + st, GUILayout.Width(listW - 100));
                 GUILayout.EndHorizontal();
             }
             foreach (var p in ModLoader.Pending.Where(n => ModLoader.Find(n) == null))
-                GUILayout.Label($"{p} · ใหม่", _label);
+                GUILayout.Label(Lang.T($"{p} · ใหม่", $"{p} · new"), _label);
             var others = Chainloader.PluginInfos.Values.Where(p => p != null && p.Metadata != null && p.Metadata.GUID != Plugin.Guid && !ModLoader.FromModsFolder.Contains(p.Metadata.GUID))
                                                    .OrderBy(p => p.Metadata.Name).ToList();
             if (others.Count > 0)
@@ -700,18 +704,18 @@ namespace SanthaiCoop
 
             // ---- bottom: the hovered setting's description, then the buttons
             string tip = GUI.tooltip;
-            GUI.Label(new Rect(18, h - footer + 6, w - 36, 44), string.IsNullOrEmpty(tip) ? (ModLoader.ChangedSinceStart ? "ต้องเปิดเกมใหม่" : "") : tip,
+            GUI.Label(new Rect(18, h - footer + 6, w - 36, 44), string.IsNullOrEmpty(tip) ? (ModLoader.ChangedSinceStart ? Lang.T("ต้องเปิดเกมใหม่", "Restart the game to apply") : "") : tip,
                       string.IsNullOrEmpty(tip) ? _label : _dim);
             GUILayout.BeginArea(new Rect(16, h - 56, w - 32, 44));
             GUILayout.BeginHorizontal();
-            if (GUILayout.Button("เปิดโฟลเดอร์", _buttonC, GUILayout.Width(180), GUILayout.Height(42))) ModLoader.OpenFolder();
-            if (GUILayout.Button("รีเฟรช", _buttonC, GUILayout.Width(120), GUILayout.Height(42))) ModLoader.LookAgain();
-            if (ModSync.HasList && GUILayout.Button("Mods ของ host", _buttonC, GUILayout.Width(190), GUILayout.Height(42))) { _open = false; ModSync.Reopen(); }
+            if (GUILayout.Button(Lang.T("เปิดโฟลเดอร์", "Open folder"), _buttonC, GUILayout.Width(180), GUILayout.Height(42))) ModLoader.OpenFolder();
+            if (GUILayout.Button(Lang.T("รีเฟรช", "Refresh"), _buttonC, GUILayout.Width(120), GUILayout.Height(42))) ModLoader.LookAgain();
+            if (ModSync.HasList && GUILayout.Button(Lang.T("Mods ของ host", "Host's mods"), _buttonC, GUILayout.Width(190), GUILayout.Height(42))) { _open = false; ModSync.Reopen(); }
             if (Plugin.DebugUnlocked.Value && !ModSync.HasList && ModLoader.Mods.Count > 0 &&
-                GUILayout.Button("ทดสอบโหลด", _buttonC, GUILayout.Width(170), GUILayout.Height(42))) { _open = false; ModSync.SelfTest(); }
+                GUILayout.Button(Lang.T("ทดสอบโหลด", "Test download"), _buttonC, GUILayout.Width(170), GUILayout.Height(42))) { _open = false; ModSync.SelfTest(); }
             GUILayout.FlexibleSpace();
-            if (ModLoader.ChangedSinceStart && GUILayout.Button("ปิดเกม", _off, GUILayout.Width(130), GUILayout.Height(42))) Application.Quit();
-            if (GUILayout.Button("กลับ", _buttonC, GUILayout.Width(130), GUILayout.Height(42))) Toggle();
+            if (ModLoader.ChangedSinceStart && GUILayout.Button(Lang.T("ปิดเกม", "Quit game"), _off, GUILayout.Width(130), GUILayout.Height(42))) Application.Quit();
+            if (GUILayout.Button(Lang.T("กลับ", "Back"), _buttonC, GUILayout.Width(130), GUILayout.Height(42))) Toggle();
             GUILayout.EndHorizontal();
             GUILayout.EndArea();
         }
@@ -750,7 +754,7 @@ namespace SanthaiCoop
             var entries = cfg == null ? new List<KeyValuePair<ConfigDefinition, ConfigEntryBase>>()
                 : cfg.Where(k => !(ours && (k.Key.Section == "Debug" || SetElsewhere.Contains(k.Key.Key)))) // (Debug: /ilovekhaichiaro, then F8)
                      .OrderBy(k => k.Key.Section).ThenBy(k => k.Key.Key).ToList();
-            if (entries.Count == 0) { GUILayout.Space(6); GUILayout.Label("ไม่มีค่าให้ตั้ง", _dim); return; }
+            if (entries.Count == 0) { GUILayout.Space(6); GUILayout.Label(Lang.T("ไม่มีค่าให้ตั้ง", "No settings"), _dim); return; }
             string section = null;
             foreach (var kv in entries)
             {
@@ -768,13 +772,13 @@ namespace SanthaiCoop
 
         private static string StateText(ModLoader.Mod m)
         {
-            if (ModLoader.Pending.Contains(m.Name)) return "ใหม่จาก host: ใช้ได้หลังเปิดเกมใหม่";
+            if (ModLoader.Pending.Contains(m.Name)) return Lang.T("ใหม่จาก host: ใช้ได้หลังเปิดเกมใหม่", "New from the host: works after a restart");
             switch (m.State)
             {
-                case ModLoader.State.Loaded: return m.Enabled ? "โหลดแล้ว" : "จะปิดหลังเปิดเกมใหม่";
-                case ModLoader.State.Off: return m.Enabled ? "ใช้ได้หลังเปิดเกมใหม่" : "ปิดอยู่";
-                case ModLoader.State.Failed: return "โหลดไม่ได้";
-                default: return "ข้าม";
+                case ModLoader.State.Loaded: return m.Enabled ? Lang.T("โหลดแล้ว", "Loaded") : Lang.T("จะปิดหลังเปิดเกมใหม่", "Turns off after a restart");
+                case ModLoader.State.Off: return m.Enabled ? Lang.T("ใช้ได้หลังเปิดเกมใหม่", "Works after a restart") : Lang.T("ปิดอยู่", "Off");
+                case ModLoader.State.Failed: return Lang.T("โหลดไม่ได้", "Failed to load");
+                default: return Lang.T("ข้าม", "Skipped");
             }
         }
 
@@ -819,13 +823,13 @@ namespace SanthaiCoop
                 if (!_edit.TryGetValue(e, out var txt)) txt = cur;
                 txt = GUILayout.TextField(txt ?? "", _field, GUILayout.MinWidth(200), GUILayout.Height(32));
                 _edit[e] = txt;
-                if (txt != cur && GUILayout.Button("ใช้", _on, GUILayout.Width(70), GUILayout.Height(32)))
+                if (txt != cur && GUILayout.Button(Lang.T("ใช้", "Apply"), _on, GUILayout.Width(70), GUILayout.Height(32)))
                 {
                     try { e.SetSerializedValue(txt); } catch { }
                     _edit.Remove(e);
                 }
             }
-            if (!Equals(e.BoxedValue, e.DefaultValue) && GUILayout.Button("ค่าเดิม", _button, GUILayout.Width(90), GUILayout.Height(32)))
+            if (!Equals(e.BoxedValue, e.DefaultValue) && GUILayout.Button(Lang.T("ค่าเดิม", "Default"), _button, GUILayout.Width(90), GUILayout.Height(32)))
             {
                 e.BoxedValue = e.DefaultValue;
                 _edit.Remove(e);
@@ -839,7 +843,7 @@ namespace SanthaiCoop
         private void DrawHost(int id)
         {
             float w = _hostWindow.width, h = _hostWindow.height;
-            GUI.Label(new Rect(0, 0, w, 46), "Mods ของ " + ModSync.HostName, _winTitle);
+            GUI.Label(new Rect(0, 0, w, 46), Lang.T("Mods ของ " + ModSync.HostName, ModSync.HostName + "'s mods"), _winTitle);
             const float footer = 110f;
             float bodyH = h - 46f - footer;
             GUI.Box(new Rect(16, 46, w - 32, bodyH), GUIContent.none, _panel);
@@ -862,10 +866,10 @@ namespace SanthaiCoop
             GUI.Label(new Rect(18, h - footer + 6, w - 36, 44), ModSync.FooterText, _dim);
             GUILayout.BeginArea(new Rect(16, h - 56, w - 32, 44));
             GUILayout.BeginHorizontal();
-            if (ModSync.CanStart && GUILayout.Button("โหลด", _on, GUILayout.Width(160), GUILayout.Height(42))) ModSync.Start();
+            if (ModSync.CanStart && GUILayout.Button(Lang.T("โหลด", "Download"), _on, GUILayout.Width(160), GUILayout.Height(42))) ModSync.Start();
             GUILayout.FlexibleSpace();
-            if (ModLoader.Pending.Count > 0 && !ModSync.Busy && GUILayout.Button("ปิดเกม", _off, GUILayout.Width(130), GUILayout.Height(42))) Application.Quit();
-            if (GUILayout.Button(ModSync.Busy ? "ซ่อน" : "ข้าม", _buttonC, GUILayout.Width(130), GUILayout.Height(42))) ModSync.Hide();
+            if (ModLoader.Pending.Count > 0 && !ModSync.Busy && GUILayout.Button(Lang.T("ปิดเกม", "Quit game"), _off, GUILayout.Width(130), GUILayout.Height(42))) Application.Quit();
+            if (GUILayout.Button(ModSync.Busy ? Lang.T("ซ่อน", "Hide") : Lang.T("ข้าม", "Skip"), _buttonC, GUILayout.Width(130), GUILayout.Height(42))) ModSync.Hide();
             GUILayout.EndHorizontal();
             GUILayout.EndArea();
         }

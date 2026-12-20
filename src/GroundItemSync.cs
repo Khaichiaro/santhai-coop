@@ -377,7 +377,7 @@ namespace SanthaiCoop
                 n++;
             }
             _pending.Clear(); _pendingOrder.Clear();
-            return $"ลบของบนพื้น {n} ชิ้นในแมพนี้ (คนอื่นในแมพนี้หายด้วย)";
+            return Lang.T($"ลบของบนพื้น {n} ชิ้นในแมพนี้ (คนอื่นในแมพนี้หายด้วย)", $"Removed {n} ground items in this map (gone for everyone here too)");
         }
 
         /// <summary>Host: a friend walked into a map; send what lies there.</summary>

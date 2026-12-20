@@ -11,7 +11,7 @@ namespace SanthaiCoop
     {
         public const string Guid = "com.santhaicoop.mod";
         public const string Name = "Santhai Co-op";
-        public const string Version = "0.25.42";
+        public const string Version = "0.25.43";
         internal static BepInEx.Configuration.ConfigFile Cfg; // (for the Mods page)
 
         /// <summary>Bumped whenever the network messages change; peers with a different value refuse to play together.</summary>
@@ -68,7 +68,7 @@ namespace SanthaiCoop
                 new ConfigDescription("Size of the whole game UI (1 = game default). Also set from the game's settings dialog.",
                     new AcceptableValueRange<float>(0.5f, 1.5f)));
             FriendVolume = Config.Bind("Display", "FriendSoundVolume", 0.5f,
-                "How loud other players' sounds are (0-1), on top of the game's effects volume. Settings dialog: เสียงเพื่อน.");
+                "How loud other players' sounds are (0-1), on top of the game's effects volume. Settings dialog: Friends' Sounds.");
             LoadCoverOn = Config.Bind("Display", "BlackScreenAfterLoad", true,
                 "true = with friends in the world, the screen stays black after a map load until everyone's villagers, monsters and things are in place (about 3.5 s). false = no black screen.");
             QuietGameLogs = Config.Bind("Performance", "QuietGameLogs", true,

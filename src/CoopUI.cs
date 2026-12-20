@@ -79,7 +79,7 @@ namespace SanthaiCoop
             if (!s.SteamReady)
                 GUILayout.Label("Steam: waiting... (launch the game from Steam)", _label);
             else if (!s.InLobby)
-                GUILayout.Label(s.Busy ? "Opening world..." : "Offline. Open your world with the Multiplayer button on the main menu (under เริ่มเกม).", _label);
+                GUILayout.Label(s.Busy ? "Opening world..." : Lang.T("ออฟไลน์ เปิดโลกได้ที่ปุ่ม Multiplayer ในหน้าแรก (ใต้ปุ่มเริ่มเกม)", "Offline. Open your world with the Multiplayer button on the front page (under Start)."), _label);
             else
             {
                 GUILayout.Label(s.IsHost ? "Role: HOST (your world)" : $"Role: guest in {s.NameOf(s.HostId)}'s world", _title);
@@ -99,7 +99,7 @@ namespace SanthaiCoop
                     {
                         string err = "not ready";
                         if (CoopFlow.Instance == null || !CoopFlow.Instance.WarpTo(m.m_SteamID, out err))
-                            CoopChat.Instance?.System("วาร์ปไม่ได้: " + err);
+                            CoopChat.Instance?.System(Lang.T("วาร์ปไม่ได้: ", "Can't warp: ") + err);
                     }
                     GUILayout.EndHorizontal();
                 }
@@ -117,7 +117,7 @@ namespace SanthaiCoop
             if (Plugin.DebugUnlocked.Value) // (/ilovekhaichiaro=true in chat)
             {
                 GUILayout.Space(6);
-                bool dbg = GUILayout.Toggle(Plugin.DebugMode.Value, " Debug mode (เงิน / เลเวล / แต้ม / อาชีพ)", _toggle);
+                bool dbg = GUILayout.Toggle(Plugin.DebugMode.Value, Lang.T(" Debug mode (เงิน / เลเวล / แต้ม / อาชีพ)", " Debug mode (money / level / points / job)"), _toggle);
                 if (dbg != Plugin.DebugMode.Value) Plugin.DebugMode.Value = dbg;
                 bool echo = GUILayout.Toggle(Plugin.EchoTest.Value, " Test: show a copy of me (echo)", _toggle);
                 if (echo != Plugin.EchoTest.Value) Plugin.EchoTest.Value = echo;

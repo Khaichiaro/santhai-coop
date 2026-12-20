@@ -199,12 +199,64 @@ namespace SanthaiCoop
         {
             private float _gameY = float.NaN;
             private Vector2 _size;
+            private float _nextLift;
+            // other texts of the page that were in the lines' way (the loading screen's "กำลังทำงาน..."): their own place
+            private readonly Dictionary<RectTransform, float> _lifted = new Dictionary<RectTransform, float>();
 
             private void LateUpdate()
             {
                 var root = transform.root as RectTransform;
-                if (root == null || root.rect.size == _size) return;
-                Plugin.Log.LogInfo($"Version and credit lines ({gameObject.scene.name}, {transform.parent.parent?.name}): {Place()}");
+                if (root == null) return;
+                if (root.rect.size != _size)
+                {
+                    Plugin.Log.LogInfo($"Version and credit lines ({gameObject.scene.name}, {transform.parent.parent?.name}): {Place()}");
+                    _nextLift = 0f;
+                }
+                // only the loading screens (other pages have buttons down there: their labels stay in them); they turn
+                // their status text on later, so looked at twice a second (they're small)
+                if (!gameObject.scene.name.StartsWith("loading") || Time.unscaledTime < _nextLift) return;
+                _nextLift = Time.unscaledTime + 0.5f;
+                string lifted = LiftOthers();
+                if (lifted != null) Plugin.Log.LogInfo($"Version and credit lines ({gameObject.scene.name}): {lifted}");
+            }
+
+            /// <summary>
+            /// Texts of this page in the way of the two lines (from the bottom of ours to the top of the game's) go up
+            /// just above the game's line. Always from their own place, so nothing creeps.
+            /// </summary>
+            private string LiftOthers()
+            {
+                var credit = (RectTransform)transform;
+                var line = credit.parent as RectTransform;
+                var root = transform.root as RectTransform;
+                if (line == null || root == null) return null;
+                var r = new Vector3[4]; root.GetWorldCorners(r);
+                float sh = r[1].y - r[0].y;
+                if (sh < 1f) return null;
+                var lc = new Vector3[4]; line.GetWorldCorners(lc);
+                var cc = new Vector3[4]; credit.GetWorldCorners(cc);
+                float lo = cc[0].y, hi = lc[1].y + sh * 0.006f;
+                string note = null;
+                var c = new Vector3[4];
+                foreach (var go in gameObject.scene.GetRootGameObjects())
+                {
+                    if (!go.activeInHierarchy) continue;
+                    foreach (var g in go.GetComponentsInChildren<Graphic>(false))
+                    {
+                        if (!(g is Text) && !(g is TMPro.TMP_Text)) continue;
+                        var rt = g.rectTransform;
+                        if (rt == line || rt.IsChildOf(line) || rt.parent == null) continue;
+                        bool known = _lifted.TryGetValue(rt, out float own);
+                        if (known) rt.anchoredPosition = new Vector2(rt.anchoredPosition.x, own);
+                        rt.GetWorldCorners(c);
+                        if (c[0].y >= hi || c[1].y <= lo || c[0].y > r[0].y + sh * 0.3f) continue;
+                        if (!known) _lifted[rt] = rt.anchoredPosition.y;
+                        float up = (hi - c[0].y) / Mathf.Max(0.0001f, rt.parent.lossyScale.y);
+                        rt.anchoredPosition = new Vector2(rt.anchoredPosition.x, rt.anchoredPosition.y + up);
+                        if (!known) note = (note == null ? "" : note + "; ") + $"{g.name} moved up {up:0} out of their way";
+                    }
+                }
+                return note;
             }
 
             internal string Place()
@@ -322,7 +374,7 @@ namespace SanthaiCoop
                     if (m == "OpenQualitySetting") quality = b.transform;
                     else if (b.name == "Button(Binding)") binding = b.transform;
                 }
-                if (quality == null) { Plugin.Log.LogWarning("Settings window: no คุณภาพ button found, no Mods button."); return; }
+                if (quality == null) { Plugin.Log.LogWarning("Settings window: no Quality button found, no Mods button."); return; }
                 if (quality.parent.Find("Button(Mods)") != null) return;
                 GameObject mods = CloneButton(quality.gameObject, quality.parent, "Mods", out _);
                 foreach (var mb in mods.GetComponents<MonoBehaviour>())
@@ -334,7 +386,7 @@ namespace SanthaiCoop
                 ((RectTransform)mods.transform).anchoredPosition = q.anchoredPosition - new Vector2(0f, step);
                 mods.SetActive(true);
                 mods.GetComponent<Button>().onClick.AddListener(ModsWindow.Toggle);
-                Plugin.Log.LogInfo($"Mods button added to the settings window (under คุณภาพ, {step:0} lower){ClearUnder(menu, (RectTransform)mods.transform)}.");
+                Plugin.Log.LogInfo($"Mods button added to the settings window (under Quality, {step:0} lower){ClearUnder(menu, (RectTransform)mods.transform)}.");
             }
             catch (Exception e) { Plugin.Log.LogWarning($"Settings window: Mods button not added: {e.Message}"); }
         }
@@ -464,20 +516,20 @@ namespace SanthaiCoop
             _status = AddText(window, "", 30, new Vector2(0, 345), new Vector2(900, 50), TextAnchor.MiddleCenter, Color.white);
 
             // Row 1: open / close world + invite
-            var hostBtn = AddButton(window, "เปิดโลก", new Vector2(-215, 260), new Vector2(400, 76), OnHostClicked);
+            var hostBtn = AddButton(window, "", new Vector2(-215, 260), new Vector2(400, 76), OnHostClicked);
             _hostButtonText = hostBtn.GetComponentInChildren<Text>();
-            _inviteButton = AddButton(window, "เชิญเพื่อน (Steam)", new Vector2(215, 260), new Vector2(400, 76), OnInviteClicked);
+            _inviteButton = Two(AddButton(window, "", new Vector2(215, 260), new Vector2(400, 76), OnInviteClicked), "เชิญเพื่อน (Steam)", "Invite friends (Steam)");
 
             // Row 2: this world's settings (chosen on the create-world page, fixed per world)
-            HostOnly(AddText(window, "ตั้งค่าโลก", 32, new Vector2(-230, 175), new Vector2(420, 60), TextAnchor.MiddleLeft, Color.white));
+            HostOnly(Two(AddText(window, "", 32, new Vector2(-230, 175), new Vector2(420, 60), TextAnchor.MiddleLeft, Color.white), "ตั้งค่าโลก", "World settings"));
             _maxPlayersText = HostOnly(AddText(window, "", 26, new Vector2(215, 175), new Vector2(420, 60), TextAnchor.MiddleCenter, Color.white));
 
             // Row 3: who can join
-            HostOnly(AddText(window, "ใครเข้าได้", 32, new Vector2(-230, 95), new Vector2(420, 60), TextAnchor.MiddleLeft, Color.white));
+            HostOnly(Two(AddText(window, "", 32, new Vector2(-230, 95), new Vector2(420, 60), TextAnchor.MiddleLeft, Color.white), "ใครเข้าได้", "Who can join"));
             _privacyText = HostOnly(AddButton(window, "", new Vector2(215, 95), new Vector2(400, 70), OnPrivacyClicked)).GetComponentInChildren<Text>();
 
             // Row 4: allow chat commands (/tp) for friends  (money mode is chosen on the create-world page)
-            HostOnly(AddText(window, "อนุญาตคำสั่ง (/tp วาร์ป)", 32, new Vector2(-230, 15), new Vector2(420, 60), TextAnchor.MiddleLeft, Color.white));
+            HostOnly(Two(AddText(window, "", 32, new Vector2(-230, 15), new Vector2(420, 60), TextAnchor.MiddleLeft, Color.white), "อนุญาตคำสั่ง (/tp วาร์ป)", "Allow commands (/tp warp)"));
             _commandsText = HostOnly(AddButton(window, "", new Vector2(215, 15), new Vector2(400, 70), OnCommandsClicked)).GetComponentInChildren<Text>();
 
             // Row 5: join code. Host in a world: shows it (+ copy). Not in any world: type a friend's code.
@@ -487,9 +539,9 @@ namespace SanthaiCoop
             codeRow.anchoredPosition = new Vector2(0, -65);
             _codeLabel = AddText(codeRow, "", 32, new Vector2(-230, 0), new Vector2(420, 60), TextAnchor.MiddleLeft, Color.white);
             _codeShown = AddText(codeRow, "", 40, new Vector2(60, 0), new Vector2(320, 60), TextAnchor.MiddleCenter, new Color(1f, 0.93f, 0.55f));
-            _codeCopy = AddButton(codeRow, "คัดลอก", new Vector2(330, 0), new Vector2(180, 70), OnCopyCode);
+            _codeCopy = Two(AddButton(codeRow, "", new Vector2(330, 0), new Vector2(180, 70), OnCopyCode), "คัดลอก", "Copy");
             _codeInput = AddInput(codeRow, new Vector2(60, 0), new Vector2(320, 64), "XXX-XXX-XXX");
-            _codeJoin = AddButton(codeRow, "เข้าด้วยโค้ด", new Vector2(345, 0), new Vector2(210, 70), OnJoinCode);
+            _codeJoin = Two(AddButton(codeRow, "", new Vector2(345, 0), new Vector2(210, 70), OnJoinCode), "เข้าด้วยโค้ด", "Join with code");
             _lastEvent = AddText(window, "", 24, new Vector2(0, -112), new Vector2(900, 34), TextAnchor.MiddleCenter, new Color(1f, 0.85f, 0.6f));
 
             // Friend in someone else's world: who is in it (Steam pictures + names).
@@ -499,8 +551,8 @@ namespace SanthaiCoop
             // Players
             _players = AddText(window, "", 24, new Vector2(0, -360), new Vector2(900, 60), TextAnchor.UpperLeft, new Color(0.9f, 0.9f, 0.85f));
             // Close
-            _startButton = AddButton(window, "เริ่มเกม", new Vector2(-150, -422), new Vector2(260, 70), OnStartClicked);
-            AddButton(window, "ปิด", new Vector2(150, -422), new Vector2(260, 70), () => _panel.SetActive(false));
+            _startButton = Two(AddButton(window, "", new Vector2(-150, -422), new Vector2(260, 70), OnStartClicked), "เริ่มเกม", "Start");
+            Two(AddButton(window, "", new Vector2(150, -422), new Vector2(260, 70), () => _panel.SetActive(false)), "ปิด", "Close");
 
             _panel.SetActive(false);
         }
@@ -517,12 +569,13 @@ namespace SanthaiCoop
         {
             var s = CoopSession.Instance;
             if (s == null) return;
+            foreach (var f in _fixed) if (f.t != null) f.t.text = Lang.T(f.th, f.en);
 
-            if (!s.SteamReady) _status.text = "รอ Steam... (ต้องเปิดเกมผ่าน Steam)";
-            else if (s.Busy) _status.text = "กำลังเชื่อมต่อ...";
-            else if (!s.InLobby) _status.text = "ออฟไลน์ - ยังไม่ได้เปิดโลก";
-            else if (s.IsHost) _status.text = $"เปิดโลกอยู่  ({s.PlayerCount}/{s.LobbyLimit} คน)  ·  {CoopFlow.Instance?.StatusLine(s)}";
-            else _status.text = $"{CoopFlow.Instance?.StatusLine(s)}  ({s.PlayerCount}/{s.LobbyLimit} คน)";
+            if (!s.SteamReady) _status.text = Lang.T("รอ Steam... (ต้องเปิดเกมผ่าน Steam)", "Waiting for Steam... (start the game from Steam)");
+            else if (s.Busy) _status.text = Lang.T("กำลังเชื่อมต่อ...", "Connecting...");
+            else if (!s.InLobby) _status.text = Lang.T("ออฟไลน์ - ยังไม่ได้เปิดโลก", "Offline. No world open");
+            else if (s.IsHost) _status.text = Lang.T($"เปิดโลกอยู่  ({s.PlayerCount}/{s.LobbyLimit} คน)  ·  {CoopFlow.Instance?.StatusLine(s)}", $"World open  ({s.PlayerCount}/{s.LobbyLimit} players)  ·  {CoopFlow.Instance?.StatusLine(s)}");
+            else _status.text = Lang.T($"{CoopFlow.Instance?.StatusLine(s)}  ({s.PlayerCount}/{s.LobbyLimit} คน)", $"{CoopFlow.Instance?.StatusLine(s)}  ({s.PlayerCount}/{s.LobbyLimit} players)");
 
             bool guest = s.InLobby && !s.IsHost;
             foreach (var go in _hostOnly) go.SetActive(!guest);
@@ -535,11 +588,11 @@ namespace SanthaiCoop
             _faces.anchoredPosition = new Vector2(0, guest ? 40 : -190);
             if (s.InLobby) RefreshFaces(s);
 
-            _hostButtonText.text = !s.InLobby ? "เปิดโลก" : s.IsHost ? "ปิดโลก" : "ออกจากโลกเพื่อน";
+            _hostButtonText.text = !s.InLobby ? Lang.T("เปิดโลก", "Open world") : s.IsHost ? Lang.T("ปิดโลก", "Close world") : Lang.T("ออกจากโลกเพื่อน", "Leave friend's world");
 
             _codeRow.SetActive(!guest);
             bool hosting = s.InLobby && s.IsHost;
-            _codeLabel.text = hosting ? "โค้ดเข้าร่วม" : "มีโค้ดจากเพื่อน?";
+            _codeLabel.text = hosting ? Lang.T("โค้ดเข้าร่วม", "Join code") : Lang.T("มีโค้ดจากเพื่อน?", "Have a code from a friend?");
             _codeShown.gameObject.SetActive(hosting);
             _codeCopy.gameObject.SetActive(hosting);
             _codeInput.gameObject.SetActive(!s.InLobby);
@@ -552,15 +605,16 @@ namespace SanthaiCoop
             _lastEvent.text = s.InLobby ? "" : cut >= 0 ? last.Substring(cut + 2) : last;
             _inviteButton.interactable = s.InLobby;
             var w = MpWorlds.CurrentWorld;
-            _maxPlayersText.text = w == null ? $"{s.MaxPlayers} คน (ตั้งตอนสร้างโลก)"
-                : $"{w.MaxPlayers} คน · {(w.HouseNear ? "บ้านใกล้กัน" : "บ้านไกลกัน")} · {(w.SharedMoney ? "เงินร่วม" : "เงินแยก")}";
-            _privacyText.text = s.FriendsCanJoin ? "เพื่อนทุกคน" : "เฉพาะคนที่เชิญ";
-            _commandsText.text = Plugin.AllowCommands.Value ? "เปิด (เพื่อนใช้ /tp ได้)" : "ปิด";
+            _maxPlayersText.text = w == null ? Lang.T($"{s.MaxPlayers} คน (ตั้งตอนสร้างโลก)", $"{s.MaxPlayers} players (set when the world was made)")
+                : Lang.T($"{w.MaxPlayers} คน · {(w.HouseNear ? "บ้านใกล้กัน" : "บ้านไกลกัน")} · {(w.SharedMoney ? "เงินร่วม" : "เงินแยก")}",
+                         $"{w.MaxPlayers} players · {(w.HouseNear ? "houses side by side" : "houses apart")} · {(w.SharedMoney ? "shared money" : "separate money")}");
+            _privacyText.text = s.FriendsCanJoin ? Lang.T("เพื่อนทุกคน", "All friends") : Lang.T("เฉพาะคนที่เชิญ", "Invited only");
+            _commandsText.text = Plugin.AllowCommands.Value ? Lang.T("เปิด (เพื่อนใช้ /tp ได้)", "On (friends can use /tp)") : Lang.T("ปิด", "Off");
 
             if (!s.InLobby) _players.text = "";
             else
             {
-                var sb = new StringBuilder("ผู้เล่น: ").Append(s.NameOf(s.Me)).Append(" (คุณ)");
+                var sb = new StringBuilder(Lang.T("ผู้เล่น: ", "Players: ")).Append(s.NameOf(s.Me)).Append(Lang.T(" (คุณ)", " (you)"));
                 foreach (var m in s.Members)
                     sb.Append("   ·   ").Append(s.NameOf(m)).Append(" - ").Append(CoopUI.PeerStatus(s, m));
                 _players.text = sb.ToString();
@@ -611,7 +665,7 @@ namespace SanthaiCoop
                 img.raycastTarget = false;
                 var tex = Avatar(id);
                 if (tex != null) img.texture = tex; else img.color = new Color(0.1f, 0.08f, 0.06f, 1f);
-                string who = s.NameOf(id) + (id == s.HostId ? "\n(host)" : id == s.Me ? "\n(คุณ)" : "");
+                string who = s.NameOf(id) + (id == s.HostId ? "\n(host)" : id == s.Me ? Lang.T("\n(คุณ)", "\n(you)") : "");
                 AddText(_faces, who, 24, new Vector2(x0 + i * gap, -75f), new Vector2(gap - 10f, 60f), TextAnchor.UpperCenter, new Color(1f, 0.93f, 0.75f));
             }
         }
@@ -641,6 +695,11 @@ namespace SanthaiCoop
         }
 
         private T HostOnly<T>(T c) where T : Component { _hostOnly.Add(c.gameObject); return c; }
+
+        /// <summary>Labels that never change but follow the game's language (set again on every refresh).</summary>
+        private readonly List<(Text t, string th, string en)> _fixed = new List<(Text t, string th, string en)>();
+        private Text Two(Text t, string th, string en) { _fixed.Add((t, th, en)); t.text = Lang.T(th, en); return t; }
+        private Button Two(Button b, string th, string en) { Two(b.GetComponentInChildren<Text>(), th, en); return b; }
         private T GuestOnly<T>(T c) where T : Component { _guestOnly.Add(c.gameObject); return c; }
 
         private void OnInviteClicked() => CoopSession.Instance?.InviteFriends();
@@ -655,14 +714,14 @@ namespace SanthaiCoop
             var s = CoopSession.Instance;
             if (s == null || string.IsNullOrEmpty(s.JoinCode)) return;
             GUIUtility.systemCopyBuffer = s.JoinCode;
-            s.Log("คัดลอกโค้ดแล้ว - ส่งให้เพื่อนกรอกในหน้า Multiplayer");
+            s.Log(Lang.T("คัดลอกโค้ดแล้ว - ส่งให้เพื่อนกรอกในหน้า Multiplayer", "Code copied. Send it to your friend to enter on the Multiplayer page"));
         }
 
         private void OnJoinCode()
         {
             var s = CoopSession.Instance;
             if (s == null) return;
-            if (!s.JoinByCode(_codeInput.text)) s.Log("โค้ดไม่ถูกต้อง (ต้องเป็นแบบ XXX-XXX-XXX)");
+            if (!s.JoinByCode(_codeInput.text)) s.Log(Lang.T("โค้ดไม่ถูกต้อง (ต้องเป็นแบบ XXX-XXX-XXX)", "Wrong code (it looks like XXX-XXX-XXX)"));
             Refresh();
         }
 

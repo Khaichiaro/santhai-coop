@@ -278,7 +278,7 @@ namespace SanthaiCoop
             if (s.Length != 9 && s.Length != 15) return false;
             if (!FromBase32(s.Substring(0, s.Length - 2), out ulong v)) return false;
             ulong lobby = s.Length == 9 ? LobbyIdOf((uint)v) : v;
-            AddEvent("กำลังเข้าโลกด้วยโค้ด...");
+            AddEvent(Lang.T("กำลังเข้าโลกด้วยโค้ด...", "Joining with the code..."));
             _codeSecret = s.Substring(s.Length - 2);
             Join(new CSteamID(lobby));
             return true;
@@ -391,14 +391,14 @@ namespace SanthaiCoop
             if (response != EChatRoomEnterResponse.k_EChatRoomEnterResponseSuccess)
             {
                 AddEvent(codeSecret != null
-                    ? $"เข้าด้วยโค้ดไม่ได้ ({response}) - โค้ดผิด หรือ host ปิดโลกไปแล้ว"
-                    : $"Could not join lobby: {response}");
+                    ? Lang.T($"เข้าด้วยโค้ดไม่ได้ ({response}) - โค้ดผิด หรือ host ปิดโลกไปแล้ว", $"Couldn't join with the code ({response}): wrong code, or the host closed the world")
+                    : Lang.T($"เข้าห้องไม่ได้: {response}", $"Could not join lobby: {response}"));
                 return;
             }
             if (codeSecret != null && SteamMatchmaking.GetLobbyData(lobby, LobbyKeySecret) != codeSecret)
             {
                 SteamMatchmaking.LeaveLobby(lobby);
-                AddEvent("โค้ดไม่ถูกต้อง - ลองตรวจโค้ดกับ host อีกครั้ง");
+                AddEvent(Lang.T("โค้ดไม่ถูกต้อง - ลองตรวจโค้ดกับ host อีกครั้ง", "Wrong code. Check it with the host again"));
                 return;
             }
 
@@ -411,9 +411,9 @@ namespace SanthaiCoop
                     SteamMatchmaking.LeaveLobby(lobby);
                     string ver = SteamMatchmaking.GetLobbyData(lobby, "mod_version");
                     AddEvent(string.IsNullOrEmpty(theirs)
-                        ? "That lobby is not a Santhai Co-op lobby."
-                        : $"Mod version mismatch: host has {ver}, you have {Plugin.Version}. Update so both match. " +
-                          $"(เวอร์ชัน mod ไม่ตรงกัน: host ใช้ {ver} คุณใช้ {Plugin.Version} - ลงเวอร์ชันเดียวกันก่อน)");
+                        ? Lang.T("ห้องนี้ไม่ใช่ห้องของ Santhai Co-op", "That lobby is not a Santhai Co-op lobby.")
+                        : Lang.T($"เวอร์ชัน mod ไม่ตรงกัน: host ใช้ {ver} คุณใช้ {Plugin.Version} - ลงเวอร์ชันเดียวกันก่อน",
+                                 $"Mod version mismatch: host has {ver}, you have {Plugin.Version}. Update so both match."));
                     return;
                 }
             }
@@ -447,12 +447,12 @@ namespace SanthaiCoop
             if ((change & EChatMemberStateChange.k_EChatMemberStateChangeEntered) != 0)
             {
                 AddEvent($"{name} joined");
-                CoopChat.Instance?.System($"{name} เข้าร่วม");
+                CoopChat.Instance?.System(Lang.T($"{name} เข้าร่วม", $"{name} joined"));
             }
             else
             {
                 AddEvent($"{name} left");
-                CoopChat.Instance?.System($"{name} ออกไปแล้ว");
+                CoopChat.Instance?.System(Lang.T($"{name} ออกไปแล้ว", $"{name} left"));
                 PlayerSync.Instance?.OnPlayerLeft(who.m_SteamID);
             }
 

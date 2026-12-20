@@ -663,11 +663,11 @@ namespace SanthaiCoop
                     // our wedding adds every Chef J / Chin standing here to our list: someone else's one stays theirs (quietly)
                     if (Santhai.Wedding) { Plugin.Log.LogInfo($"Our wedding: {newNpc.NPCKey} of another player here stays theirs."); return false; }
                     string who = S != null ? S.InGameName(owner) : "?";
-                    string name = NameOf(owner, uid) ?? newNpc.Name;
+                    string name = Lang.Npc(newNpc, NameOf(owner, uid));
                     if (!live && !string.IsNullOrEmpty(uid) && AnimalSync.IsShared(newNpc)) { HolderOf(uid, out bool fol); live = fol; }
                     if (live)
                     {
-                        Santhai.AddActionText($"{name}กำลังติดตาม{who}อยู่", Santhai.gameData != null ? Santhai.gameData.WarningIcon : null, "notyours", 4f, permanence: false);
+                        Santhai.AddActionText(Lang.T($"{name}กำลังติดตาม{who}อยู่", $"{name} is following {who}"), Santhai.gameData != null ? Santhai.gameData.WarningIcon : null, "notyours", 4f, permanence: false);
                         Plugin.Log.LogInfo($"Calling {newNpc.NPCKey}: it follows {who}.");
                         return false;
                     }
@@ -676,7 +676,7 @@ namespace SanthaiCoop
                         AnimalSync.RequestTake(newNpc, owner, uid, ride: false);
                         return false;
                     }
-                    Santhai.AddActionText($"{name} เป็นของ {who} - เรียกได้แค่เจ้าของ", Santhai.gameData != null ? Santhai.gameData.WarningIcon : null, "notyours", 4f, permanence: false);
+                    Santhai.AddActionText(Lang.T($"{name} เป็นของ {who} - เรียกได้แค่เจ้าของ", $"{name} is {who}'s. Only the owner can call it"), Santhai.gameData != null ? Santhai.gameData.WarningIcon : null, "notyours", 4f, permanence: false);
                     Plugin.Log.LogInfo($"Calling {newNpc.NPCKey}: it is {who}'s, not ours.");
                     return false;
                 }
@@ -710,11 +710,11 @@ namespace SanthaiCoop
                 var s = CoopSession.Instance;
                 string who = s != null ? s.InGameName(Owner) : Owner.ToString();
                 if (n != null && AnimalSync.IsShared(n)) return _label = null;
-                string name = StaySync.NameOf(Owner, Uid) ?? (n != null ? n.Name : null);
+                string name = n != null ? Lang.Npc(n, StaySync.NameOf(Owner, Uid)) : StaySync.NameOf(Owner, Uid);
                 // a pet (the dog): just the name its owner gave it, no owner's name
                 if (n != null && !QuestPeople.IsQuestPerson(n.NPCKey)) return _label = string.IsNullOrEmpty(name) ? null : name;
                 if (string.IsNullOrEmpty(name)) return _label = who;
-                return _label = name + " ของ " + who;
+                return _label = Lang.T(name + " ของ " + who, who + "'s " + name);
             }
         }
 

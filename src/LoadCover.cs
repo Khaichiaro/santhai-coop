@@ -101,7 +101,7 @@ namespace SanthaiCoop
             tgo.transform.SetParent(_root.transform, false);
             _text = tgo.AddComponent<Text>();
             _text.font = CoopUI.GameFont;
-            _text.text = "กำลังรับข้อมูลแมพจากเพื่อน...";
+            _text.text = Lang.T("กำลังรับข้อมูลแมพจากเพื่อน...", "Getting the map from your friend...");
             _text.fontSize = 30;
             _text.alignment = TextAnchor.LowerRight;
             _text.color = new Color(1f, 1f, 1f, 0.55f);

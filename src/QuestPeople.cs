@@ -142,7 +142,7 @@ namespace SanthaiCoop
                     }
                     string who = S != null ? S.InGameName(o) : "?";
                     if (!warping)
-                        Santhai.AddActionText($"{n.Name} ของ {who} - เรียกได้แค่เจ้าของ", Santhai.gameData != null ? Santhai.gameData.WarningIcon : null, "notyours", 4f, permanence: false);
+                        Santhai.AddActionText(Lang.T($"{n.Name} ของ {who} - เรียกได้แค่เจ้าของ", $"{Lang.Npc(n)} is {who}'s. Only the owner can call it"), Santhai.gameData != null ? Santhai.gameData.WarningIcon : null, "notyours", 4f, permanence: false);
                     Plugin.Log.LogInfo($"{who}'s {n.NPCKey} {(warping ? "takes us to the garden but" : "")} doesn't follow us (theirs).");
                     return false;
                 }

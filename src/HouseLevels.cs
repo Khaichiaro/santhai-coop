@@ -123,7 +123,7 @@ namespace SanthaiCoop
                 try
                 {
                     if (OwnerOf(__instance) == Me) return true;
-                    CoopChat.Instance?.System("อัพเกรดได้แค่บ้านของตัวเอง");
+                    CoopChat.Instance?.System(Lang.T("อัพเกรดได้แค่บ้านของตัวเอง", "You can only upgrade your own house"));
                     return false;
                 }
                 catch { return true; }

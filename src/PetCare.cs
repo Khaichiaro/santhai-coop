@@ -48,7 +48,7 @@ namespace SanthaiCoop
         }
 
         private static string Who(ulong id) => S != null ? S.InGameName(id) : "?";
-        private static string NameOf(NPCCharacter n, ulong owner, string uid) => StaySync.NameOf(owner, uid) ?? n.Name;
+        private static string NameOf(NPCCharacter n, ulong owner, string uid) => Lang.Npc(n, StaySync.NameOf(owner, uid));
 
         private static void Say(string text, Sprite icon) =>
             Santhai.AddActionText(text, icon != null ? icon : (Santhai.gameData != null ? Santhai.gameData.WarningIcon : null), "petcare", 4f, permanence: false);
@@ -100,7 +100,7 @@ namespace SanthaiCoop
                         w.Flush();
                         s.SendOwned(ms.ToArray(), reliable: true);
                     }
-                    Say($"{who} ไม่ได้อยู่ในเกม - เก็บความสัมพันธ์ของ{_name}ไว้ให้ (+{_exp:0}) ได้ตอนเข้าเกม", __instance != null ? __instance.Icon : null);
+                    Say(Lang.T($"{who} ไม่ได้อยู่ในเกม - เก็บความสัมพันธ์ของ{_name}ไว้ให้ (+{_exp:0}) ได้ตอนเข้าเกม", $"{who} isn't in the game. {_name}'s bond (+{_exp:0}) is kept until they come back"), __instance != null ? __instance.Icon : null);
                     Plugin.Log.LogInfo($"Played with {who}'s {_key} '{_name}' ({_uid}): they aren't here, bond +{_exp} kept by the host for them.");
                     return;
                 }
@@ -111,7 +111,7 @@ namespace SanthaiCoop
                     w.Flush();
                     s.SendOwned(ms.ToArray(), reliable: true);
                 }
-                Say($"ความสัมพันธ์ของ{_name}กับ {who} +{_exp:0}", __instance != null ? __instance.Icon : null);
+                Say(Lang.T($"ความสัมพันธ์ของ{_name}กับ {who} +{_exp:0}", $"{_name}'s bond with {who} +{_exp:0}"), __instance != null ? __instance.Icon : null);
                 Plugin.Log.LogInfo($"Played with {who}'s {_key} '{_name}' ({_uid}): bond +{_exp} sent to them (not ours).");
             }
             catch (System.Exception e) { Plugin.Log.LogWarning($"Pet care: {e.Message}"); }
@@ -141,16 +141,16 @@ namespace SanthaiCoop
             if (nm != null && nm.FollowerList != null)
                 foreach (var f in nm.FollowerList)
                     if (f != null && (f.UID == uid || (string.IsNullOrEmpty(f.UID) && uid == "KEY:" + f.NPCKey))) { name = f.Name; break; }
-            if (string.IsNullOrEmpty(name)) name = kind.Name;
+            name = Lang.Npc(kind, name);
             rm.AddRelationShip(kind, exp, show: true);
             if (later)
             {
-                Say($"ระหว่างที่ไม่อยู่ {who} เล่นกับ{name}ให้ (ความสัมพันธ์ +{exp:0})", kind.Icon);
+                Say(Lang.T($"ระหว่างที่ไม่อยู่ {who} เล่นกับ{name}ให้ (ความสัมพันธ์ +{exp:0})", $"While you were away, {who} played with {name} (bond +{exp:0})"), kind.Icon);
                 Plugin.Log.LogInfo($"While we were away {who} played with our {key} '{name}': bond +{exp} (in our save now).");
             }
             else
             {
-                Say($"{who} เล่นกับ{name}ให้", kind.Icon);
+                Say(Lang.T($"{who} เล่นกับ{name}ให้", $"{who} played with {name}"), kind.Icon);
                 Plugin.Log.LogInfo($"{who} played with our {key} '{name}': bond +{exp} (in our save).");
             }
         }
@@ -336,7 +336,7 @@ namespace SanthaiCoop
                 var n = __instance != null ? __instance.My : null;
                 if (!TheirPet(n, out var o, out var uid)) return true;
                 string who = Who(o);
-                Say($"{NameOf(n, o, uid)} เป็นของ {who} - ตั้งชื่อได้แค่เจ้าของ", null);
+                Say(Lang.T($"{NameOf(n, o, uid)} เป็นของ {who} - ตั้งชื่อได้แค่เจ้าของ", $"{NameOf(n, o, uid)} is {who}'s. Only the owner can name it"), null);
                 Plugin.Log.LogInfo($"Naming {who}'s {n.NPCKey}: only its owner can.");
                 return false;
             }
@@ -351,7 +351,7 @@ namespace SanthaiCoop
                 var n = __instance != null ? __instance.GetComponent<NPCCharacter>() : null;
                 if (!TheirPet(n, out var o, out var uid)) return true;
                 string who = Who(o);
-                Say($"{NameOf(n, o, uid)} เป็นของ {who} - ปล่อยได้แค่เจ้าของ", null);
+                Say(Lang.T($"{NameOf(n, o, uid)} เป็นของ {who} - ปล่อยได้แค่เจ้าของ", $"{NameOf(n, o, uid)} is {who}'s. Only the owner can let it go"), null);
                 Plugin.Log.LogInfo($"Letting go of {who}'s {n.NPCKey}: only its owner can.");
                 return false;
             }

@@ -226,12 +226,12 @@ namespace SanthaiCoop
             var guest = GuestOf(uid);
             if (GuestInLobby)
             {
-                if (uid != GuestCharForLobby()) { whyNot = "เลือกตัวละครของโลกนี้ (หรือสร้างใหม่ถ้ายังไม่มี)"; return false; }
+                if (uid != GuestCharForLobby()) { whyNot = Lang.T("เลือกตัวละครของโลกนี้ (หรือสร้างใหม่ถ้ายังไม่มี)", "Pick this world's character (or create one if you don't have one)"); return false; }
                 return true;
             }
             if (guest != null)
             {
-                whyNot = $"ตัวละครนี้อยู่ในโลกของ {guest.HostName} - เล่นได้เมื่อ join โลกนั้นเท่านั้น";
+                whyNot = Lang.T($"ตัวละครนี้อยู่ในโลกของ {guest.HostName} - เล่นได้เมื่อ join โลกนั้นเท่านั้น", $"This character belongs to {guest.HostName}'s world. You can only play it by joining that world");
                 return false;
             }
             var world = WorldOf(uid);
@@ -251,7 +251,7 @@ namespace SanthaiCoop
             if (s != null && s.InLobby && s.IsHost)
             {
                 s.Leave("single player", byUser: true);
-                CoopChat.Instance?.System("ปิดโลกออนไลน์ - ตัวละครนี้เป็นโลก single player");
+                CoopChat.Instance?.System(Lang.T("ปิดโลกออนไลน์ - ตัวละครนี้เป็นโลก single player", "Online world closed. This character is single player"));
             }
             return true;
         }
@@ -641,12 +641,12 @@ namespace SanthaiCoop
 
                 string names = "";
                 foreach (var m in world.Members) if (!string.IsNullOrEmpty(m.Name)) names += (names.Length > 0 ? ", " : "") + m.Name;
-                string text = "เงิน: " + (world.SharedMoney ? "ใช้ร่วมกัน" : "แยกกัน") + "\n" +
-                              "บ้าน: " + (world.HouseNear ? "ใกล้กัน" : "ไกลกัน") + "\n" +
-                              "ดินชื้นนานสุด: " + CropWater.HoursText(world.WaterHours) + "\n" +
-                              "คู่แต่งงาน: " + (world.SpouseCopies ? "ซ้ำกันได้ (คนละตัว)" : "ตัวเดียวทั้งโลก") + "\n" +
-                              $"จำนวนคน: {world.MaxPlayers}" +
-                              (names.Length > 0 ? "\nเพื่อนในโลกนี้: " + names : "");
+                string text = Lang.T("เงิน: ", "Money: ") + (world.SharedMoney ? Lang.T("ใช้ร่วมกัน", "shared") : Lang.T("แยกกัน", "separate")) + "\n" +
+                              Lang.T("บ้าน: ", "Houses: ") + (world.HouseNear ? Lang.T("ใกล้กัน", "side by side") : Lang.T("ไกลกัน", "apart")) + "\n" +
+                              Lang.T("ดินชื้นนานสุด: ", "Crops stay wet: ") + CropWater.HoursText(world.WaterHours) + "\n" +
+                              Lang.T("คู่แต่งงาน: ", "Spouses: ") + (world.SpouseCopies ? Lang.T("ซ้ำกันได้ (คนละตัว)", "one each per player") : Lang.T("ตัวเดียวทั้งโลก", "one for the whole world")) + "\n" +
+                              Lang.T($"จำนวนคน: {world.MaxPlayers}", $"Players: {world.MaxPlayers}") +
+                              (names.Length > 0 ? Lang.T("\nเพื่อนในโลกนี้: ", "\nFriends in this world: ") + names : "");
                 if (text == _worldBoxText) return;
                 _worldBoxText = text;
                 _worldText.text = text;

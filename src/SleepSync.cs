@@ -98,7 +98,7 @@ namespace SanthaiCoop
             foreach (var kv in _inBed)
                 if (kv.Key != Me && kv.Value.Scene == scene && Vector2.Distance(kv.Value.Pos, bed.transform.position) < 1.5f)
                 {
-                    Say($"{S.NameOf(new CSteamID(kv.Key))} นอนเตียงนี้อยู่ - นอนไม่ได้");
+                    Say(Lang.T($"{S.NameOf(new CSteamID(kv.Key))} นอนเตียงนี้อยู่ - นอนไม่ได้", $"{S.NameOf(new CSteamID(kv.Key))} is sleeping in this bed"));
                     return false;
                 }
             // Where we lie: our own spot (the bed object's centre can be far from where the game lays us).
@@ -150,7 +150,7 @@ namespace SanthaiCoop
             w.Flush();
             S.SendOwned(ms.ToArray(), reliable: true);
             Plugin.Log.LogInfo(on ? "In bed: waiting for everyone to go to bed." : "Out of bed.");
-            if (on) Say($"เข้านอนแล้ว รอทุกคนนอน ({Count()})");
+            if (on) Say(Lang.T($"เข้านอนแล้ว รอทุกคนนอน ({Count()})", $"In bed. Waiting for everyone to sleep ({Count()})"));
             CheckAll();
         }
 
@@ -184,7 +184,7 @@ namespace SanthaiCoop
                 var pos = new Vector2(r.ReadSingle(), r.ReadSingle());
                 if (on) _inBed[owner] = new InBed { Scene = scene, Pos = pos }; else _inBed.Remove(owner);
                 string name = S.NameOf(new CSteamID(owner));
-                Say(on ? $"{name} เข้านอนแล้ว ({Count()})" : $"{name} ลุกจากเตียง ({Count()})");
+                Say(on ? Lang.T($"{name} เข้านอนแล้ว ({Count()})", $"{name} went to bed ({Count()})") : Lang.T($"{name} ลุกจากเตียง ({Count()})", $"{name} got out of bed ({Count()})"));
                 CheckAll();
             }
             catch (System.Exception e) { Plugin.Log.LogWarning($"Sleep sync: {e.Message}"); }
@@ -307,7 +307,7 @@ namespace SanthaiCoop
             if (Time.unscaledTime < _nextHint) return;
             _nextHint = Time.unscaledTime + 4f;
             if (Santhai.HUD != null && Santhai.HUD.ActionText != null && Santhai.gameData != null)
-                Santhai.HUD.ActionText.AddActionText($"รอทุกคนเข้านอน ({Count()}) - เดินออกเพื่อลุก", Santhai.gameData.TimeIcon, "coopsleep", 4f, permanent: false);
+                Santhai.HUD.ActionText.AddActionText(Lang.T($"รอทุกคนเข้านอน ({Count()}) - เดินออกเพื่อลุก", $"Waiting for everyone to go to bed ({Count()}). Walk away to get up"), Santhai.gameData.TimeIcon, "coopsleep", 4f, permanent: false);
         }
 
         /// <summary>The bed's own script: on the bed object (or above / under it), else the one nearest the bed.</summary>

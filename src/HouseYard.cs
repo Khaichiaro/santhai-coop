@@ -286,7 +286,7 @@ namespace SanthaiCoop
                 }
                 AddDoor(sl, offset, decor, DoorKind.House);
                 var b = hb; b.center += offset;
-                Sign(b, sl != null ? sl.Name : "ว่าง", copy.transform);
+                Sign(b, sl != null ? sl.Name : Lang.T("ว่าง", "Empty"), copy.transform);
             }
         }
 
@@ -413,7 +413,7 @@ namespace SanthaiCoop
                 var door = AddDoor(sl, new Vector3(x - doorX, GroundShift(x), 0f), decor, kind);
                 if (door == null) continue;
                 var at = new Bounds(door.transform.position + new Vector3(0f, 1.2f, 0f), new Vector3(1.5f, 2.4f, 0f));
-                Sign(at, sl != null ? sl.Name : "ว่าง", door.transform);
+                Sign(at, sl != null ? sl.Name : Lang.T("ว่าง", "Empty"), door.transform);
             }
         }
 
@@ -790,7 +790,7 @@ namespace SanthaiCoop
             if (door == null)
                 foreach (var t in Object.FindObjectsOfType<TeleportOnPress>())
                     if (t.EnterWay != EnterTypeWay.Exit && (t.EnterScene == "myhouse" || t.EnterScene == "myhousebuild")) { door = t; break; }
-            if (door == null) return "ไม่เจอประตูบ้านใน map นี้";
+            if (door == null) return Lang.T("ไม่เจอประตูบ้านใน map นี้", "No house door in this map");
             var house = HouseRoot(door.transform, out Bounds hb);
             var area = hb; area.Expand(new Vector3(4f, 3f, 1000f));
             var tm = Santhai.timer;
@@ -847,7 +847,7 @@ namespace SanthaiCoop
                 }
             }
             Plugin.Log.LogInfo(sb.ToString());
-            return $"บันทึกลง log แล้ว ({inArea.Count} ชิ้น)";
+            return Lang.T($"บันทึกลง log แล้ว ({inArea.Count} ชิ้น)", $"Written to the log ({inArea.Count} items)");
         }
 
         /// <summary>The game's 2D lighting (Smart Lighting 2D: Light2D, LightSprite2D, DayLightCollider2D...).</summary>
@@ -970,7 +970,7 @@ namespace SanthaiCoop
                 if (door == _gameDoor) HomeMaps.SetNextOwner(_gameDoorOwner); // the game's own door: whoever it belongs to
                 return true;
             }
-            if (tag.Owner == 0) { CoopChat.Instance?.System("ยังไม่มีเจ้าของ"); return false; }
+            if (tag.Owner == 0) { CoopChat.Instance?.System(Lang.T("ยังไม่มีเจ้าของ", "No owner yet")); return false; }
             HomeMaps.SetNextOwner(tag.Owner);
             switch (tag.Kind)
             {
