@@ -21,6 +21,13 @@ namespace SanthaiCoop
     {
         private static readonly HashSet<string> FarScenes = new HashSet<string> { "home", "myhouse", "myhousebuild" };
         private static readonly HashSet<string> NearScenes = new HashSet<string> { "myhouse", "myhousebuild" };
+        /// <summary>Maps everyone has their own copy of, whichever house layout: My Field (the Magnate's warp skill).</summary>
+        private static readonly HashSet<string> SoloScenes = new HashSet<string> { "skillfield" };
+        /// <summary>
+        /// Maps everyone has their own copy of, entered through someone's person: Chef J's palm garden. Through another
+        /// player's Chef J you go into their garden (see <see cref="QuestPeople"/>), else into your own.
+        /// </summary>
+        private static readonly HashSet<string> GuideScenes = new HashSet<string> { "woodpalm" };
         private const string LobbyKey = "house_near";
 
         private static CoopSession S => CoopSession.Instance;
@@ -48,8 +55,7 @@ namespace SanthaiCoop
         {
             var s = S;
             if (s == null || !s.InLobby || string.IsNullOrEmpty(scene) || !CoopFlow.InSharedSession) return false;
-            // My Field (the Magnate's warp skill): everyone has their own, whichever house layout.
-            return scene == "skillfield" || (HouseNear ? NearScenes : FarScenes).Contains(scene);
+            return SoloScenes.Contains(scene) || (GuideScenes.Contains(scene) && SpouseShare.Copies) || (HouseNear ? NearScenes : FarScenes).Contains(scene);
         }
 
         /// <summary>Whose house copy we are in (only meaningful in a house map).</summary>
@@ -117,10 +123,10 @@ namespace SanthaiCoop
             string from = SceneManager.GetActiveScene().name;
             ulong was = Owner;
             if (_pending != 0) { _owner = _pending == Me ? 0 : _pending; _pending = 0; }
-            else if (enter == "skillfield") _owner = 0; // the My Field skill: always into our own field
+            else if (SoloScenes.Contains(enter)) _owner = 0; // the My Field skill: always into our own field
             else if (!(IsHouseScene(from) && IsHouseScene(enter))) _owner = 0; // left the house maps: back to our own next time
             if (IsHouseScene(enter) || was != Owner)
-                Plugin.Log.LogInfo($"Entering {MapIdOf(enter)}" + (Owner != Me ? $" ({S?.NameOf(new CSteamID(Owner))}'s house)" : ""));
+                Plugin.Log.LogInfo($"Entering {MapIdOf(enter)}" + (Owner != Me ? $" ({S?.NameOf(new CSteamID(Owner))}'s {(GuideScenes.Contains(enter) ? "garden" : "house")})" : ""));
         }
 
         internal static void Tick()

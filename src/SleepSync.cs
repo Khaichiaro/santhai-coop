@@ -26,6 +26,16 @@ namespace SanthaiCoop
 
         private static readonly Dictionary<ulong, InBed> _inBed = new Dictionary<ulong, InBed>();
         private static GameObject _myBed;
+        /// <summary>
+        /// The bed's own script (most beds): it lays us on the bed (no collisions, held at its spot, behind the bed) and
+        /// gets us up - with a hop, collisions back on - the moment it sees any left/right input, even a stray one.
+        /// Up in the air above the bed we then fell to the floor and were made to lie there. Now: a stray get-up puts
+        /// us straight back in; left/right pressed = we get up.
+        /// </summary>
+        private static Sleeper _sleeper;
+        private static string _sortLayer; private static int _sortOrder; // how we were drawn before the bed
+        private static float _lastMoveKey = -99f, _resortAt = -1f;
+        private static int _putBack;
         private static bool _myBedOld; // SleepBed (true) or Sleep (false)
         private static Vector3 _myBedAt;
         private static string _myBedScene;
@@ -95,6 +105,23 @@ namespace SanthaiCoop
             _myBed = bed; _myBedOld = sleepBed; _myBedScene = scene; _inBedSince = Time.unscaledTime; _settled = false;
             _myBedAt = p != null ? p.transform.position : bed.transform.position;
             _myBedOwner = HomeMaps.IsHouseScene(SceneManager.GetActiveScene().name) ? HomeMaps.Owner : 0;
+            _sleeper = null; _putBack = 0; _resortAt = -1f; _lastMoveKey = -99f;
+            if (p != null)
+            {
+                StopInput(p);
+                try { _sleeper = FindSleeper(bed); } catch { }
+                if (_sleeper != null)
+                    try
+                    {
+                        if (!_sleeper.Sleeped) _sleeper.Select(); // into the bed, as the bed itself does it
+                        var t = Traverse.Create(_sleeper);
+                        _sortLayer = t.Field("sortIDTmp").GetValue<string>();
+                        _sortOrder = t.Field("sortOrderTmp").GetValue<int>();
+                    }
+                    catch (System.Exception e) { Plugin.Log.LogWarning($"Bed: {e.Message}"); _sleeper = null; }
+                Plugin.Log.LogInfo($"Going to bed: {bed.name} at {(Vector2)bed.transform.position}, we stood at {(Vector2)p.transform.position}; " +
+                                   (_sleeper != null ? $"the bed's script {_sleeper.name} holds us at {(_sleeper.Pointer != null ? ((Vector2)_sleeper.Pointer.transform.position).ToString() : "-")}." : "no bed script here."));
+            }
             // Lie down like the game does when sleeping (the others see it), but no fade and no night passing yet.
             try { if (p != null) p.Rest(2, needGround: false); } catch { }
             SetMine(true, scene, bed.transform.position);
@@ -210,7 +237,46 @@ namespace SanthaiCoop
             // or left the map. (Not by distance: the game moves us onto the bed, several steps from where we pressed.)
             // The game first takes us onto the bed (we may walk there); after that, where we lie is fixed. Walking
             // away from that spot = up. Until then we stay lying (the game sometimes stands us up by itself).
-            float since = Time.unscaledTime - _inBedSince;
+            float now = Time.unscaledTime;
+            var ic = p.GetComponent<PlayerInputController>();
+            if (MoveKeyHeld(ic)) _lastMoveKey = now;
+            if (_sleeper != null && HomeMaps.Current == _myBedScene)
+            {
+                if (_sleeper.Sleeped)
+                {
+                    // in the bed, held there by it: just keep lying (and drawn behind the bed after a put-back)
+                    try
+                    {
+                        if (p.Status != null && p.Status.RestLevel != 2) p.Rest(2, needGround: false);
+                        if (_resortAt > 0f && now >= _resortAt) { _resortAt = -1f; DrawBehindBed(p); }
+                    }
+                    catch { }
+                    Hint();
+                    return;
+                }
+                if (now - _lastMoveKey > 0.5f && _putBack < 20)
+                {
+                    // it got us up by itself (a stray input, no left/right pressed): straight back in
+                    try
+                    {
+                        StopInput(p);
+                        _sleeper.Select();
+                        var t = Traverse.Create(_sleeper);
+                        t.Field("sortIDTmp").SetValue(_sortLayer); // (what it puts back when we really get up)
+                        t.Field("sortOrderTmp").SetValue(_sortOrder);
+                        _resortAt = now + 1.2f; // its get-up puts our old look back a second later: behind the bed again then
+                        p.Rest(2, needGround: false);
+                        if (_putBack++ == 0) Plugin.Log.LogInfo("Bed: it got us up by itself (no left/right pressed) - back in bed.");
+                    }
+                    catch (System.Exception e) { Plugin.Log.LogWarning($"Bed: {e.Message}"); _sleeper = null; }
+                    return;
+                }
+                // left / right pressed: we got up
+                Plugin.Log.LogInfo("Out of bed: got up.");
+                _sleeper = null; _settled = false;
+                _myBed = null; SetMine(false, _myBedScene, _myBedAt); return;
+            }
+            float since = now - _inBedSince;
             if (since > 1.5f && !_settled) { _settled = true; _lieAt = p.transform.position; }
             // (Left / right only: lying down the game sometimes drops us off the bed onto the floor below.)
             bool walked = _settled && Mathf.Abs(p.transform.position.x - _lieAt.x) > 1.5f;
@@ -230,15 +296,64 @@ namespace SanthaiCoop
             if (left)
             {
                 Plugin.Log.LogInfo($"Out of bed: {(HomeMaps.Current != _myBedScene ? "left the map" : "walked away")}.");
-                _settled = false;
+                _settled = false; _sleeper = null;
                 _myBed = null; SetMine(false, _myBedScene, _myBedAt); return;
             }
-            if (Time.unscaledTime >= _nextHint)
+            Hint();
+        }
+
+        private static void Hint()
+        {
+            if (Time.unscaledTime < _nextHint) return;
+            _nextHint = Time.unscaledTime + 4f;
+            if (Santhai.HUD != null && Santhai.HUD.ActionText != null && Santhai.gameData != null)
+                Santhai.HUD.ActionText.AddActionText($"รอทุกคนเข้านอน ({Count()}) - เดินออกเพื่อลุก", Santhai.gameData.TimeIcon, "coopsleep", 4f, permanent: false);
+        }
+
+        /// <summary>The bed's own script: on the bed object (or above / under it), else the one nearest the bed.</summary>
+        private static Sleeper FindSleeper(GameObject bed)
+        {
+            var s = bed.GetComponentInParent<Sleeper>() ?? bed.GetComponentInChildren<Sleeper>();
+            if (s != null) return s;
+            Sleeper best = null;
+            float bestD = 2.5f;
+            foreach (var c in Object.FindObjectsOfType<Sleeper>())
             {
-                _nextHint = Time.unscaledTime + 4f;
-                if (Santhai.HUD != null && Santhai.HUD.ActionText != null && Santhai.gameData != null)
-                    Santhai.HUD.ActionText.AddActionText($"รอทุกคนเข้านอน ({Count()}) - เดินออกเพื่อลุก", Santhai.gameData.TimeIcon, "coopsleep", 4f, permanent: false);
+                if (c == null || !c.isActiveAndEnabled) continue;
+                if (c.Sleeped) return c; // the one that just laid us down
+                float d = Vector2.Distance(c.transform.position, bed.transform.position);
+                if (c.Pointer != null) d = Mathf.Min(d, Vector2.Distance(c.Pointer.transform.position, bed.transform.position));
+                if (d < bestD) { bestD = d; best = c; }
             }
+            return best;
+        }
+
+        /// <summary>No left/right left over from walking to the bed (the bed would read it as getting up).</summary>
+        private static void StopInput(PlayerCharacter p)
+        {
+            var ic = p.GetComponent<PlayerInputController>();
+            if (ic == null) return;
+            ic.axis = Vector2.zero;
+            ic.targetAxis = 0f;
+            ic.IsMustStop = false; // (its "stop" is a tiny push the bed reads as getting up)
+        }
+
+        private static bool MoveKeyHeld(PlayerInputController ic)
+        {
+            try
+            {
+                if (Input.GetKey(Santhai.InputPC.GetKey("left")) || Input.GetKey(Santhai.InputPC.GetKey("right"))) return true;
+            }
+            catch { }
+            return ic != null && Mathf.Abs(ic.targetAxis) > 0.5f;
+        }
+
+        private static void DrawBehindBed(PlayerCharacter p)
+        {
+            var sg = p.GetComponent<UnityEngine.Rendering.SortingGroup>();
+            if (sg == null) return;
+            sg.sortingLayerName = "BackAllCharacter";
+            sg.sortingOrder = 0;
         }
 
         [HarmonyPatch]

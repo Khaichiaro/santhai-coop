@@ -35,6 +35,7 @@ namespace SanthaiCoop
         private bool _dumpedRig;
 
         private GUIStyle _tagStyle, _tagShadow;
+        private int _tagSize = -1;
 
         private void Awake() => Instance = this;
 
@@ -78,8 +79,25 @@ namespace SanthaiCoop
             _hiddenForPreview.Clear();
         }
 
+        /// <summary>Since when our map has stood loaded, with us in it (puffs only after that: not for what shows as we arrive).</summary>
+        private static float _calmSince;
+        internal static bool Calm => Time.unscaledTime - _calmSince > 1.5f;
+
+        /// <summary>The game's warp effect, the one its people appear and vanish in (NPCWarpSpawn), on the ground under <paramref name="feet"/>.</summary>
+        internal static void Puff(Vector3 feet)
+        {
+            try { Santhai.WarpingVFX(feet); } catch { }
+        }
+
+        private static void PuffAt(RemoteAvatar a)
+        {
+            if (a == null || a.Root == null) return;
+            Puff(a.Root.transform.position);
+        }
+
         private void OnSceneChanged(Scene from, Scene to)
         {
+            _calmSince = Time.unscaledTime;
             _scene = to.name;
             // Avatars live in the scene and die with it; rebuild them from the new scene's player.
             foreach (var a in _avatars.Values) a.Destroy();
@@ -97,6 +115,12 @@ namespace SanthaiCoop
         // ------------------------------------------------------------------ send
 
         private void Update()
+        {
+            long t0 = Perf.T();
+            try { UpdateTimed(); } finally { Perf.Add("PlayerSync", t0); }
+        }
+
+        private void UpdateTimed()
         {
             Watchdog.Step = "PlayerSync";
             var s = CoopSession.Instance;
@@ -158,8 +182,24 @@ namespace SanthaiCoop
             if (player != null)
             {
                 var t = player.transform;
+                // On a ride (a buffalo...): the seat is where the game keeps us; the body itself sinks a little each
+                // frame until the game puts it back (the others saw the rider slide down and jump up again).
+                // (a saddled animal - the buffalo - puts us back on its saddle every frame while our body keeps
+                // falling in between, faster and faster: the saddle is where we really are)
+                string mountId = null; bool riding = false, upright = false; Transform seat = null;
+                for (var p = t.parent; p != null; p = p.parent)
+                {
+                    var bk = p.GetComponent<Bike>();
+                    if (bk != null) { riding = true; if (seat == null && bk.Seat != null) seat = bk.Seat.transform; }
+                    var dg = p.GetComponent<AnimalDiger>();
+                    if (dg != null) { riding = true; if (seat == null && dg.Saddle != null) { seat = dg.Saddle.transform; upright = true; } }
+                    var mn = p.GetComponent<NPCCharacter>();
+                    if (mn != null) { riding = true; mountId = AnimalSync.UidOf(mn); if (seat == null) { var d2 = mn.GetComponentInChildren<AnimalDiger>(); if (d2 != null && d2.Saddle != null) { seat = d2.Saddle.transform; upright = true; } } break; }
+                }
+                NoteRideDrift(riding, t, seat);
+                Vector3 at = seat != null ? new Vector3(seat.position.x, seat.position.y, t.position.z) : t.position;
                 w.Write(HomeMaps.MapIdOf(_scene));
-                w.Write(t.position.x); w.Write(t.position.y); w.Write(t.position.z);
+                w.Write(at.x); w.Write(at.y); w.Write(at.z);
                 w.Write((sbyte)(t.lossyScale.x < 0 ? -1 : 1));
 
                 var anim = player.GetComponent<Animator>();
@@ -228,9 +268,37 @@ namespace SanthaiCoop
                     w.Write(rel.x); w.Write(rel.y); w.Write(rel.z);
                     w.Write((Quaternion.Inverse(hand.rotation) * weapon.rotation).eulerAngles.z);
                 }
+                // On an animal (a buffalo...) or a ride: we are sent exactly as we sit on it - where (above), tilted
+                // how, how big and which way - so the others show the rider live like on our screen.
+                w.Write(riding);
+                if (riding)
+                {
+                    w.Write(mountId ?? "");
+                    w.Write(upright ? 0f : seat != null ? seat.eulerAngles.z : t.eulerAngles.z); // (the game keeps a saddle rider upright)
+                    var ls = t.lossyScale;
+                    w.Write(ls.x); w.Write(ls.y);
+                }
             }
             w.Flush();
             return ms.ToArray();
+        }
+
+        private float _rideSince = -1f, _rideDrift;
+        private bool _rideLogged;
+
+        /// <summary>For bug reports: how far our body sinks from the seat while riding (once per ride).</summary>
+        private void NoteRideDrift(bool riding, Transform t, Transform seat)
+        {
+            if (!riding) { _rideSince = -1f; return; }
+            if (_rideSince < 0f) { _rideSince = Time.unscaledTime; _rideDrift = 0f; _rideLogged = false; }
+            if (seat != null) _rideDrift = Mathf.Max(_rideDrift, Vector2.Distance(t.position, seat.position));
+            if (!_rideLogged && Time.unscaledTime - _rideSince > 5f)
+            {
+                _rideLogged = true;
+                Plugin.Log.LogInfo(seat != null
+                    ? $"Riding: the others see us on the seat (our body was up to {_rideDrift:0.00} m from it)."
+                    : "Riding something with no seat: the others see our body as it is.");
+            }
         }
 
         internal const string WeaponPath = "body/weapon";
@@ -268,6 +336,12 @@ namespace SanthaiCoop
         }
 
         private void LateUpdate()
+        {
+            long t0 = Perf.T();
+            try { LateUpdateTimed(); } finally { Perf.Add("PlayerSync.Late", t0); }
+        }
+
+        private void LateUpdateTimed()
         {
             // After the animators ran: put script-driven rotations on top, like on the owner's screen.
             foreach (var a in _avatars.Values) a.ApplyPose();
@@ -382,7 +456,11 @@ namespace SanthaiCoop
         /// <summary>A player left the lobby.</summary>
         public void OnPlayerLeft(ulong owner)
         {
-            if (_avatars.TryGetValue(owner, out var a)) { a.Destroy(); _avatars.Remove(owner); }
+            if (_avatars.TryGetValue(owner, out var a))
+            {
+                if (a.Visible && Calm && !Santhai.IsLoadingScene) PuffAt(a);
+                a.Destroy(); _avatars.Remove(owner);
+            }
             _appearanceCache.Remove(owner);
         }
 
@@ -444,7 +522,7 @@ namespace SanthaiCoop
             head = default;
             var p = LocalPlayer;
             if (p == null) return false;
-            head = RemoteAvatar.HeadPointOf(p);
+            head = RemoteAvatar.HeadPointCached(p);
             return true;
         }
 
@@ -460,17 +538,26 @@ namespace SanthaiCoop
         private void TickAvatars(CoopSession s, bool echo)
         {
             var player = LocalPlayer;
+            if (player == null || Santhai.IsLoadingScene || !Santhai.IsPlayerLoaded) _calmSince = Time.unscaledTime;
+            bool calm = Calm;
             List<ulong> dead = null;
             foreach (var kv in _avatars)
             {
                 var a = kv.Value;
                 if (a.Owner == EchoOwner && !echo) { (dead ??= new List<ulong>()).Add(kv.Key); continue; }
-                if (Time.unscaledTime - a.LastStateTime > AvatarTimeout && a.LastStateTime > 0) { a.Destroy(); continue; }
+                if (Time.unscaledTime - a.LastStateTime > AvatarTimeout && a.LastStateTime > 0)
+                {
+                    if (a.Visible && calm && a.Owner != EchoOwner) PuffAt(a);
+                    a.Destroy(); continue;
+                }
+                bool was = a.Visible;
 
                 bool show = player != null && a.HasPlayer && a.Scene == HomeMaps.MapIdOf(_scene) && !Santhai.IsLoadingScene &&
                             (a.Owner == EchoOwner || CoopFlow.InSharedWorld);
                 if (show && !a.EnsureBuilt(player)) show = false;
+                if (was && !show && calm && a.Owner != EchoOwner) PuffAt(a); // where they stood, as they go
                 a.Tick(show, a.Owner == EchoOwner ? EchoOffset : Vector3.zero);
+                if (!was && a.Visible && calm && a.Owner != EchoOwner) PuffAt(a); // where they come in
             }
             if (dead != null) foreach (var id in dead) { _avatars[id].Destroy(); _avatars.Remove(id); _appearanceCache.Remove(id); }
         }
@@ -502,19 +589,26 @@ namespace SanthaiCoop
 
         private void OnGUI()
         {
+            long t0 = Perf.T();
+            try { OnGUITimed(); } finally { Perf.Add("Name tags", t0); }
+        }
+
+        private void OnGUITimed()
+        {
             if (_avatars.Count == 0 || GameUiCovering) return;
+            if (Event.current == null || Event.current.type != EventType.Repaint) return; // labels at set places: drawn once a frame
             var cam = Camera.main;
             if (cam == null) return;
 
-            if (_tagStyle == null || _tagStyle.font != CoopUI.GameFont)
+            int size = Mathf.RoundToInt(22f * Screen.height / 1080f * DisplaySettings.UiScale);
+            if (_tagStyle == null || _tagStyle.font != CoopUI.GameFont || _tagSize != size)
             {
-                _tagStyle = new GUIStyle(GUI.skin.label) { font = CoopUI.GameFont, alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
+                _tagSize = size;
+                _tagStyle = new GUIStyle(GUI.skin.label) { font = CoopUI.GameFont, alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold, fontSize = size };
                 _tagStyle.normal.textColor = new Color(1f, 0.93f, 0.6f);
                 _tagShadow = new GUIStyle(_tagStyle);
                 _tagShadow.normal.textColor = new Color(0f, 0f, 0f, 0.8f);
             }
-            int size = Mathf.RoundToInt(22f * Screen.height / 1080f * DisplaySettings.UiScale);
-            _tagStyle.fontSize = _tagShadow.fontSize = size;
 
             foreach (var a in _avatars.Values)
             {
@@ -526,6 +620,7 @@ namespace SanthaiCoop
                 GUI.Label(shadow, a.Name, _tagShadow);
                 GUI.Label(rect, a.Name, _tagStyle);
             }
+            // (pets / followers: whose they are is in the game's own name under their feet - OwnerTag)
         }
 
         // ------------------------------------------------------------------ debug

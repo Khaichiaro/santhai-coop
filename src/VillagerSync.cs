@@ -42,6 +42,10 @@ namespace SanthaiCoop
         private readonly HashSet<NPCCharacter> _copies = new HashSet<NPCCharacter>();
         private GameObject _holder;
         private float _followSince;
+        /// <summary>The map we last came into behind its controller, when, and ours kept out of sight until paired.</summary>
+        private int _earlyScene = -1;
+        private float _earlyAt;
+        private readonly HashSet<NPCCharacter> _early = new HashSet<NPCCharacter>();
         private float _heardSince = -1f;
 
         /// <summary>Controller: the villagers we report (id -> ours).</summary>
@@ -64,21 +68,63 @@ namespace SanthaiCoop
         {
             if (n == null || n.IsPlayer || string.IsNullOrEmpty(n.NPCKey)) return "not an npc";
             if (n.transform.root.name.StartsWith("SanthaiCoop")) return "a co-op copy";
+            if (StaySync.IsStay(n)) return null; // a pet / follower left to stay in this map: the map's, like a villager
+            if (IsOurFollowing(n)) return "our follower"; // (the dog, a spouse...: shown live by us, never hidden here)
+            if (BoxingRings.IsCalmForm(n)) return "the worn-out boxer (each machine its own)";
             if (MonsterSync.IsCreature(n)) return "a monster";
             if (n.IsPet && n.Team != 0) return "a player's pet"; // map animals (chickens) are team 0
             var ai = n.GetComponent<AIController>();
             if (ai == null) return "no AI";
+            // one Chef J / Chin in the world, with nobody now: the map's own one is everyone's, like a villager
+            if (ai.IsFollowerNPC && SpouseShare.On(n.NPCKey) && ai.Leader == null) return null;
             if (ai.IsFollowerNPC) return "a follower";
             return n.tag == "NPC" || n.tag == "Interactable" ? null : "tag " + n.tag;
+        }
+
+        /// <summary>One that follows our player (on our followers list as following), not someone else's copy of it.</summary>
+        private static bool IsOurFollowing(NPCCharacter n)
+        {
+            if (string.IsNullOrEmpty(n.UID) || n.GetComponent<StayCopy>() != null || n.GetComponent<LiveTarget>() != null) return false;
+            var ot = n.GetComponent<OwnerTag>();
+            if (ot != null && CoopSession.Instance != null && ot.Owner != CoopSession.Instance.Me.m_SteamID) return false;
+            var nm = Santhai.npcManger;
+            if (nm == null || nm.FollowerList == null) return false;
+            foreach (var f in nm.FollowerList)
+                if (f != null && f.SceneStay == "Following" && f.UID == n.UID) return true;
+            return false;
         }
 
         private readonly HashSet<string> _skipLogged = new HashSet<string>();
 
         /// <summary>Controller's id for a villager: its kind plus its object id there (stable for the session).</summary>
-        private static string IdOf(NPCCharacter n) => n.NPCKey + "#" + n.GetInstanceID();
-        private static string KindOf(string id) { int i = id.LastIndexOf('#'); return i > 0 ? id.Substring(0, i) : id; }
+        private static string IdOf(NPCCharacter n)
+        {
+            // a pet / follower left to stay here: whose (so it is paired with the right one, and named)
+            ulong owner = StaySync.StayOwner(n);
+            if (owner == 0) return n.NPCKey + "#" + n.GetInstanceID();
+            var c = n.GetComponent<StayCopy>();
+            string uid = c != null ? c.Uid : string.IsNullOrEmpty(n.UID) ? "KEY:" + n.NPCKey : n.UID;
+            return n.NPCKey + "#" + n.GetInstanceID() + "~" + uid + "@" + owner;
+        }
+
+        /// <summary>Which of the owner's animals / followers (their list's id) a stayer's id stands for.</summary>
+        private static string UidOfId(string id)
+        {
+            int t = id.IndexOf('~'), at = id.LastIndexOf('@');
+            return t > 0 && at > t ? id.Substring(t + 1, at - t - 1) : null;
+        }
+
+        private static ulong OwnerOfId(string id)
+        {
+            int at = id.LastIndexOf('@');
+            return at > 0 && ulong.TryParse(id.Substring(at + 1), out var o) ? o : 0;
+        }
+        private static string KindOf(string id) { int i = id.IndexOf('#'); return i > 0 ? id.Substring(0, i) : id; }
 
         private float _nextIndex;
+
+        /// <summary>Look at who is here again at once (one of ours was just left standing here: send it now).</summary>
+        internal static void IndexSoon() { if (Instance != null) Instance._nextIndex = 0f; }
 
         private void Reindex()
         {
@@ -107,6 +153,12 @@ namespace SanthaiCoop
         }
 
         private void Update()
+        {
+            long t0 = Perf.T();
+            try { UpdateTimed(); } finally { Perf.Add("VillagerSync", t0); }
+        }
+
+        private void UpdateTimed()
         {
             Watchdog.Step = "VillagerSync";
             bool control = MonsterSync.MapController != 0 && !MonsterSync.PuppetMode;
@@ -173,22 +225,41 @@ namespace SanthaiCoop
                     var pos = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
                     NpcPose.Read(r, out int face, out float speed);
                     int hash = r.ReadInt32(); float time = r.ReadSingle();
+                    // ours follows us / someone shows it live: that one is the real one (a copy here would be a second)
+                    if (AnimalSync.FollowsUs(UidOfId(id)) || StaySync.ShownLive(UidOfId(id), OwnerOfId(id)))
+                    {
+                        if (_following.TryGetValue(id, out var was) && was.Npc != null && _copies.Contains(was.Npc))
+                        {
+                            _following.Remove(id);
+                            _copies.Remove(was.Npc); _local.Remove(was.Npc);
+                            Plugin.Log.LogInfo($"Copy of {was.Npc.NPCKey} ({UidOfId(id)}) goes: it follows {(AnimalSync.FollowsUs(UidOfId(id)) ? "us" : "its owner")} (the real one is shown).");
+                            Destroy(was.Npc.gameObject);
+                        }
+                        continue;
+                    }
                     if (!_following.TryGetValue(id, out var f) || f.Npc == null)
                     {
+                        if (AnimalSync.RecentlyDead(UidOfId(id))) continue; // just killed: its last reports still come
+                        if (StaySync.ShownLive(UidOfId(id), OwnerOfId(id))) continue; // following / ridden by someone: shown live
+                        if (AnimalSync.SteeredHere(UidOfId(id))) continue; // we ride it / it plows for us: our machine drives it
                         // Don't fight the game: something we just paired/copied vanished again -> wait a while.
                         if (_retryAfter.TryGetValue(id, out float wait) && Time.unscaledTime < wait) continue;
                         _retryAfter[id] = Time.unscaledTime + 5f;
                         // Pair with the nearest of our villagers of the same kind that isn't taken yet.
                         string kind = KindOf(id);
+                        ulong stayOwner = OwnerOfId(id);
+                        if (SpouseShare.Hides(kind, stayOwner)) continue; // one Chef J / Chin in the world: only its holder's
                         NPCCharacter npc = null; float best = float.MaxValue;
                         foreach (var cand in _local)
                         {
                             if (cand == null || cand.NPCKey != kind || IsFollowing(cand)) continue;
+                            // someone's stayer pairs only with that one; the map's own people only with the map's own
+                            if (StaySync.StayOwner(cand) != stayOwner) continue;
                             if (!cand.gameObject.activeSelf && !_hidden.Contains(cand)) continue; // the game hides it (schedule, quest)
                             float d = Vector2.Distance(cand.transform.position, pos);
                             if (d < best) { best = d; npc = cand; }
                         }
-                        if (npc == null) npc = CreateCopy(kind, pos); // a wanderer only the controller has
+                        if (npc == null) { npc = CreateCopy(kind, pos); if (npc != null) TagOthers(npc, id); } // a wanderer only the controller has
                         if (npc == null) continue;
                         if (!npc.gameObject.activeSelf) { npc.gameObject.SetActive(true); _hidden.Remove(npc); }
                         if (_following.Count == 0) _followSince = Time.unscaledTime;
@@ -197,6 +268,13 @@ namespace SanthaiCoop
                         if (f.Ai != null) f.Ai.enabled = false;
                         if (f.Body != null) { f.BodyType = f.Body.bodyType; f.Body.bodyType = RigidbodyType2D.Kinematic; f.Body.velocity = Vector2.zero; }
                         _following[id] = f;
+                        if (stayOwner != 0)
+                        {
+                            var ot = OwnerTag.Put(npc.gameObject, stayOwner); if (ot != null && string.IsNullOrEmpty(ot.Uid)) ot.Uid = UidOfId(id);
+                            if (_copies.Contains(npc)) StaySync.MarkNotOurs(npc, stayOwner);
+                            // a copy of a farm animal is that one animal (same id everywhere): not one with no id
+                            if (_copies.Contains(npc) && AnimalSync.IsShared(npc) && string.IsNullOrEmpty(npc.UID)) npc.UID = UidOfId(id);
+                        }
                     }
                     f.Target = pos; f.Face = face; f.Speed = speed; f.LastSeen = Time.unscaledTime;
                     var anim = f.Npc.animator;
@@ -215,13 +293,40 @@ namespace SanthaiCoop
             catch (System.Exception e) { Plugin.Log.LogWarning($"Villager sync: {e.Message}"); }
         }
 
+        /// <summary>Ours that may stand here (not taken, not someone's stayer whose owner's one went with them).</summary>
+        private bool MayHide(NPCCharacter n) =>
+            n != null && n.gameObject.activeSelf && !IsFollowing(n) && !_pinned.Contains(n) &&
+            // the controller's one of this person went with them (their follower): ours still lives here
+            !(StaySync.OtherHasKind(n.NPCKey) && StaySync.StayOwner(n) == 0);
+
         private void Drive()
         {
+            // Just came into this map behind its controller: ours stay out of sight from the first frame and each one
+            // appears once it is paired with the controller's (where it stands there) - not standing about first and
+            // vanishing a moment later.
+            int sc = SceneManager.GetActiveScene().handle;
+            if (sc != _earlyScene)
+            {
+                _earlyScene = sc; _earlyAt = Time.unscaledTime; _early.Clear();
+                foreach (var n in _local)
+                    if (MayHide(n)) { n.gameObject.SetActive(false); _hidden.Add(n); _early.Add(n); }
+                if (_early.Count > 0) Plugin.Log.LogInfo($"Villagers in {HomeMaps.Current}: ours ({_early.Count}) kept out of sight until paired with the map's controller's.");
+            }
+            // Nothing heard from the controller (it may have nobody here to tell us about): ours come back, as before.
+            if (_early.Count > 0 && _heardSince < 0f && Time.unscaledTime - _earlyAt > 3f)
+            {
+                int back = 0;
+                foreach (var n in _early) if (n != null && _hidden.Remove(n)) { n.gameObject.SetActive(true); back++; }
+                _early.Clear();
+                Plugin.Log.LogInfo($"Villagers in {HomeMaps.Current}: the map's controller told us of none: ours ({back}) shown again.");
+            }
+            else if (_early.Count > 0 && _heardSince >= 0f) _early.Clear();
+
             // Ours that the controller doesn't have (after a moment to pair up): hidden while we follow.
             // (Also when the controller has none here at all: ours that it doesn't have don't stand around.)
             if ((_following.Count > 0 && Time.unscaledTime - _followSince > 2f) || (_heardSince >= 0f && Time.unscaledTime - _heardSince > 2f))
                 foreach (var n in _local)
-                    if (n != null && n.gameObject.activeSelf && !IsFollowing(n) && !_pinned.Contains(n)) { n.gameObject.SetActive(false); _hidden.Add(n); }
+                    if (MayHide(n)) { n.gameObject.SetActive(false); _hidden.Add(n); }
 
             // The controller stopped reporting one (it left / despawned there), or the game removed/hid ours: let go.
             List<string> stale = null;
@@ -229,6 +334,8 @@ namespace SanthaiCoop
             {
                 var fn = kv.Value.Npc;
                 bool gone = fn == null || !fn.gameObject.activeInHierarchy;
+                // ours became a follower of our player (we called them): ours to move now, let go at once
+                if (!gone && !_copies.Contains(fn) && !IsVillager(fn)) { (stale ??= new List<string>()).Add(kv.Key); continue; }
                 if (gone) _retryAfter[kv.Key] = Time.unscaledTime + 15f;
                 if (gone || Time.unscaledTime - kv.Value.LastSeen > 3f) (stale ??= new List<string>()).Add(kv.Key);
             }
@@ -273,7 +380,8 @@ namespace SanthaiCoop
                 NPCCharacter real = null;
                 foreach (var n in all)
                     if (n != null && n.NPCKey == kind && !_copies.Contains(n) && n.gameObject.activeInHierarchy && !IsFollowing(n) &&
-                        n.gameObject.scene == SceneManager.GetActiveScene()) { real = n; break; }
+                        n.gameObject.scene == SceneManager.GetActiveScene() && StaySync.StayOwner(n) == OwnerOfId(id) &&
+                        n.GetComponent<LiveTarget>() == null && !n.transform.root.name.StartsWith("SanthaiCoop")) { real = n; break; }
                 if (real == null) continue;
                 var copy = f.Npc;
                 _copies.Remove(copy); _local.Remove(copy);
@@ -291,16 +399,96 @@ namespace SanthaiCoop
             }
         }
 
+        /// <summary>
+        /// Killed on someone's screen: the one here that follows the controller goes now (a copy is removed, ours is
+        /// hidden until its owner's game takes it off the list), and isn't paired again meanwhile.
+        /// </summary>
+        internal bool DropDead(NPCCharacter npc)
+        {
+            if (npc == null) return false;
+            string key = null;
+            foreach (var kv in _following) if (kv.Value.Npc == npc) { key = kv.Key; break; }
+            if (key == null) return false;
+            _following.Remove(key);
+            _retryAfter[key] = Time.unscaledTime + 30f;
+            if (_copies.Remove(npc)) { _local.Remove(npc); Destroy(npc.gameObject); }
+            else { npc.gameObject.SetActive(false); _hidden.Add(npc); }
+            return true;
+        }
+
+        /// <summary>Someone's pet / person that stayed here follows them now (shown live): our copy of it goes at once.</summary>
+        internal void DropStayer(ulong owner, string uid, bool shared)
+        {
+            foreach (var id in new List<string>(_following.Keys))
+            {
+                if (UidOfId(id) != uid || (!shared && OwnerOfId(id) != owner)) continue;
+                var f = _following[id];
+                if (f.Npc == null || !_copies.Contains(f.Npc)) continue;
+                _following.Remove(id);
+                _retryAfter[id] = Time.unscaledTime + 8f;
+                _copies.Remove(f.Npc); _local.Remove(f.Npc);
+                Plugin.Log.LogInfo($"Copy of {f.Npc.NPCKey} ({uid}) goes: it follows its owner now (shown live).");
+                Destroy(f.Npc.gameObject);
+            }
+        }
+
+        /// <summary>Show this one (any of the controller's with this id) again as soon as it is reported.</summary>
+        internal void AllowAgain(string uid)
+        {
+            if (string.IsNullOrEmpty(uid)) return;
+            foreach (var id in new List<string>(_retryAfter.Keys)) if (UidOfId(id) == uid) _retryAfter.Remove(id);
+        }
+
+        /// <summary>This one follows the map's controller here (its game code is off meanwhile).</summary>
+        internal bool IsPuppet(NPCCharacter npc)
+        {
+            if (npc == null) return false;
+            foreach (var f in _following.Values) if (f.Npc == npc) return true;
+            return false;
+        }
+
+        /// <summary>One of ours here is ours to run now (we called it / ride it, or it was handed to us): let it go at once.</summary>
+        internal void Forget(NPCCharacter npc)
+        {
+            if (npc == null) return;
+            foreach (var id in new List<string>(_following.Keys))
+            {
+                var f = _following[id];
+                if (f.Npc != npc) continue;
+                if (f.Ai != null) f.Ai.enabled = true;
+                if (f.Body != null) f.Body.bodyType = f.BodyType;
+                NpcPose.Release(npc);
+                _following.Remove(id);
+                _retryAfter[id] = Time.unscaledTime + 30f;
+            }
+            _copies.Remove(npc); _local.Remove(npc); _hidden.Remove(npc); _pinned.Remove(npc);
+        }
+
         /// <summary>We control the map again (or are alone): villagers think for themselves.</summary>
         private void ReleaseAll()
         {
+            // (runs every frame while we control the map: only the switch from following to controlling does anything -
+            // asking StaySync for a fresh look every frame cost ~13 ms a frame)
+            bool was = _heardSince >= 0f || _hidden.Count > 0 || _following.Count > 0;
             _heardSince = -1f;
+            _earlyScene = -1; _early.Clear();
+            if (!was) return;
+            StaySync.KeepSoon(); // (left standing for someone, hidden meanwhile: kept or gone now, not shown twice)
             foreach (var n in _hidden) if (n != null) n.gameObject.SetActive(true);
             _hidden.Clear();
             if (_following.Count == 0) return;
-            foreach (var f in _following.Values)
+            foreach (var kv in _following)
             {
+                var f = kv.Value;
                 if (f.Npc == null) continue;
+                // a copy of someone's animal / follower left here: we keep that one for them ourselves now (no second one)
+                if (_copies.Contains(f.Npc) && OwnerOfId(kv.Key) != 0)
+                {
+                    _copies.Remove(f.Npc); _local.Remove(f.Npc);
+                    Destroy(f.Npc.gameObject);
+                    StaySync.KeepSoon();
+                    continue;
+                }
                 if (f.Ai != null) f.Ai.enabled = true;
                 if (f.Body != null) f.Body.bodyType = f.BodyType;
                 NpcPose.Release(f.Npc);
@@ -373,8 +561,29 @@ namespace SanthaiCoop
                     if (n != null && n.NPCKey == kind && n.gameObject.scene == SceneManager.GetActiveScene() && !_copies.Contains(n)) { hereAlready = true; break; }
                 if (!hereAlready) t = GameTemplates.Find(kind);
             }
+            // a pet / follower kind (only in the game's resources)
+            if (t == null && Santhai.npcManger != null) { var r = Santhai.npcManger.FindNPCObjectResourceByKey(kind); if (r != null) t = r.gameObject; }
             _templates[kind] = t;
             return t;
+        }
+
+        /// <summary>Our copy of one only the map's controller has.</summary>
+        internal static bool IsCopy(NPCCharacter n) => n != null && Instance != null && Instance._copies.Contains(n);
+
+        /// <summary>
+        /// A copy made for another player's pet / person left here: theirs - their name over it, and an id apart from
+        /// ours (quest people have one fixed id for every player: talking to it, the game took it for our own and put it
+        /// in our follower list - a second Chef J that then went everywhere with us).
+        /// </summary>
+        private static void TagOthers(NPCCharacter npc, string id)
+        {
+            ulong o = OwnerOfId(id);
+            var s = CoopSession.Instance;
+            if (o == 0 || s == null || o == s.Me.m_SteamID || npc.GetComponent<OwnerTag>() != null) return;
+            var ot = OwnerTag.Put(npc.gameObject, o);
+            if (ot != null) ot.Uid = UidOfId(id);
+            npc.CanSaveData = false;
+            StaySync.MarkNotOurs(npc, o);
         }
 
         private NPCCharacter CreateCopy(string kind, Vector3 pos)
@@ -487,6 +696,17 @@ namespace SanthaiCoop
             }
         }
 
+        /// <summary>It is ridden / plows / follows someone now: whoever talked to it, it isn't held still any more.</summary>
+        internal void EndHold(NPCCharacter npc)
+        {
+            if (npc == null) return;
+            if (_usedNpc == npc) _usedNpc = null;
+            foreach (var kv in new List<KeyValuePair<string, Frozen>>(_frozen))
+                if (kv.Value.Npc == npc) { _holds.Remove(kv.Key); Unfreeze(kv.Key); }
+        }
+
+        private static bool Busy(NPCCharacter n) => n != null && (n.SceneStay == "Following" || AnimalSync.SteeredHere(AnimalSync.UidOf(n)));
+
         private void SetHold(string id, bool on, bool control)
         {
             var s = CoopSession.Instance;
@@ -552,7 +772,7 @@ namespace SanthaiCoop
                 if (_frozen.ContainsKey(id)) continue;
                 NPCCharacter npc = null;
                 foreach (var n in _local) if (n != null && IdOf(n) == id) { npc = n; break; }
-                if (npc == null) continue;
+                if (npc == null || Busy(npc)) continue;
                 var f = new Frozen { Npc = npc, Ai = npc.GetComponent<AIController>(), Body = npc.GetComponent<Rigidbody2D>(), Pos = npc.transform.position, Face = npc.FaceDir };
                 if (f.Ai != null) { f.AiWas = f.Ai.enabled; f.Ai.enabled = false; }
                 if (f.Body != null) { f.BodyType = f.Body.bodyType; f.Body.velocity = Vector2.zero; f.Body.bodyType = RigidbodyType2D.Kinematic; }
@@ -563,7 +783,7 @@ namespace SanthaiCoop
             List<string> free = null;
             foreach (var kv in _frozen)
             {
-                if (held.Contains(kv.Key) && kv.Value.Npc != null)
+                if (held.Contains(kv.Key) && kv.Value.Npc != null && !Busy(kv.Value.Npc))
                 {
                     // Whatever the game's scripts try, it stays where it was talked to.
                     var fr = kv.Value;

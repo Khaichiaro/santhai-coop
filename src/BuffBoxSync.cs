@@ -33,6 +33,8 @@ namespace SanthaiCoop
             return list;
         }
 
+        private static float _nextOwnCheck;
+
         internal static void Tick()
         {
             var scene = SceneManager.GetActiveScene();
@@ -40,6 +42,8 @@ namespace SanthaiCoop
             if (!CoopFlow.InSharedWorld || Santhai.IsLoadingScene) return;
             if (MonsterSync.PuppetMode)
             {
+                if (Time.unscaledTime < _nextOwnCheck) return;
+                _nextOwnCheck = Time.unscaledTime + 0.5f; // (looking for boxes every frame cost a lot)
                 // Our own rolls would be a second, unshared set.
                 foreach (var (b, _) in Boxes())
                     if (!_idOfCopy.ContainsKey(b)) { Plugin.Log.LogInfo($"Removed our own {b.GetType().Name} roll (the map's controller decides the boxes here)."); Object.Destroy(b.gameObject); }

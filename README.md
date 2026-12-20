@@ -1,296 +1,290 @@
 # Santhai Co-op
 
-mod สำหรับเกม Santhai (Hardworker Studio) ทำให้เล่นโลกเดียวกันกับเพื่อนผ่าน Steam ได้ ใช้ BepInEx 5 กับ HarmonyX
+**English** | [ภาษาไทย](README.th.md)
 
-เวอร์ชันปัจจุบัน **0.20.4** (protocol 54) ทุกเครื่องต้องใช้เวอร์ชันเดียวกัน ถ้าไม่ตรง หน้า Multiplayer จะบอกว่าเข้าไม่ได้
+A mod for the game Santhai that lets you play in the same world with friends over Steam. Built on BepInEx 5 and HarmonyX.
 
-> mod นี้ไม่ได้ทำร่วมกับทีมสร้างเกม ไม่มีไฟล์ของเกมหรือโค้ดที่แกะจากเกมอยู่ใน repo ทุกคนต้องมีเกมของตัวเอง
-> mod ไม่ยุ่งกับระบบล็อกอิน, Cloud Save และการซื้อของในเกม
+Made by **Khaichiaro**.
 
----
+Current version: **0.25.42** (protocol 80). Everyone must use the same version. If versions don't match, the Multiplayer page says you can't join.
 
-## ติดตั้ง
-
-ทำทุกเครื่องที่จะเล่นด้วยกัน
-
-1. ติดตั้ง [BepInEx 5.4.23.6 (win x64)](https://github.com/BepInEx/BepInEx/releases/tag/v5.4.23.6) แตกไฟล์ลงโฟลเดอร์เกม (โฟลเดอร์ที่มี `Santhai.exe`)
-2. เปิดเกมหนึ่งครั้งแล้วปิด BepInEx จะสร้างโฟลเดอร์ของมันขึ้นมา
-3. เอา `SanthaiCoop.dll` ไปใส่ที่ `BepInEx/plugins/SanthaiCoop/`
-
-หรือใช้ไฟล์ zip ใน `dist/` ที่รวม BepInEx กับ mod ไว้แล้ว แตกลงโฟลเดอร์เกมได้เลย
-
-ต้องเปิดเกม **ผ่าน Steam** เพราะ mod ใช้ Steam ในการเชื่อมต่อ (ไม่ต้องเปิดพอร์ต ไม่ต้องใช้ IP)
-
-> **อย่าเปิดเกมสองหน้าต่างพร้อมกันในเครื่องเดียว** ทั้งสองหน้าต่างจะเขียนเซฟไฟล์เดียวกันจนเซฟพัง
-> (เกมจะขึ้น "Your save file is corrupted" แล้วรายชื่อตัวละครหาย) สำรอง `Santhai_Data\SaveGames` กับ `Santhai_Data\lsg.es3` ไว้เสมอ
+> This mod is not made with the game's developers. The repo has no game files and no code taken from the game. Everyone needs their own copy of the game.
+> The mod doesn't touch login, Cloud Save or in-game purchases.
 
 ---
 
-## เริ่มเล่น
+## Install
 
-### คนเปิดโลก (host)
+Do this on every PC that will play together.
 
-1. หน้าแรกของเกมมีปุ่ม **Multiplayer** อยู่ใต้ **เริ่มเกม**
-2. ในหน้า Multiplayer กด **เริ่มเกม**
-3. ครั้งแรกกด **สร้าง +** เพื่อสร้างโลก Multiplayer ตอนสร้างจะเลือกได้ว่า:
-   - **เงินใช้ร่วมกัน** หรือแยกกระเป๋าใครกระเป๋ามัน
-   - **บ้านใกล้กัน** (บ้านทุกคนอยู่ลานเดียวกัน) หรือบ้านไกลกัน (แต่ละคนมีลานของตัวเอง มีวาร์ปไปหากัน)
-   - **ดินชื้นนานสุด**: ตามเกม / 6 / 12 / 18 ชั่วโมง / 1 วัน (ดูหัวข้อฟาร์ม)
-   - **จำนวนคน** 2–4
+**From the mod's zip file** (BepInEx is included)
 
-   ค่าพวกนี้ผูกกับโลก เปลี่ยนทีหลังไม่ได้
-4. เข้าโลกแล้ว โลกจะเปิดรับเพื่อนเอง
-5. เชิญเพื่อนได้สามทาง: ปุ่ม **เชิญเพื่อน (Steam)** ในหน้า Multiplayer, กด Shift+Tab แล้วคลิกขวาชื่อเพื่อน → Invite to Game, หรือส่ง **โค้ดเข้าร่วม** (XXX-XXX-XXX ในหน้า Multiplayer มีปุ่มคัดลอก)
+1. Close the game.
+2. In Steam, right-click Santhai → Manage → Browse local files. This opens the folder with `Santhai.exe`.
+3. Extract the zip into that folder, so `winhttp.dll` and the `BepInEx` folder sit next to `Santhai.exe`.
+4. Start the game from Steam.
+5. The game's front page now has a **Multiplayer** button and a line "Co-op Developed By Khaichiaro" under the game's version line. The game's settings (the gear at the top right) has a **Mods** button under Quality.
 
-### เพื่อน
+**By hand**
 
-1. รับคำเชิญในแชต Steam, คลิกขวาชื่อ host ในรายชื่อเพื่อน → **Join Game** หรือกรอกโค้ดในหน้า Multiplayer → **เข้าด้วยโค้ด**
-2. หน้า Multiplayer จะแสดงรูปโปรไฟล์ Steam ของทุกคนในโลก ปุ่ม **เริ่มเกม** จะโผล่เมื่อ host เข้าโลกแล้ว
-3. ครั้งแรกต้องสร้างตัวละครใหม่สำหรับโลกนี้ ครั้งต่อไปจะเห็นตัวเดิม
-4. เข้าโลกแล้วจะไปโผล่ข้าง host ถ้าเคยเล่นโลกนี้มาก่อน จะกลับมาจุดเดิมที่เซฟไว้
+1. Install [BepInEx 5.4.23.6 (win x64)](https://github.com/BepInEx/BepInEx/releases/tag/v5.4.23.6) into the game folder (the one with `Santhai.exe`).
+2. Start the game once and close it. BepInEx creates its folders.
+3. Put `SanthaiCoop.dll` in `BepInEx/plugins/SanthaiCoop/`.
 
-ตัวละครของเพื่อนเก็บไว้ที่เครื่อง host (`BepInEx\config\SanthaiCoop\worlds\<โลก>\<SteamID>.es3`) เพื่อนส่งตัวละครกลับไปเก็บทุกครั้งที่เซฟ ทุก 60 วินาที และตอนออก ในเครื่องเพื่อนมีสำเนาไว้ดูได้อย่างเดียว เอาไปเล่นคนเดียวไม่ได้
+Always start the game **from Steam**. The mod connects through Steam (no ports to open, no IP addresses).
 
-ถ้าเพื่อนรับคำเชิญตอนเล่นโลกตัวเองอยู่ เกมจะเซฟแล้วพากลับหน้าเมนูก่อน ถ้าอยากกลับไปเล่นโลกตัวเอง กด **ออกจากโลกเพื่อน** ในหน้า Multiplayer
+> **Never run two copies of the game on one PC at the same time.** Both write the same save file and it breaks
+> (the game says "Your save file is corrupted" and the character list is gone). Keep a backup of `Santhai_Data\SaveGames` and `Santhai_Data\lsg.es3`.
 
 ---
 
-## อะไรใช้ร่วมกันบ้าง
+## Playing
 
-หลักใหญ่มีสองข้อ
+The mod's buttons are in Thai. The English meaning is in brackets.
 
-- **host เป็นตัวจริงของโลก** เวลา ฝน ของที่วางในโลก หีบ ของบนพื้น รายการต้นไม้ที่ถูกตัด ทั้งหมดเก็บไว้ที่เครื่อง host
-- **ใครเข้าแผนที่ก่อน คนนั้นคุมแผนที่** มอน ชาวบ้าน และกล่องบัฟในแผนที่นั้นวิ่งบนเครื่องคนคุม คนอื่นเห็นตาม ถ้าคนคุมออก คนที่ยังอยู่จะรับช่วงต่อด้วยเลือดและตำแหน่งเดิม
+### Host (the one who opens the world)
 
-### เวลาและฝน
-- เวลาและวันที่ตาม host ทุกเครื่อง ตั้งแต่ตอนโหลดแผนที่
-- ฝนมาจาก host อย่างเดียว เครื่องเพื่อนไม่สุ่มฝนเอง
-- เซฟตัวละครของเพื่อนยังเก็บเวลาของโลกตัวเองไว้ กลับไปเล่นคนเดียวแล้ววันที่ไม่กระโดดตาม host
+1. The front page has a **Multiplayer** button under **เริ่มเกม** (Start).
+2. On the Multiplayer page press **เริ่มเกม** (Start).
+3. The first time, press **สร้าง +** (Create) to make a Multiplayer world. You choose:
+   - **เงินใช้ร่วมกัน** (Shared money) or everyone keeps their own wallet
+   - **บ้านใกล้กัน** (Houses close together: everyone's house in one yard) or far apart (each player has their own yard, with warps between them)
+   - **คู่แต่งงานซ้ำกันได้** (Spouses can be copies): ticked, everyone has their own Chef J and Shino; not ticked, there is one of each in the whole world (see Marriage)
+   - **ดินชื้นนานสุด** (Longest soil stays wet): game default / 6 / 12 / 18 hours / 1 day (see Farming)
+   - **Number of players**: 2–4
 
-### ตัวละครผู้เล่น
-- ตำแหน่ง ท่าทาง ทิศที่หัน ส่ง 60 ครั้งต่อวินาที และเกลี่ยให้ลื่นตาม FPS ของแต่ละเครื่อง
-- หน้าตา ของที่ใส่ อาวุธ สี ส่งเมื่อเปลี่ยน รูปที่ชื่อซ้ำกันหลายสีจะเลือกถูกแบบ
-- ชื่อตัวละครลอยบนหัว (ไม่ลอยสูงตามเอฟเฟคที่ติดตัว)
-- เอฟเฟค เสียง ตัวเลข คราบ และคำพูดของผู้เล่น ทุกคนเห็นและได้ยิน เสียงดังเบาตามระยะ
+   These belong to the world and can't be changed later (except the number of players).
+4. Once you're in the world, it is open for friends.
+5. Invite friends in one of three ways: the **เชิญเพื่อน (Steam)** (Invite friend) button on the Multiplayer page, Shift+Tab → right-click a friend → Invite to Game, or send the **โค้ดเข้าร่วม** (Join code, XXX-XXX-XXX on the Multiplayer page, with a copy button).
 
-### มอนสเตอร์
-- ทุกคนเห็นมอนชุดเดียวกัน ตำแหน่ง ท่า และเลือดตรงกัน
-- ใครตีก็ลดเลือดตัวจริง ทุกคนที่เคยตีได้ EXP เท่ากัน ของดรอปเข้ากระเป๋าคนที่ตีตาย (กระเป๋าเต็มจึงตกพื้น)
-- มอนตีได้ทุกคน รวมถึงตัวช่วยที่สกิลเรียกออกมา ดาเมจไปลงตัวจริงบนเครื่องเจ้าของ
-- ท่าโจมตีของมอนเห็นทุกจอ
-- ซากมอนที่กระเด็นตอนตาย ทุกจอตามซากของคนคุมแผนที่ ตกที่เดียวกัน
-- ซากบอส: ทุกคนแล่ซากได้ส่วนของตัวเอง ซากหายเมื่อทุกคนเอาไปครบ บอสที่ดรอปของทันทีจะดรอปเพิ่มหนึ่งชุดต่อผู้เล่นอื่นในแผนที่
+### Friends
 
-### ชาวบ้าน
-- เดินตามกันในแผนที่ ตามเครื่องคนคุม
-- กำลังคุยหรือใช้ร้านกับชาวบ้านคนไหน ตัวนั้นจะหยุดยืนที่เดิมทุกจอจนกว่าจะคุยเสร็จ
-- ชาวบ้านที่เดินข้ามแผนที่ก็นับรวม
+1. Accept the invite in Steam chat, right-click the host in your friends list → **Join Game**, or type the code on the Multiplayer page → **เข้าด้วยโค้ด** (Join with code).
+2. The Multiplayer page shows the Steam pictures of everyone in the world. The **เริ่มเกม** (Start) button shows up once the host is in the world.
+3. The first time, make a new character for this world. Next time you'll see the same one.
+4. You start next to the host. If you played this world before, you come back where you saved.
 
-### ของในโลก
-- ต้นไม้ หิน หญ้า ลัง: ตีที่ไหนเห็นเอฟเฟคทุกจอ แตกแล้วแตกทุกจอ ท่อนที่ล้มตกตามฟิสิกส์ของคนตัด ของดรอปมาจากคนตัดคนเดียว
-- จำทุกแผนที่ คนเข้ามาทีหลังก็เห็นว่าหายแล้ว ของที่งอกใหม่ได้จะงอกตามเวลาเกม
-- ของที่เก็บด้วยมือ (เห็ด ดอกไม้ ผลไม้) เก็บแล้วหายทุกจอ และงอกกลับพร้อมกัน
-- ของที่วาง (เฟอร์นิเจอร์ สิ่งก่อสร้าง หีบ กับดัก เมล็ด) ใช้รายการของ host วาง เก็บ หรือข้อมูลเปลี่ยน ทุกคนเห็นทันที
+Friends' characters are kept on the host's PC (`BepInEx\config\SanthaiCoop\worlds\<world>\<SteamID>.es3`). A friend sends their character back every time they save, every 60 seconds, and when they leave. The copy on the friend's own PC is read-only and can't be used for single player.
 
-### หีบ
-- ใส่หรือเอาของออก ทุกคนเห็นทันที เปิดหีบค้างไว้ก็อัปเดต
-- ส่งเป็น "เพิ่ม/ลดกี่ชิ้น" ใช้หีบพร้อมกันได้ไม่ทับกัน
-
-### ของบนพื้น
-- ของที่ใครทำตกหรือทิ้ง ทุกจอเห็น เก็บแล้วหายทุกจอ ของที่ตัวเองทิ้งต้องเดินออกห่างก่อนถึงเก็บคืนได้ (ต้องเปิด "เก็บของอัตโนมัติ" ในเกม)
-- ของจะหายเองเมื่อวางอยู่ครบ **3 วันตามเวลาเกมของ host**
-- ตอนเพื่อนเข้าแผนที่ host จะส่งรายการของบนพื้นทั้งหมดไปให้ ของที่มีแค่บนจอเพื่อนจะถูกลบ ทุกคนเห็นพื้นเหมือนกัน
-
-### บ้าน
-- บ้านใกล้กัน: ลานเดียวกัน มีบ้านของทุกคนเรียงกัน ป้ายชื่อเจ้าของอยู่บนบ้าน
-- บ้านไกลกัน: แต่ละคนมีลานของตัวเอง มีวาร์ปไปลานของคนอื่นข้างบ้าน และที่ถนนก่อนเข้าลาน
-- ระดับบ้านของแต่ละคนแยกกัน ไฟหน้าต่างตอนกลางคืนก็แยกตามบ้าน
-
-### ฟาร์ม
-- ขุดดิน ปลูก รดน้ำ เก็บเกี่ยว เห็นทุกจอ
-- ต้นไม้โตตามความเร็วของคนปลูก (สกิลมือเย็นของคนปลูก) ทุกจอเห็นเท่ากัน
-- หยดน้ำ สีต้น และระยะโต อัปเดตทันทีทุกจอ
-- **ดินชื้นนานสุด** (เลือกตอนสร้างโลก): น้ำยังลดทีละนิดเหมือนเกม แต่จะไม่แห้งก่อนเวลาที่ตั้ง นับจากรดหรือฝนตกครั้งล่าสุด ตั้ง "ตามเกม" คือเหมือนเกมทุกอย่าง
-  เหตุที่มีตัวเลือกนี้: ในเกมน้ำลดเฉพาะตอนแผนที่เปิดอยู่ เล่นคนเดียวเรามักไม่อยู่ในแผนที่ ดินเลยชื้นนาน พอเล่นด้วยกันแทบมีคนอยู่ตลอด น้ำเลยหมดในไม่กี่นาที
-- ต้นไม้ส่วนใหญ่จะโตตอนโหลดแผนที่ใหม่ (เกมเติมการโตตามเวลาที่ผ่านไปให้ทีเดียว) อันนี้เกมเป็นแบบนั้นเอง
-
-### นอนและตาย
-- กดนอนบนเตียง ทุกคนต้องนอนถึงจะข้ามคืน เตียงที่มีคนนอนอยู่จะไม่มีปุ่มให้คนอื่น
-- ตายแล้วไปเกิดที่บ้านที่นอนล่าสุด
-
-### สกิล
-- เอฟเฟคทุกอย่างที่สกิลสร้าง ส่งสด 60 ครั้งต่อวินาทีตลอดเวลาที่มันอยู่ ได้แก่ ตำแหน่ง มุม ขนาด ท่าทาง ชิ้นที่เปิดปิด รูปและสี แสง อนุภาค เส้นที่โค้ดวาด (เชือก ลำแสง) และชิ้นที่หมุนเองอย่างล้อ
-- **ตัวช่วยที่สกิลเรียกออกมา** (โครงกระดูก ปลุกศพ เจ้าชายแห่งนรก ผี ร่างแยก ทหาร ม้า ลิ่วล้อ ฝูงวัว): คิดและสู้บนเครื่องเจ้าของ คนอื่นเห็นหน้าตาและท่าทางตรงกัน และมอนบนเครื่องอื่นก็ไล่ตีมันได้
-- **รถเข็นพ่อค้า / รถเข็นอาหารเชฟ**: แข็งบนทุกจอ ขึ้นยืนได้ เดินชนได้ เพื่อนดันแล้วรถจริงขยับ
-- บอลลูนของนักธุรกิจบินเข้ามาให้ทุกคนเห็น
-- ลูกธนูและกระสุนของผู้เล่น ส่งตำแหน่งจริงจนปักพื้น
-- สกิลฟาร์ม:
-  - ปุ๋ยวิเศษ: ใช้ได้กับต้นของใครก็ได้ ทุกจอเห็นแสงปุ๋ย
-  - นายหัวตัวจริง: นับเงินรายวันเฉพาะต้นที่ตัวเองปลูก
-  - ปักตะไคร้: ฝนตกทั้งโลก ไม่ว่าใครใช้
-  - เจ้าแห่งผืนดิน: ทุกคนมีไร่ของตัวเอง คนที่เคยเข้าไร่แล้วจะมีพอร์ทัลข้างบ่อน้ำ ไว้ไปไร่ของคนอื่น
-- ย้ายมวลใช้กับมอนได้ แม้ไม่ได้คุมแผนที่
-
-### อื่นๆ
-- เงินร่วมกัน (ถ้าเลือกตอนสร้างโลก): ตัวละครใหม่เอาเงินเริ่มต้นของตัวเองมาเข้ากองกลางครั้งเดียว
-- host เซฟเมื่อไหร่ ทุกคนเซฟด้วย
-- host ออก ปิดเกม หรือหลุด เพื่อนจะถูกพากลับหน้าเมนู
-- เปิดกระเป๋าหรือแผนที่แล้วเวลาในโลกไม่หยุด
+If a friend accepts an invite while playing their own world, the game saves and goes back to the menu first. To go back to your own world, press **ออกจากโลกเพื่อน** (Leave friend's world) on the Multiplayer page.
 
 ---
 
-## แชตและคำสั่ง
+## What is shared
 
-| ปุ่ม | ทำอะไร |
+Two main rules:
+
+- **The host has the real world.** Time, rain, placed things, chests, items on the ground and the list of cut trees are all kept on the host's PC.
+- **Whoever enters a map first runs that map.** Monsters, villagers and buff boxes in that map run on that player's PC and everyone else sees them. If that player leaves, someone still in the map takes over with the same health and positions.
+
+### Time and rain
+- Time and date follow the host on every PC, from the moment a map loads.
+- Rain comes only from the host. Friends' games don't roll their own rain.
+- A friend's own save keeps its own date, so going back to single player doesn't jump to the host's date.
+
+### Players
+- Position, animation and facing are sent 60 times a second and smoothed to each PC's frame rate.
+- Looks, clothes, weapons and colours are sent when they change.
+- Character names float above heads.
+- Players' effects, sounds, damage numbers, stains and speech are seen and heard by everyone. Sound gets quieter with distance.
+- When someone enters or leaves a map you're in, you see the same appear/disappear effect NPCs have.
+
+### Monsters
+- Everyone sees the same monsters, with the same position, animation and health.
+- Anyone's hits lower the real health. Everyone who hit it gets the same EXP. Drops go into the bag of whoever landed the killing blow (to the ground if the bag is full).
+- Monsters can attack anyone, including helpers summoned by skills.
+- Monster bodies that fly when killed land in the same spot on every screen.
+- Boss carcasses: everyone can carve their own share. The carcass goes away once everyone has taken theirs.
+
+### Villagers
+- They walk the same in the map, following the PC that runs it.
+- A villager you're talking to or trading with stands still on every screen until you're done.
+- Friendship with villagers is per player (it lives in each player's save).
+
+### Things in the world
+- Trees, rocks, grass, crates: hits show on every screen, and broken is broken for everyone. Drops go only to whoever broke it.
+- Every map remembers this, so players who come later see it gone too. Things that grow back do so on game time.
+- Things picked by hand (mushrooms, flowers, fruit) disappear for everyone and grow back together.
+- Placed things (furniture, buildings, chests, traps, seeds): placing, picking up or changing shows for everyone right away.
+
+### Chests
+- Putting in or taking out shows for everyone right away, even with the chest open.
+- Several players can use one chest at once. Nothing gets lost or doubled.
+
+### Items on the ground
+- Dropped items show on every screen, and picking one up removes it everywhere. You have to step away from an item you dropped before you can pick it back up (the game's auto pick-up must be on).
+- Items vanish after **3 days of the host's game time**.
+- Thousands of items in one map don't slow the game down.
+
+### Houses
+- Houses close together: one yard, everyone's house in a row, with the owner's name on each house.
+- Houses far apart: each player has their own yard, with a warp to the others next to the house and on the road before the yard.
+- Each player's house level is their own.
+- You can sleep in a friend's bed.
+
+### Farming
+- Digging, planting, watering and harvesting show on every screen.
+- Crops grow at the speed of whoever planted them (the planter's farming skill), the same on every screen.
+- **Longest soil stays wet** (set when making the world): water still goes down little by little like in the game, but the soil won't dry before the set time. "Game default" is exactly like the game.
+  Why: the game only lowers water while the map is open. Alone you're usually away, so soil stays wet a long time. With friends someone is almost always there, so water ran out in minutes.
+- **Farm animals** (cows, buffaloes, pigs, chickens) belong to everyone: call them to follow, let them go, ride, collect milk/eggs, heal, butcher.
+  - Whoever calls an animal to follow takes it into their save. Let go, it goes back to the host's world.
+  - An animal following someone can't be called or ridden by others.
+  - Ride the buffalo and steer with left/right. You can plough with it. Ploughed rows are the same as hoed ones: everyone sees them and can plant.
+  - One shared feed trough per map. The count on a pen counts everyone's animals.
+  - You can upgrade a pen while others are in the map. You can't tear a pen down while animals or players are inside.
+- **The dog and NPCs that can follow you** (the white bear, Chef J, Shino, Grean) belong to their owner only.
+  - Name under the feet: a dog shows only the name its owner gave it. NPCs show "(NPC) ของ (owner)" ("(NPC) of (owner)").
+  - Playing with someone else's dog left in a map: the bond goes to the dog's owner. If the owner isn't in the game, the host keeps it and hands it over next time the owner joins.
+  - Talking to or giving gifts to someone else's NPC: the friendship is yours, like with any villager.
+
+### Marriage
+- One player can marry both Chef J and Shino.
+- Worlds with **Spouses can be copies** ticked: everyone marries their own.
+- Worlds without it: there is one of each in the world. Whoever proposes later takes them as their own spouse, and the player who lost them has to propose again. There is also only one palm garden.
+- The after-wedding talk plays every time, including when you win a spouse back, and Jae Leng has something to say to players who steal someone else's spouse.
+- Both spouses' morning gifts go to the chest in your house.
+
+### Sleeping and dying
+- Press sleep on a bed. Everyone has to sleep for the night to pass. A bed someone is sleeping in has no button for others.
+- When you die, you come back at the house where you last slept.
+
+### Skills
+- Every effect a skill makes looks the same on every screen.
+- **Helpers summoned by skills** (skeletons, raised dead, ghosts, clones, soldiers, horses and so on): they fight on their owner's PC, others see the same, and monsters on other PCs go after them.
+- **Merchant cart / chef food cart**: you can stand on them and bump into them. When a friend pushes one, it moves.
+- Farming skills:
+  - Magic fertilizer works on anyone's crops.
+  - "นายหัวตัวจริง" (The real boss) counts daily money only from crops you planted.
+  - "ปักตะไคร้" (Lemongrass rain charm) makes it rain in the whole world, no matter who uses it.
+  - "เจ้าแห่งผืนดิน" (Lord of the land): everyone has their own field, with a portal by the well to the others' fields.
+- The Wizard's ice wall slows monsters on every screen, whoever cast it.
+
+### Quests and bosses
+- Quests are per player and saved in each player's save.
+- Bosses and one-of-a-kind things are fought together: the elephant egg, Sundan, the virus boss, the giant alien, the pirate leader, the berserk pilot.
+  - Everyone in the world who hasn't beaten that boss yet has to gather at the door first. When all are there, you go in together.
+  - Anyone who has been in can go back in alone after dying or leaving. If the boss dies while you're outside, it still counts for you.
+  - If you take the kill quest after the boss is already dead, it is counted for you right away. The quest doesn't get stuck.
+  - Friends who join later can still fight the boss. It appears for players who haven't beaten it yet.
+- The forest people's chief, the giant cave boar, the karma stone and the elephant banana blossom are in maps you walk through. No door is closed, but they can't be hurt until everyone who still needs the kill has been in that map. The kill counts for everyone who took part.
+- Boxing rings: one fighter at a time, in turn. Others can come in to watch or sneak in a punch.
+
+### Other
+- Shared money (if chosen when making the world): a new character puts their starting money into the shared pot once.
+- When the host saves, everyone saves.
+- If the host leaves, closes the game or drops, friends are taken back to the menu.
+- Opening the bag or the map doesn't stop time in the world.
+
+---
+
+## Chat and commands
+
+| Key | What it does |
 |---|---|
-| Enter | เปิดช่องพิมพ์ |
-| Enter อีกครั้ง | ส่ง |
-| Esc | ยกเลิก |
+| Enter | Open chat (online). Enter again to send |
+| `/` | Open the command box (works in single player too) |
+| Esc | Cancel |
 
-ระหว่างพิมพ์ ปุ่มของเกมจะไม่ทำงาน ข้อความขึ้นมุมซ้ายล่าง และเป็นบับเบิลบนหัวคนพูด พิมพ์ภาษาไทยได้ ยาวสุด 150 ตัวอักษร
+While typing, game keys don't work. Messages show at the bottom left and as a bubble over the speaker's head. Thai works. Up to 150 characters.
 
-| คำสั่ง | ทำอะไร |
+| Command | What it does |
 |---|---|
-| `/tp` | วาร์ปไปหา host |
-| `/tp ชื่อ` | วาร์ปไปหาผู้เล่นคนนั้น พิมพ์ชื่อแค่บางส่วนก็ได้ |
-| `/help` | ดูคำสั่ง |
+| `/tp` | Warp to the host |
+| `/tp name` | Warp to that player. Part of the name is enough |
+| `/help` | List commands |
 
-เพื่อนใช้คำสั่งได้เมื่อ host เปิด **อนุญาตคำสั่ง** ในหน้า Multiplayer host ใช้ได้เสมอ
+Friends can use commands when the host turns on **อนุญาตคำสั่ง** (Allow commands) on the Multiplayer page. The host can always use them.
 
-![แชต](docs/chat.jpg)
+![Chat](docs/chat.jpg)
 
 ---
 
-## หน้าต่างและการตั้งค่า
+## Windows and settings
 
-**F8** เปิดหน้าต่างสถานะ: ใครเป็น host, รายชื่อผู้เล่นกับ ping, ปุ่ม Warp, log ล่าสุด และช่องติ๊ก debug / echo test
+**F8** opens the status window: who is host, players and ping, Warp buttons, recent log.
 
-**หน้าตั้งค่าของเกม** (ปุ่มฟันเฟือง) มีของที่ mod เพิ่ม:
+**The game's settings page** (gear button) has these added by the mod:
 
-| แถบ | ทำอะไร |
+| Slider | What it does |
 |---|---|
-| ระยะกล้อง | 5–30 (เกมเดิมได้ถึง 15) เกิน 30 จะเห็นกรอบมืดกลางจอ เลยจำกัดไว้ |
-| ขนาด UI ทั้งหมด | 50–150% ย่อขยาย UI ทั้งเกมรวมหน้าต่างของ mod |
-| เสียงเพื่อน | ความดังของเสียงจากผู้เล่นคนอื่น คูณกับเสียงเอฟเฟคของเราอีกที (ค่าเริ่ม 50%) |
+| ระยะกล้อง (Camera distance) | 5–30 (the game goes up to 15) |
+| ขนาด UI ทั้งหมด (UI size) | 50–150%, scales the whole game UI including the mod's windows |
+| เสียงเพื่อน (Friends' sounds) | Volume of other players' sounds (default 50%) |
 
-**หน้าต่าง debug** (ติ๊กใน F8 หรือ `DebugMode` ใน config) เพิ่มเงิน เลเวล แต้ม เปลี่ยนอาชีพ เลื่อนขั้น และเลื่อนเวลา ไว้ใช้ตอนเทส
+**The Mods button** in the game's settings (the gear at the top right of the front page, under Quality) opens the settings of this mod and every other mod. Changes are saved right away.
 
-ไฟล์ config อยู่ที่ `BepInEx/config/com.santhaicoop.mod.cfg`
+All values are in `BepInEx/config/com.santhaicoop.mod.cfg`:
 
-| หมวด | ค่า | ความหมาย |
+| Section | Setting | Meaning |
 |---|---|---|
-| General | ToggleWindow | ปุ่มเปิดหน้าต่าง (F8) |
-| General | AutoHost | เปิดโลกเองตอนเริ่มเกม |
-| Host | SharedMoneyForNewWorlds / HousesNearForNewWorlds / WaterHoursForNewWorlds | ค่าเริ่มของหน้าสร้างโลก |
-| Host | HouseGap | ระยะห่างระหว่างบ้าน (บ้านใกล้กัน) |
-| Host | MaxPlayers / FriendsCanJoin / AllowCommands | จำนวนคน, ใครเข้าได้, อนุญาตคำสั่ง |
-| Display | UiScale / FriendSoundVolume | ขนาด UI, เสียงเพื่อน |
-| Debug | DebugMode / EchoTest | หน้าต่าง debug, ตัวก๊อปของเราไว้เทสคนเดียว |
+| General | ToggleWindow | Key for the status window (F8) |
+| General | AutoHost | Open a world when the game starts |
+| Host | HouseGap | Space between houses (houses close together) |
+| Host | FriendsCanJoin / AllowCommands | Who can join, allow commands |
+| Host | MaxPlayers and the settings ending in ForNewWorlds | Defaults for the create-world page (set them on that page; they don't show on the Mods page) |
+| Display | UiScale / FriendSoundVolume | UI size, friends' sounds |
+| Display | BlackScreenAfterLoad | Keep the screen black after a map loads until the map's shared things have arrived (when friends are in the world) |
+| Performance | QuietGameLogs | Don't write the game's info lines to the log (about 50 every frame). Warnings and errors are still written |
+| Performance | SharedScans | Game code that searches the whole map every frame (sprinklers, button pop-ups, quest arrow...) shares one search, 4 times a second |
+| Performance | FastGroundItems | Items on the ground cost less every frame, and items in a pile settle instead of shaking forever |
 
-![ปุ่ม Multiplayer](docs/multiplayer-button.jpg)
-![หน้า Multiplayer](docs/multiplayer-panel.jpg)
-![ตั้งค่าหน้าจอ](docs/display-settings.jpg)
+The three Performance settings are on by default. Turn one off to get the game's own behaviour back (it changes right away).
+
+Players don't need the same settings. In the Host section only the host's values are used (everyone gets the host's house spacing). Everything else only changes your own game.
+
+![Multiplayer button](docs/multiplayer-button.jpg)
+![Multiplayer page](docs/multiplayer-panel.jpg)
+![Display settings](docs/display-settings.jpg)
 
 ---
 
-## ข้อมูลเก็บไว้ที่ไหน
+## Other mods (the Mods folder)
 
-ทั้งหมดอยู่ใน `BepInEx\config\SanthaiCoop\` บนเครื่อง host
+- Put other BepInEx mods in the `Mods` folder next to `Santhai.exe` (not in `BepInEx\plugins`). One folder per mod, or a single .dll. See `Mods\HowToAddMods.txt`.
+- They load after the co-op mod, one at a time. If one breaks, the others still work.
+- The **Mods** button in the game's settings (gear, under Quality): tick a mod on or off (takes effect after a restart) and change each mod's settings.
+- Mods that change gameplay (items, monsters, maps) should be the same on every PC. Mods that only change looks can be on one PC only.
+- When you join a host who has mods you don't have, a **Mods ของ host** (Host's mods) window shows up. Tick the ones you want and press download to get them straight from the host. They work after a restart. Only download from hosts you trust: a mod is a program that runs inside your game.
 
-| ไฟล์ | เก็บอะไร |
+---
+
+## Where data is kept
+
+All of it is in `BepInEx\config\SanthaiCoop\` on the host's PC.
+
+| File | What it holds |
 |---|---|
-| `mp-worlds.txt` | รายชื่อโลก Multiplayer และค่าของแต่ละโลก |
-| `worlds\<โลก>\<SteamID>.es3` | ตัวละครของเพื่อนแต่ละคน |
-| `worlds\<โลก>\destroyed-objects.txt` | ต้นไม้ หิน ลัง ที่ถูกทำลายในทุกแผนที่ |
-| `worlds\<โลก>\chests.txt` | ของในหีบทุกใบ |
-| `worlds\<โลก>\ground-items.txt` | ของที่วางอยู่บนพื้น และเวลาที่ตก |
-| `worlds\<โลก>\crop-owners.txt` | ใครปลูกต้นไหน |
+| `mp-worlds.txt` | The Multiplayer worlds and each world's settings |
+| `worlds\<world>\<SteamID>.es3` | Each friend's character |
+| `worlds\<world>\destroyed-objects.txt` | Trees, rocks and crates broken in every map |
+| `worlds\<world>\chests.txt` | What is in every chest |
+| `worlds\<world>\ground-items.txt` | Items on the ground and when they were dropped |
+| `worlds\<world>\troughs.txt` | Feed level of each map's trough |
+| `worlds\<world>\crop-owners.txt` | Who planted which crop |
+| `worlds\<world>\pet-bonds.txt` | Dog bonds kept for owners who aren't in the game |
 
-host เซฟไฟล์พวกนี้ตอนเซฟเกม ทุก 60 วินาที และตอนปิดเกม
-
----
-
-## เจอปัญหา
-
-- log อยู่ที่ `<โฟลเดอร์เกม>/BepInEx/LogOutput.log` ถ้าแจ้งปัญหา ขอ log ของทุกเครื่องที่เล่นอยู่ตอนนั้น
-- ถ้ากดปุ่มรัวๆ แล้วตัวละครไม่ขยับ หรือกด **Ctrl+Shift+D** mod จะเขียนสถานะลง log ว่าอะไรล็อกการควบคุมอยู่
-- ถ้าเกมค้างเกิน 10 วินาที log จะบอกว่าค้างที่แผนที่ไหน และส่วนไหนของ mod ทำงานอยู่
-
-สิ่งที่ยังไม่ได้ทำ ดูหัวข้อ "ยังเหลือ" ด้านล่าง
+The host saves these when the game saves, every 60 seconds, and when the game closes.
 
 ---
 
-## ทำไปถึงไหนแล้ว
+## Problems
 
-mod ยังไม่เสร็จ ทำมาเป็นขั้นๆ ตามนี้ (รายละเอียดเต็มของแต่ละเวอร์ชันอยู่ใน [docs/CHANGELOG.md](docs/CHANGELOG.md))
+- The log is `<game folder>/BepInEx/LogOutput.log`. When reporting a problem, send the logs from every PC that was playing at the time. (The file starts over each time the game starts, so copy it before starting the game again.)
+- If your character won't move, press **Ctrl+Shift+D**. The mod writes to the log what is locking the controls.
+- If the game freezes for more than 10 seconds, the log says which map and which part of the mod was running.
 
-### ขั้นที่ 1: ต่อกันได้ เห็นกัน (0.1 – 0.5)
-- ช่วงแรก: สร้าง Steam lobby เชิญเพื่อน ต่อกันผ่าน Steam relay เห็นตัวละครกัน (ตำแหน่ง ท่า หน้าตา ของที่ใส่) ชื่อบนหัว หน้าต่าง F8
-- ต่อมา: แชตในเกม บับเบิลบนหัว คำสั่ง `/tp`
-- 0.5.1: ขยายระยะกล้องถึง 30 และย่อขยาย UI ทั้งเกมในหน้าตั้งค่า
-- 0.5.2: เห็นกันเฉพาะตอนอยู่โลกของ host โลกตัวเองของเพื่อนไม่ถูกเห็น
-- 0.5.3: ปุ่ม Multiplayer ในหน้าแรกของเกม
-
-### ขั้นที่ 2: เล่นโลกเดียวกัน (0.6 – 0.10)
-- 0.6.1: ตีมอนด้วยกัน (host คุม) EXP แบ่งเท่ากัน ของบนพื้นใช้ร่วมกัน เวลาและฝนตาม host
-- ระหว่าง 0.6 – 0.10: มอนตีได้ทุกคนผ่านตัวแทนล่องหน คนเข้าแผนที่ก่อนคุมแผนที่ ส่งต่อการคุมเมื่อคนคุมออก ท่าแขนและอาวุธตรงกัน
-- 0.10: โลก Multiplayer แยกจากโลกปกติ ตัวละครของเพื่อนเก็บที่ host กลับมาจุดเดิม เงินร่วม จำต้นไม้หินลังที่ถูกทำลายทุกแผนที่
-
-### ขั้นที่ 3: ของในโลก ชาวบ้าน ฟาร์ม (0.11 – 0.12)
-- 0.11: ของที่วาง หีบแบบเรียลไทม์ ของบนพื้นจำทุกแผนที่ ชาวบ้านเดินตามกัน คุยแล้วหยุดยืน
-- 0.11.5: เข้าด้วยโค้ด XXX-XXX-XXX
-- 0.11.6: ฟาร์มพื้นฐาน (ขุด ปลูก รดน้ำ) สัตว์ในแผนที่เดินตามคนคุม
-- 0.11.8 – 0.11.9: มอนที่เครื่องเราไม่มีสร้างจากต้นแบบของเกม กล่องบัฟ "?" ใช้ร่วมกัน
-- 0.12.0 – 0.12.4: หน้าตามอนและชาวบ้านตรงกัน แก้ตัวล่องหน หันหน้าถูกทาง ซากมอนใช้ร่วมกัน
-- 0.12.5 – 0.12.7: เอฟเฟคตีมอน เลเวลอัพ เส้นฟันอาวุธ กระสุน เวท และสกิลขึ้นทุกจอ
-
-### ขั้นที่ 4: นาฬิกาเดียว บ้านของทุกคน (0.13 – 0.16)
-- 0.13: นาฬิกาเดียวกันทั้งโลก (นอน ตาย เดินทาง ไม่ข้ามเวลาแยกคน)
-- 0.14: หน้าสร้างโลก (เงินร่วม บ้านใกล้/ไกล จำนวนคน) หน้าต่าง debug กล่องตั้งค่าโลกในหน้าเลือกตัวละคร
-- 0.15: บ้านของทุกคนในลานเดียว (บ้านใกล้กัน) วาร์ประหว่างลาน (บ้านไกลกัน) ป้ายชื่อ ไฟหน้าต่าง วงวาร์ป
-- 0.16: บ้านแต่ละคนอัปเกรดแยกกัน เพื่อนเข้าแผนที่ด้วยเวลาของ host ตั้งแต่เริ่มโหลด
-
-### ขั้นที่ 5: การกระทำ ฟาร์ม การนอน (0.17 – 0.18)
-- 0.17.0 – 0.17.1: เอฟเฟคจากการกระทำของผู้เล่น (ขุด รดน้ำ สร้าง เก็บของ) ทุกคนเห็น
-- 0.17.2 – 0.17.4: ต้นไม้โตบนเครื่องเดียว และโตตามความเร็วของคนปลูก หลุมดินไม่หายผิดเวลา
-- 0.17.5 – 0.17.9: นอนพร้อมกัน ท่านอน เตียงไม่ว่าง ตายแล้วเกิดที่บ้านที่นอนล่าสุด
-- 0.17.10: แก้หญ้าหินกลับมาเมื่อเพื่อนต่อเข้ามาก่อน host
-- 0.18.0: ของที่เก็บด้วยมือหายและงอกพร้อมกันทุกแผนที่
-- 0.18.1 – 0.18.3: ท่อนไม้ที่ล้มตกตามฟิสิกส์ของคนตัด ซากบอสแบ่งกัน บอสดรอปเพิ่มให้คนอื่น ตั้งค่าเสียงเพื่อน
-- 0.18.4 – 0.18.5: มอนไม่สั่น หน้า lobby มีรูปโปรไฟล์ Steam ปุ่มเริ่มเกมโผล่เมื่อ host เข้าโลก
-- 0.18.6 – 0.18.7: สกิลฟาร์ม (ปุ๋ยวิเศษ นายหัว ปักตะไคร้ เจ้าแห่งผืนดิน) พอร์ทัลไปไร่เพื่อน หยดน้ำอัปเดตทันที
-- 0.18.8 – 0.18.9: ตัวจับเกมค้าง และบันทึกสถานะตอนควบคุมไม่ได้
-
-### ขั้นที่ 6: สกิลและตัวช่วย (0.19 – 0.20)
-- 0.19.0 – 0.19.1: ของบนพื้นหายใน 3 วันเกม ตัวเลือก "ดินชื้นนานสุด" ตอนสร้างโลก
-- 0.19.2 – 0.19.3: ตัวช่วยที่สกิลเรียกออกมาเห็นทุกจอ หน้าตาและท่าทางตรงกัน
-- 0.20.0: ส่งของจากสกิลแบบสด 60 ครั้งต่อวินาที (ตำแหน่ง ท่า แสง อนุภาค ชิ้นที่เปิดปิด) รถเข็นแข็งและดันได้
-- 0.20.1: มอนไล่ตีตัวช่วยของทุกคน ย้ายมวลใช้ได้กับมอนของคนคุม ซากไม่ซ้ำ เลขดาเมจไม่เกิน
-- 0.20.2: จับของจากสกิลตอนถูกสร้าง เส้นเชือก ลำแสง ของบนพื้นตรงกับรายการของ host
-- 0.20.3: ดาวตก บั้งไฟ ซากมอนที่กระเด็นและลูกธนูตกที่เดียวกัน ทหารยามไม่สั่น เครื่องหมายเควสไม่ส่งข้ามเครื่อง
-- 0.20.4: ล้อรถเข็นหมุนตาม เลือกรูปถูกสีเมื่อชื่อรูปซ้ำ
-
-### ยังเหลือ
-
-ระบบใหญ่ที่ยังไม่ได้ทำ ตอนนี้แต่ละเครื่องยังเป็นของใครของมัน:
-
-- **เควส** ทั้งเควสหลักและเควสชาวบ้าน ยังไม่ผูกกัน ทำเควสบนเครื่องใครก็นับแค่เครื่องนั้น
-- **การแต่งงาน** และความสัมพันธ์กับชาวบ้าน
-- **สัตว์ในฟาร์ม** (ฟาร์มหมู ฟาร์มไก่ การเลี้ยง ให้อาหาร เก็บผลผลิต) และสกิลเลี้ยงสัตว์ที่ยังใช้ค่าของคนบนเครื่องนั้น
-- **ระบบสัตว์เลี้ยง** ที่เดินตามผู้เล่น คนอื่นยังไม่เห็นหรือเห็นไม่ตรง
-- **NPC ที่เดินตามผู้เล่น** (คนที่จ้างหรือพาเดินด้วย)
-
-ส่วนที่ยังไม่ครบในสิ่งที่ทำไปแล้ว:
-- ลำกล้องป้อมปืนไม่หมุนตามเป้าบนจอคนอื่น
-- บอลลูนที่โผล่ในแผนที่ปลายทางหลังวาร์ปด้วยบอลลูน ขึ้นแค่จอคนใช้
-- ลูกธนูที่มอนยิง ยังไม่ส่งตำแหน่งจริง
-- สกิลซ่อนตัว: มอนบนเครื่องอื่นอาจยังไล่ตี
-- สตั้น ผลัก กำแพงน้ำแข็ง: น่าจะเกิดแค่บนเครื่องคนใช้
-- ไปให้สุดขอบฟ้าวาร์ปแค่คนใช้ (เหมือนเกม)
+What changed in each version and what's left to do: [docs/DEVLOG.th.md](docs/DEVLOG.th.md) (Thai).
 
 ---
 
-## สำหรับคนแก้โค้ด
+## Uninstall
+
+Delete `BepInEx/plugins/SanthaiCoop`, or delete `winhttp.dll` from the game folder to turn off BepInEx entirely, or have Steam check the game files (Properties → Installed Files → Verify integrity of game files).
+
+---
+
+## For developers
 
 ### Build
 
@@ -298,36 +292,46 @@ mod ยังไม่เสร็จ ทำมาเป็นขั้นๆ �
 dotnet build -c Release
 ```
 
-build แล้วจะคัดลอก dll ไปโฟลเดอร์เกมให้ (ค่าเริ่ม `D:\SteamLibrary\steamapps\common\Santhai` เปลี่ยนได้ด้วย `-p:GameDir=...` ไม่ให้คัดลอกใช้ `-p:Deploy=false`) ต้องปิดเกมก่อน ไม่งั้นไฟล์ถูกล็อก
+The build copies the dll into the game folder (default `D:\SteamLibrary\steamapps\common\Santhai`; change it with `-p:GameDir=...`, or skip copying with `-p:Deploy=false`). Close the game first, or the file is locked.
 
-ทำ zip สำหรับแจก: คัดลอกโฟลเดอร์ใน `dist/` เวอร์ชันก่อนหน้า ใส่ dll ใหม่ แล้วใช้ `python tools/make-zip.py <โฟลเดอร์> <ไฟล์.zip>` (ใช้ตัวนี้แทน Compress-Archive เพราะ path ใน zip ต้องเป็น `/`)
+To make a release zip: copy the previous version's folder in `dist/`, put in the new dll and the files from `package/`, then run `python tools/make-zip.py <folder> <file.zip>` (use this instead of Compress-Archive, because paths in the zip must use `/`).
 
-เปลี่ยนรูปแบบข้อความที่ส่งระหว่างเครื่องเมื่อไหร่ ต้องเพิ่ม `ProtocolVersion` ใน `src/Plugin.cs` ด้วย
+If you change the format of any message sent between PCs, raise `ProtocolVersion` in `src/Plugin.cs`.
 
-### โครงสร้าง
+### Layout
 
-| ไฟล์ | ทำอะไร |
+| File | What it does |
 |---|---|
-| `Plugin.cs` | จุดเริ่มของ mod, config, ลง Harmony patch ทีละกลุ่ม (กลุ่มไหนพังกลุ่มอื่นยังทำงาน) |
-| `CoopSession.cs`, `SteamTransport.cs`, `Protocol.cs` | Steam lobby, ส่ง/รับข้อความ, ชนิดข้อความทั้งหมด |
-| `CoopFlow.cs`, `MpWorlds.cs` | ขั้นตอนเข้าโลก, โลก Multiplayer, ตัวละครของเพื่อนที่เก็บบน host |
-| `MultiplayerMenu.cs`, `MainMenuPatch.cs`, `CoopUI.cs` | ปุ่มและหน้า Multiplayer, หน้าต่าง F8 |
-| `PlayerSync.cs`, `RemoteAvatar.cs`, `PlayerProxies.cs` | ตัวละครของผู้เล่นคนอื่น, ตัวแทนให้มอนเล็ง |
-| `MonsterSync.cs`, `NpcPose.cs`, `LookSync.cs`, `GameTemplates.cs` | มอนสเตอร์ร่วมกัน, ท่าและหน้าตาของมอน/ชาวบ้าน |
-| `VillagerSync.cs` | ชาวบ้าน |
-| `WorldSync.cs` | เวลาและฝน |
-| `WorldObjectSync.cs` | ต้นไม้ หิน ลัง, ท่อนที่ล้ม, ซากมอนที่กระเด็น |
-| `PlacedSync.cs`, `ChestSync.cs`, `GroundItemSync.cs`, `PickSync.cs` | ของที่วาง, หีบ, ของบนพื้น, ของที่เก็บด้วยมือ |
-| `CropOwners.cs`, `CropWater.cs`, `FarmSkills.cs` | ฟาร์ม: คนปลูก, ความชื้น, สกิลฟาร์ม |
-| `HomeMaps.cs`, `HouseYard.cs`, `HouseLevels.cs` | บ้านของแต่ละคน, ลานบ้าน, วาร์ป, ไร่ส่วนตัว |
-| `SleepSync.cs` | นอน, ตายแล้วเกิด |
-| `EffectSync.cs`, `FxSync.cs`, `LiveSync.cs` | เอฟเฟค เสียง ตัวเลข, ของจากสกิลและตัวช่วยแบบสด |
-| `CorpseSync.cs`, `BuffBoxSync.cs`, `MoneySync.cs` | ซากมอน, กล่องบัฟ, เงินร่วม |
-| `CoopChat.cs` | แชตและคำสั่ง |
-| `DisplaySettings.cs`, `DebugPanel.cs`, `Watchdog.cs` | ตั้งค่าหน้าจอ/เสียง, หน้าต่าง debug, ตัวจับเกมค้าง |
+| `Plugin.cs` | Mod entry point, config, Harmony patches in groups (if one group fails, the rest still work) |
+| `CoopSession.cs`, `SteamTransport.cs`, `Protocol.cs` | Steam lobby, sending/receiving, all message types |
+| `CoopFlow.cs`, `MpWorlds.cs`, `LoadCover.cs` | Joining a world, Multiplayer worlds, friends' characters kept on the host, black screen after a map load |
+| `MultiplayerMenu.cs`, `MainMenuPatch.cs`, `CoopUI.cs` | Front page buttons and credit line, Multiplayer page, F8 window |
+| `ModManager.cs`, `ModSync.cs`, `GameSkin.cs` | The Mods folder and Mods page, downloading mods from the host, the game's own pictures used to draw windows |
+| `PlayerSync.cs`, `RemoteAvatar.cs`, `PlayerProxies.cs` | Other players' characters, stand-ins for monsters to aim at |
+| `MonsterSync.cs`, `CombatSync.cs`, `NpcPose.cs`, `LookSync.cs`, `GameTemplates.cs`, `PrefabCache.cs` | Shared monsters, actions on monsters run by another PC, monster/villager poses and looks |
+| `VillagerSync.cs` | Villagers |
+| `WorldSync.cs`, `WorldEvents.cs` | Time and rain, things in maps that show by each player's story progress |
+| `WorldObjectSync.cs` | Trees, rocks, crates, falling logs, flying monster bodies |
+| `PlacedSync.cs`, `ChestSync.cs`, `GroundItemSync.cs`, `PickSync.cs` | Placed things, chests, items on the ground, things picked by hand |
+| `CropOwners.cs`, `CropWater.cs`, `FarmSkills.cs`, `PlowHoles.cs` | Farming: who planted, soil water, farming skills, ploughing |
+| `AnimalSync.cs`, `FarmBuildings.cs`, `SaddleSteer.cs` | Farm animals, pens, riding the buffalo |
+| `StaySync.cs`, `PetCare.cs`, `QuestPeople.cs`, `DropRules.cs` | Pets and followers, playing with others' dogs, per-player NPCs, why a follower can't be left somewhere |
+| `Marriage.cs`, `SpouseShare.cs` | Marriage, one-spouse-each-in-the-world mode |
+| `HomeMaps.cs`, `HouseYard.cs`, `HouseLevels.cs` | Each player's house, yards, warps, private fields |
+| `SleepSync.cs` | Sleeping, dying and coming back |
+| `EffectSync.cs`, `FxSync.cs`, `LiveSync.cs`, `IceWallSync.cs`, `DockBoats.cs` | Effects, sounds, numbers, live skill objects and helpers, ice wall, raft and boat |
+| `CorpseSync.cs`, `BuffBoxSync.cs`, `MoneySync.cs` | Monster carcasses, buff boxes, shared money |
+| `BossGate.cs`, `BoxingRings.cs` | Story bosses: waiting at the door, going in together, kill credit for everyone; boxing rings |
+| `CoopChat.cs` | Chat and commands |
+| `GamePerf.cs`, `Perf.cs`, `MapRenderFix.cs` | Making the game lighter, timing each part of the mod, fixing maps drawn pink |
+| `DisplaySettings.cs`, `DebugPanel.cs`, `Watchdog.cs`, `QuestDump.cs` | Display/sound settings, debug window (hidden; see `CoopChat.cs` for how to show it), freeze watchdog, quest list dump |
 
-ประวัติการแก้แต่ละเวอร์ชันก่อนหน้านี้อยู่ที่ [docs/CHANGELOG.md](docs/CHANGELOG.md) แผนเดิมของโลก Multiplayer อยู่ที่ [docs/multiplayer-worlds-plan.md](docs/multiplayer-worlds-plan.md)
+Dev log (Thai): [docs/DEVLOG.th.md](docs/DEVLOG.th.md). Older history: [docs/CHANGELOG.md](docs/CHANGELOG.md). The game's quest list: [docs/quests.md](docs/quests.md).
 
-### ถอนการติดตั้ง
+---
 
-ลบ `BepInEx/plugins/SanthaiCoop` ออก หรือลบ `winhttp.dll` ในโฟลเดอร์เกมเพื่อปิด BepInEx ทั้งหมด หรือให้ Steam ตรวจไฟล์เกม (Properties → Installed Files → Verify integrity)
+## Credits
+
+- **Santhai Co-op** by Khaichiaro
+- **Santhai**, a game by Hardworker Studio (Rachan Neamprasert)
+- [BepInEx](https://github.com/BepInEx/BepInEx) (LGPL-2.1) and [HarmonyX](https://github.com/BepInEx/HarmonyX) (MIT)
