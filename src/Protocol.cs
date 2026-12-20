@@ -150,6 +150,37 @@ namespace SanthaiCoop
         HostEvents = 90,
         /// <summary>Player-owned, reliable: byte flags of the dock skills we have (1 = Rafter's raft, 2 = Captain's boat).</summary>
         DockSkills = 91,
+        /// <summary>Player-owned, reliable: done to someone's farm animal (target owner, uid, act: 1 collected, 2 healed).</summary>
+        AnimalAct = 92,
+        /// <summary>Player-owned, reliable, for the host: a feeding trough changed here (key, change, max).</summary>
+        TroughDelta = 93,
+        /// <summary>Player-owned, reliable, for the host: the map's owner's trough level to start from (key, level, max).</summary>
+        TroughSeed = 94,
+        /// <summary>Host-owned, reliable: trough levels (count, then key, level, max).</summary>
+        TroughLevel = 95,
+        /// <summary>A farm animal handed from one player's list to another's (give to the host / take / answers).</summary>
+        AnimalHand = 96,
+        /// <summary>Player-owned, reliable: upgraded pens (count, then building keys); to the host from whoever upgraded, from the host the world's list.</summary>
+        FarmUpgrades = 97,
+        /// <summary>Player-owned, reliable: the pen we are in ("scene#building key", or empty).</summary>
+        PenHere = 98,
+        /// <summary>Player-owned, reliable: one-of-a-kind bosses (ushort, bit per boss) we beat already, ones we are ready for, and fights we joined.</summary>
+        BossProgress = 99,
+        /// <summary>Player-owned, reliable: we go into a boss map; the listed players who still need the boss come too (scene, time, key, ids).</summary>
+        BossWarp = 100,
+        /// <summary>Player-owned, reliable, from a boss map's controller: the boss died (scene, key); those there who still needed it get the kill.</summary>
+        BossDown = 101,
+        /// <summary>A hit on a one-of-a-kind target that every machine has on its own: scene, key, health lost, health after.</summary>
+        BossHit = 102,
+        Wedding = 103,
+        /// <summary>Player-owned, reliable: who has Chef J / Chin now and who married it (one each in the world): key, holder, spouse, seq.</summary>
+        SpouseState = 104,
+        /// <summary>Host -> one client, reliable, on joining: the host's Mods-folder mods (name, single dll?, plugins, size, hash of the dlls, file count).</summary>
+        ModList = 105,
+        /// <summary>Client -> host, reliable: send me these mods (names).</summary>
+        ModAsk = 106,
+        /// <summary>Host -> one client, reliable, chunked: a piece of one file of a mod (name, file n of m, path in the mod, total, offset, bytes).</summary>
+        ModFile = 107,
     }
 
     internal static class Protocol
@@ -201,7 +232,11 @@ namespace SanthaiCoop
             type == MsgType.PickState || type == MsgType.PickFull || type == MsgType.MonsterAct || type == MsgType.ObjFall ||
             type == MsgType.RainCall || type == MsgType.FertGive || type == MsgType.SummonState || type == MsgType.SummonLook || type == MsgType.LivePush ||
             type == MsgType.LiveGone || type == MsgType.MonsterWarp || type == MsgType.LiveHit || type == MsgType.ItemList ||
-            type == MsgType.PlayerHide || type == MsgType.MonsterStun || type == MsgType.BalloonHere || type == MsgType.StayList || type == MsgType.NpcTake || type == MsgType.HostEvents || type == MsgType.DockSkills;
+            type == MsgType.PlayerHide || type == MsgType.MonsterStun || type == MsgType.BalloonHere || type == MsgType.StayList || type == MsgType.NpcTake || type == MsgType.HostEvents || type == MsgType.DockSkills ||
+                   type == MsgType.AnimalAct || type == MsgType.TroughDelta || type == MsgType.TroughSeed || type == MsgType.TroughLevel || type == MsgType.AnimalHand ||
+                   type == MsgType.FarmUpgrades || type == MsgType.PenHere ||
+                   type == MsgType.BossProgress || type == MsgType.BossWarp || type == MsgType.BossDown || type == MsgType.BossHit ||
+                   type == MsgType.Wedding || type == MsgType.SpouseState;
 
         public static bool IsReliable(MsgType type) =>
             type != MsgType.PlayerState && type != MsgType.MonsterState && type != MsgType.VillagerState && type != MsgType.BuffBoxes && type != MsgType.ItemMove && type != MsgType.EffectMove && type != MsgType.EffectSound && type != MsgType.ObjFall && type != MsgType.SummonState;

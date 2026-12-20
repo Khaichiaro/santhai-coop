@@ -45,6 +45,87 @@ namespace SanthaiCoop
         /// <summary>Copies of someone else's item in flight: where its owner's physics has it now.</summary>
         private static readonly Dictionary<string, (Vector3 pos, float rot, bool rest)> _flight = new Dictionary<string, (Vector3, float, bool)>();
 
+        // ------------------------------------------------------------------ every item here, without looking for them
+        //
+        // Looking through the whole map for items (FindObjectsOfType) every time one arrived, and 7x a second for
+        // walking over them, cost little with a few items and froze the game with thousands (2000 arriving = 2000
+        // look-ups over 2000 items). The game creating an item puts it on this list now; a destroyed one drops off.
+
+        private static readonly List<ItemDrop> _live = new List<ItemDrop>();
+        private static int _liveFrame = -1, _liveScene = -1;
+
+        /// <summary>The items in this map (no destroyed ones). Don't hold on to it across frames.</summary>
+        internal static List<ItemDrop> Live
+        {
+            get
+            {
+                if (_liveFrame == Time.frameCount) return _live;
+                _liveFrame = Time.frameCount;
+                int scene = SceneManager.GetActiveScene().handle;
+                if (scene != _liveScene)
+                {
+                    // a new map: start from what is really there (once)
+                    _liveScene = scene;
+                    _live.Clear(); _byUid.Clear();
+                    _live.AddRange(Object.FindObjectsOfType<ItemDrop>());
+                    return _live;
+                }
+                int w = 0;
+                for (int i = 0; i < _live.Count; i++) { var d = _live[i]; if (d != null) _live[w++] = d; }
+                if (w < _live.Count) _live.RemoveRange(w, _live.Count - w);
+                return _live;
+            }
+        }
+
+        internal static int LiveCount => Live.Count;
+
+        private static readonly Dictionary<string, ItemDrop> _byUid = new Dictionary<string, ItemDrop>();
+        private static int _indexFrame = -1;
+
+        private static void Index(ItemDrop d)
+        {
+            if (d != null && !string.IsNullOrEmpty(d.ItemUID)) _byUid[d.ItemUID] = d;
+        }
+
+        private static void Reindex()
+        {
+            _indexFrame = Time.frameCount;
+            _byUid.Clear();
+            var live = Live;
+            for (int i = 0; i < live.Count; i++) Index(live[i]);
+        }
+
+        // Copies of other people's items waiting to be made: a few milliseconds' worth a frame (making 2000 items in
+        // one frame stopped the game for seconds when walking into a map full of them).
+        private static readonly Queue<string> _pendingOrder = new Queue<string>();
+        private static readonly Dictionary<string, (Rec rec, float life)> _pending = new Dictionary<string, (Rec, float)>();
+        private static int _pendingScene = -1;
+
+        private static void QueueSpawn(string uid, Rec rec, float life = -1f)
+        {
+            if (string.IsNullOrEmpty(uid)) return;
+            int scene = SceneManager.GetActiveScene().handle;
+            if (scene != _pendingScene) { _pendingScene = scene; _pending.Clear(); _pendingOrder.Clear(); }
+            if (!_pending.ContainsKey(uid)) _pendingOrder.Enqueue(uid);
+            _pending[uid] = (rec, life);
+        }
+
+        private static void SpawnPending()
+        {
+            if (_pendingOrder.Count == 0) return;
+            if (SceneManager.GetActiveScene().handle != _pendingScene) { _pending.Clear(); _pendingOrder.Clear(); return; }
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp(), budget = System.Diagnostics.Stopwatch.Frequency * 3 / 1000;
+            int n = 0;
+            while (_pendingOrder.Count > 0)
+            {
+                string uid = _pendingOrder.Dequeue();
+                if (!_pending.TryGetValue(uid, out var p)) continue; // picked up meanwhile
+                _pending.Remove(uid);
+                SpawnCopy(uid, p.rec, p.life);
+                if (++n >= 5 && System.Diagnostics.Stopwatch.GetTimestamp() - t0 > budget) break;
+            }
+        }
+
         private static CoopSession S => CoopSession.Instance;
         private static bool Active => CoopFlow.InSharedWorld && S != null && S.Peers.Count > 0;
         private static bool IsHost => S != null && S.IsHost;
@@ -122,9 +203,13 @@ namespace SanthaiCoop
                     for (int i = 0; i < n; i++) keep.Add(r.ReadString());
                     if (!CoopFlow.InSharedWorld || scene != SceneName) return;
                     int gone = 0;
-                    foreach (var d in Object.FindObjectsOfType<ItemDrop>())
+                    var flying = new HashSet<ItemDrop>(_toAnnounce);
+                    foreach (var x in _settling) flying.Add(x.d);
+                    var live = Live;
+                    for (int i = 0; i < live.Count; i++)
                     {
-                        if (d == null || string.IsNullOrEmpty(d.ItemUID) || keep.Contains(d.ItemUID) || _settling.Exists(x => x.d == d) || _toAnnounce.Contains(d)) continue;
+                        var d = live[i];
+                        if (d == null || string.IsNullOrEmpty(d.ItemUID) || keep.Contains(d.ItemUID) || flying.Contains(d)) continue;
                         d.IsPickAble = false; Object.Destroy(d.gameObject); gone++;
                     }
                     Plugin.Log.LogInfo($"Ground items in {scene}: {n} from the host" + (gone > 0 ? $", {gone} only we had removed." : "."));
@@ -137,7 +222,11 @@ namespace SanthaiCoop
                     float rot = r.ReadSingle();
                     bool rest = (MsgType)data[0] == MsgType.ItemRest;
                     if (IsHost && _maps.TryGetValue(scene, out var m) && m.TryGetValue(uid, out var rr)) { rr.X = pos.x; rr.Y = pos.y; if (rest) _dirty = true; }
-                    if (CoopFlow.InSharedWorld && scene == SceneName) _flight[uid] = (pos, rot, rest);
+                    if (CoopFlow.InSharedWorld && scene == SceneName)
+                    {
+                        if (_pending.TryGetValue(uid, out var wait)) { wait.rec.X = pos.x; wait.rec.Y = pos.y; } // not made yet: made where it is now
+                        else { _flight[uid] = (pos, rot, rest); _flightAt[uid] = Time.unscaledTime; }
+                    }
                     return;
                 }
                 if ((MsgType)data[0] == MsgType.ItemTaken)
@@ -150,7 +239,7 @@ namespace SanthaiCoop
                 rec.Addition = r.ReadString(); rec.Upgraded = r.ReadString(); rec.Gem = r.ReadString(); rec.Extra = r.ReadSingle();
                 rec.Left = rec.Life > 0f ? rec.Life : 60f;
                 if (IsHost) Remember(scene, uid, rec);
-                if (CoopFlow.InSharedWorld && scene == SceneName && !Santhai.IsLoadingScene) SpawnCopy(uid, rec);
+                if (CoopFlow.InSharedWorld && scene == SceneName && !Santhai.IsLoadingScene) QueueSpawn(uid, rec);
             }
             catch (System.Exception e) { Plugin.Log.LogWarning($"Bad ground-item message: {e.Message}"); }
         }
@@ -174,6 +263,7 @@ namespace SanthaiCoop
             copy.ItemUID = uid;
             copy.GemData = rec.Gem;
             copy.Droping = false;
+            Index(copy);
             Pin(copy, pos);
         }
 
@@ -223,14 +313,24 @@ namespace SanthaiCoop
         }
 
         /// <summary>Copies follow their owner's flight (smoothed), then sit exactly where it landed.</summary>
+        private static readonly Dictionary<string, float> _flightAt = new Dictionary<string, float>();
+
         private static void MoveCopies()
         {
             if (_flight.Count == 0) return;
+            float now = Time.unscaledTime;
             float k = 1f - Mathf.Exp(-20f * Time.deltaTime);
             List<string> done = null;
-            foreach (var d in Object.FindObjectsOfType<ItemDrop>())
+            foreach (var kv in _flight)
             {
-                if (d == null || string.IsNullOrEmpty(d.ItemUID) || !_flight.TryGetValue(d.ItemUID, out var f)) continue;
+                var f = kv.Value;
+                var d = Find(kv.Key);
+                if (d == null)
+                {
+                    // not here (picked up, another map): forget it after a while
+                    if (!_flightAt.TryGetValue(kv.Key, out float heard) || now - heard > 3f) (done ??= new List<string>()).Add(kv.Key);
+                    continue;
+                }
                 var at = d.transform.position;
                 var to = new Vector3(f.pos.x, f.pos.y, at.z);
                 var p = f.rest || Vector2.Distance(at, to) > 4f ? to : Vector3.Lerp(at, to, k);
@@ -240,23 +340,44 @@ namespace SanthaiCoop
                 if (rb != null) { rb.position = p; rb.velocity = Vector2.zero; }
                 if (f.rest) (done ??= new List<string>()).Add(d.ItemUID);
             }
-            if (done != null) foreach (var u in done) _flight.Remove(u);
-            if (_flight.Count > 200) _flight.Clear();
+            if (done != null) foreach (var u in done) { _flight.Remove(u); _flightAt.Remove(u); }
+            if (_flight.Count > 200) { _flight.Clear(); _flightAt.Clear(); }
         }
 
+        /// <summary>The item with this id here (looked up by id; the list is rebuilt at most once a frame).</summary>
         private static ItemDrop Find(string uid)
         {
-            foreach (var d in Object.FindObjectsOfType<ItemDrop>())
-                if (d.ItemUID == uid) return d;
-            return null;
+            if (string.IsNullOrEmpty(uid)) return null;
+            if (_byUid.TryGetValue(uid, out var d) && d != null && d.ItemUID == uid) return d;
+            if (_indexFrame == Time.frameCount) return null;
+            Reindex();
+            return _byUid.TryGetValue(uid, out d) && d != null && d.ItemUID == uid ? d : null;
         }
 
         private static void RemoveLocal(string uid)
         {
+            _pending.Remove(uid);
             var d = Find(uid);
             if (d == null) return;
             d.IsPickAble = false;
             Object.Destroy(d.gameObject);
+        }
+
+        /// <summary>Debug: every item lying in this map goes, for everyone (as if picked up).</summary>
+        internal static string DebugClear()
+        {
+            var live = new List<ItemDrop>(Live);
+            int n = 0;
+            foreach (var d in live)
+            {
+                if (d == null) continue;
+                AnnouncePickup(d);
+                d.IsPickAble = false;
+                Object.Destroy(d.gameObject);
+                n++;
+            }
+            _pending.Clear(); _pendingOrder.Clear();
+            return $"ลบของบนพื้น {n} ชิ้นในแมพนี้ (คนอื่นในแมพนี้หายด้วย)";
         }
 
         /// <summary>Host: a friend walked into a map; send what lies there.</summary>
@@ -326,9 +447,13 @@ namespace SanthaiCoop
         private static void RefreshFromLive()
         {
             if (!_maps.TryGetValue(SceneName, out var map)) return;
-            foreach (var d in Object.FindObjectsOfType<ItemDrop>())
+            var live = Live;
+            for (int i = 0; i < live.Count; i++)
+            {
+                var d = live[i];
                 if (d != null && !string.IsNullOrEmpty(d.ItemUID) && map.TryGetValue(d.ItemUID, out var rec))
                 { rec.X = d.transform.position.x; rec.Y = d.transform.position.y; }
+            }
         }
 
         // ------------------------------------------------------------------ tick
@@ -339,6 +464,7 @@ namespace SanthaiCoop
         private static readonly Dictionary<ItemDrop, float> _firstSeen = new Dictionary<ItemDrop, float>();
         private static readonly HashSet<ItemDrop> _waitStepAway = new HashSet<ItemDrop>();
         private static readonly Dictionary<ItemDrop, float> _retryAt = new Dictionary<ItemDrop, float>();
+        private static float _nextSeenSweep;
 
         private static float _nextAge;
         private static readonly List<(ulong, float)> _who = new List<(ulong, float)>();
@@ -412,20 +538,27 @@ namespace SanthaiCoop
                 var list = new List<ItemDrop>(_toAnnounce);
                 _toAnnounce.Clear();
                 // Several pieces dropped at once can share one id (the game copies the stack's id): give each its own.
+                var mine = new HashSet<ItemDrop>(list);
                 var taken = new Dictionary<string, ItemDrop>();
-                foreach (var d in Object.FindObjectsOfType<ItemDrop>())
-                    if (d != null && !string.IsNullOrEmpty(d.ItemUID) && !list.Contains(d)) taken[d.ItemUID] = d;
+                var live = Live;
+                for (int i = 0; i < live.Count; i++)
+                {
+                    var d = live[i];
+                    if (d != null && !string.IsNullOrEmpty(d.ItemUID) && !mine.Contains(d)) taken[d.ItemUID] = d;
+                }
                 foreach (var d in list)
                 {
                     if (d == null) continue;
                     if (string.IsNullOrEmpty(d.ItemUID) || taken.ContainsKey(d.ItemUID))
                         d.ItemUID = Santhai.GetUniqueID() + "-" + Random.Range(0, 1 << 30).ToString("X");
                     taken[d.ItemUID] = d;
+                    Index(d);
                     Announce(d);
                     _settling.Add((d, Time.unscaledTime));
                 }
             }
             StreamFlights();
+            if (CoopFlow.InSharedWorld && !Santhai.IsLoadingScene) SpawnPending();
             MoveCopies();
             if (!CoopFlow.InSharedWorld || Santhai.IsLoadingScene) { _sceneHandle = -1; return; }
 
@@ -447,7 +580,7 @@ namespace SanthaiCoop
                 if (!_maps.TryGetValue(SceneName, out var map)) return;
                 Prune(map);
                 foreach (var kv in new List<KeyValuePair<string, Rec>>(map))
-                    SpawnCopy(kv.Key, kv.Value, Mathf.Max(10f, kv.Value.Left));
+                    QueueSpawn(kv.Key, kv.Value, Mathf.Max(10f, kv.Value.Left));
                 return;
             }
             using var ms = new MemoryStream();
@@ -463,7 +596,7 @@ namespace SanthaiCoop
         private static void WalkOverPickup()
         {
             if (Time.unscaledTime < _nextPick) return;
-            _nextPick = Time.unscaledTime + 0.1f;
+            _nextPick = Time.unscaledTime + 0.15f;
             var pm = Santhai.playerManager;
             var player = pm != null ? pm.Player : null;
             if (player == null || !player.IsAlive || !Santhai.AutoPicking) return;
@@ -473,24 +606,32 @@ namespace SanthaiCoop
             b.Expand(new Vector3(0.5f, 0.4f, 100f));
             Bounds far = b; far.Expand(new Vector3(1.5f, 1f, 0f));
             float now = Time.unscaledTime;
-            foreach (var d in Object.FindObjectsOfType<ItemDrop>())
+            Vector3 me = b.center;
+            var live = Live;
+            for (int i = 0, count = live.Count; i < count && i < live.Count; i++) // (picking one up can drop another: added at the end)
             {
-                if (d == null || d.Item == null || !d.IsPickAble || Picked(d)) continue;
+                var d = live[i];
+                if (d == null) continue;
+                var at = d.transform.position;
+                float dx = at.x - me.x, dy = at.y - me.y;
+                if (dx * dx + dy * dy > 49f) continue; // more than 7 away: nothing to do with it yet
+                if (d.Item == null || !d.IsPickAble || Picked(d)) continue;
                 if (!_firstSeen.TryGetValue(d, out float seen))
                 {
                     _firstSeen[d] = seen = now;
                     // Our own dropped stack (or one we were standing on when it appeared): only after stepping away.
                     if (d.Droping && b.Contains(d.transform.position)) _waitStepAway.Add(d);
                 }
-                var p = d.transform.position;
+                var p = at;
                 if (_waitStepAway.Contains(d)) { if (!far.Contains(p)) _waitStepAway.Remove(d); continue; }
                 if (now - seen < 0.6f || !b.Contains(p)) continue;
                 if (_retryAt.TryGetValue(d, out float retry) && now < retry) continue;
                 _retryAt[d] = now + 2f; // bag full etc.: don't spam
                 d.Select(player.gameObject);
             }
-            if (_firstSeen.Count > 400)
+            if (_firstSeen.Count > 200 && now >= _nextSeenSweep)
             {
+                _nextSeenSweep = now + 5f;
                 var dead = new List<ItemDrop>();
                 foreach (var k in _firstSeen.Keys) if (k == null) dead.Add(k);
                 foreach (var k in dead) { _firstSeen.Remove(k); _retryAt.Remove(k); _waitStepAway.Remove(k); }
@@ -587,6 +728,13 @@ namespace SanthaiCoop
                 typeof(ItemData), typeof(int), typeof(Vector3), typeof(bool), typeof(bool), typeof(float), typeof(string),
                 typeof(Vector2), typeof(bool), typeof(bool), typeof(string), typeof(string))]
             private static void AfterDrop(ItemDrop __result) => Queue(__result);
+
+            /// <summary>Every item the game makes goes on the list of items here.</summary>
+            [HarmonyPostfix, HarmonyPatch(typeof(ItemDrop), "Awake")]
+            private static void Born(ItemDrop __instance)
+            {
+                if (__instance != null && _liveScene == SceneManager.GetActiveScene().handle) _live.Add(__instance);
+            }
 
             [HarmonyPostfix, HarmonyPatch(typeof(ItemManager), "dropItemByUpgradedData")]
             private static void AfterDropUpgraded(ItemDrop __result) => Queue(__result);

@@ -447,6 +447,21 @@ namespace SanthaiCoop
             return list.ToArray();
         }
 
+        /// <summary>Remains of this one that exist before it dies (to find the new one after).</summary>
+        internal static HashSet<int> RemainsBefore(DamageManager dm) => Remains(dm);
+
+        /// <summary>It died here: its new remains, streamed as they fall so everyone's copy follows them.</summary>
+        internal static Transform LeadRemains(DamageManager dm, HashSet<int> before, Vector3 at, string id)
+        {
+            if (before == null) return null;
+            var t = NewRemains(dm, before, at);
+            if (t != null) _falls.Add((t, id, HomeMaps.Current, Time.unscaledTime + 8f));
+            return t;
+        }
+
+        /// <summary>Remains we made for someone else's death here: they follow that player's as they fall.</summary>
+        internal static void FollowRemains(string id, Transform t) { if (t != null && !string.IsNullOrEmpty(id)) AddFallCopy(id, t); }
+
         private static void AddFallCopy(string id, Transform t)
         {
             var parts = PartsOf(t);
@@ -562,7 +577,13 @@ namespace SanthaiCoop
                     if (!CoopFlow.InSharedWorld || !(__instance is NPCCharacter npc) || !npc.IsAlive) return;
                     var pup = npc.GetComponent<MonsterPuppet>();
                     int netId = pup != null ? pup.NetId : (MonsterSync.Instance != null ? MonsterSync.Instance.DeathNetId(npc) : 0);
-                    if (netId == 0) return;
+                    if (netId == 0)
+                    {
+                        // a one-of-a-kind target every machine has (the elephant egg): the one who broke it leads
+                        string bid = BossGate.RemainsId(npc);
+                        if (bid != null) __state = (Remains(npc), bid, npc.transform.position, !BossGate.BreakingForOthers);
+                        return;
+                    }
                     __state = (Remains(npc), "mon|" + HomeMaps.Current + "|" + netId, npc.transform.position, pup == null);
                 }
                 catch { }

@@ -145,6 +145,8 @@ namespace SanthaiCoop
                 if (n == "NPCCharacter" || n == "AIController" || n.StartsWith("NPC") || n.StartsWith("Monster") || n.StartsWith("Boss"))
                 { if (!npc) { npc = true; npcName = n; } continue; }
                 if (PlayerSide(n)) { player = true; strong = true; }
+                // the buffalo plowing for us (the game drives it on our machine): its dirt and dust are ours
+                else if (n == "AnimalDiger" && AnimalSync.Plowed() != null) { player = true; strong = true; }
                 // a skill's own code (also its delayed parts: coroutines are nested classes of the skill)
                 else if (t.IsSubclassOf(typeof(SkillBase)) || (t.DeclaringType != null && t.DeclaringType.IsSubclassOf(typeof(SkillBase)))) { player = true; strong = true; }
                 else if (n == "CharacterSystem" && dist <= 4f) player = true;
@@ -377,7 +379,10 @@ namespace SanthaiCoop
             {
                 var copy = Object.Instantiate(prefab, staging.transform, false);
                 copy.name = "SanthaiCoop.Fx " + prefab.name;
-                Strip(copy);
+                bool wall = IceWallSync.IsWall(prefab);
+                var wallPart = wall ? IceWallSync.Before(copy) : default;
+                Strip(copy, keepSolid: wall);
+                if (wall) IceWallSync.After(copy, wallPart);
                 copy.transform.SetParent(parent, false);
                 if (local)
                 {
@@ -406,8 +411,8 @@ namespace SanthaiCoop
 
         private static float Div(float a, float b) => Mathf.Abs(b) < 1e-4f ? a : a / b;
 
-        /// <summary>Only the looks and the sound stay: no game script, collider or body.</summary>
-        private static void Strip(GameObject go)
+        /// <summary>Only the looks and the sound stay: no game script, collider or body (an ice wall keeps its colliders and body).</summary>
+        private static void Strip(GameObject go, bool keepSolid = false)
         {
             for (int pass = 0; pass < 4; pass++)
             {
@@ -419,6 +424,7 @@ namespace SanthaiCoop
                     bool unity = t.Namespace != null && t.Namespace.StartsWith("UnityEngine");
                     bool physics = t.Name.Contains("Collider") || t.Name.StartsWith("Rigidbody") || t.Name.Contains("Joint") || t.Name.Contains("Effector");
                     if (unity && !physics) continue;
+                    if (unity && keepSolid && (c is Collider2D || c is Rigidbody2D)) continue;
                     if (!unity && IsLight(t)) continue; // 2D lights
                     try { Object.DestroyImmediate(c); any = true; } catch { }
                 }

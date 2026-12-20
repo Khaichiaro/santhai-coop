@@ -440,7 +440,13 @@ namespace SanthaiCoop
             public Rigidbody2D Rb;
         }
 
-        private class Theirs { public float Heard; public readonly Dictionary<(Kind, int), Copy> Copies = new Dictionary<(Kind, int), Copy>(); }
+        private class Theirs
+        {
+            public float Heard;
+            /// <summary>Their map not ours until now / when it became ours with us already there (their helpers come in with a puff).</summary>
+            public bool Away; public float Back = -10f;
+            public readonly Dictionary<(Kind, int), Copy> Copies = new Dictionary<(Kind, int), Copy>();
+        }
         private static readonly Dictionary<ulong, Theirs> _theirs = new Dictionary<ulong, Theirs>();
         private static readonly HashSet<string> _unknown = new HashSet<string>();
 
@@ -531,7 +537,8 @@ namespace SanthaiCoop
                 int n = r.ReadByte();
                 var th = Of(owner);
                 th.Heard = Time.unscaledTime;
-                if (!Here(map)) { Clear(th); return; }
+                if (!Here(map)) { Clear(th, PlayerSync.Calm && !Santhai.IsLoadingScene); th.Away = true; return; }
+                if (th.Away) { th.Away = false; if (PlayerSync.Calm) th.Back = Time.unscaledTime; }
                 for (int i = 0; i < n; i++)
                 {
                     var kind = (Kind)r.ReadByte(); int id = r.ReadInt32(); int version = r.ReadInt32();
@@ -545,7 +552,12 @@ namespace SanthaiCoop
                     if (c.Kind == Kind.Effect && c.Go == null) c.Go = EffectSync.CopyOf(owner, id); // made by the effect message
                     if (c.Go == null) continue;
                     c.To = pos; c.Rot = rz; c.Scale = sc;
-                    if (!c.Placed) { c.Placed = true; Place(c, 1f); }
+                    if (!c.Placed)
+                    {
+                        c.Placed = true; Place(c, 1f);
+                        // came into our map with them (not one they called / let go here)
+                        if (c.Kind == Kind.Helper && Time.unscaledTime - th.Back < 3f && c.Go.activeInHierarchy) PlayerSync.Puff(c.Go.transform.position);
+                    }
                     if (c.Anim != null && hash != 0 && hash != c.Hash && c.Anim.isActiveAndEnabled && c.Anim.HasState(0, hash))
                     {
                         c.Hash = hash;
@@ -681,8 +693,8 @@ namespace SanthaiCoop
             {
                 // "name|KIND": a pet / follower, loaded by its kind if this machine never had one
                 string name = c.Name, kind = null;
-                int bar = name.IndexOf('|');
-                if (bar > 0) { kind = name.Substring(bar + 1); name = name.Substring(0, bar); }
+                var bits = name.Split('|');
+                if (bits.Length > 1) { kind = bits[1]; name = bits[0]; }
                 src = EffectSync.FindPrefab(name, -1);
                 if (src == null && !string.IsNullOrEmpty(kind) && Santhai.npcManger != null)
                 {
@@ -695,6 +707,11 @@ namespace SanthaiCoop
                 if (_unknown.Add(c.Name)) Plugin.Log.LogInfo($"A friend's '{c.Name}': not known here, not shown.");
                 return null;
             }
+            if (c.Kind == Kind.Helper && c.Name != null && c.Name.IndexOf('|') > 0)
+            {
+                var kb = c.Name.Split('|');
+                if (kb.Length > 1 && SpouseShare.Hides(kb[1], owner)) return null; // one Chef J / Chin in the world: only its holder's
+            }
             Transform parent = null;
             if (c.Local)
             {
@@ -705,7 +722,7 @@ namespace SanthaiCoop
             }
             GameObject go;
             if (c.Body) go = MakeBody(src);
-            else if (c.Kind == Kind.Helper && src.GetComponent<CharacterSystem>() != null) go = MakeTarget(src, owner, c.Id);
+            else if (c.Kind == Kind.Helper && src.GetComponent<CharacterSystem>() != null) go = MakeTarget(src, owner, c.Id, follower: c.Name != null && c.Name.IndexOf('|') > 0);
             else go = EffectSync.MakeCopy(src, Vector3.zero, Quaternion.identity, src.transform.lossyScale, parent, 0u, local: parent != null);
             if (go == null) return null;
             go.name = "SanthaiCoop.Live " + c.Name;
@@ -713,7 +730,13 @@ namespace SanthaiCoop
             if (!c.Body && go.GetComponent<LiveTarget>() == null) foreach (var t in go.GetComponentsInChildren<Transform>(true)) t.gameObject.tag = "Untagged";
             c.Rb = go.GetComponent<Rigidbody2D>();
             // someone's pet / follower ("name|KIND"): whose it is above its head, a person's hair in their colour
-            if (c.Kind == Kind.Helper && c.Name != null && c.Name.IndexOf('|') > 0) OwnerTag.Put(go, owner);
+            if (c.Kind == Kind.Helper && c.Name != null && c.Name.IndexOf('|') > 0)
+            {
+                var ot = OwnerTag.Put(go, owner);
+                var bits = c.Name.Split('|');
+                if (ot != null && bits.Length > 2) ot.Uid = bits[2];
+                if (bits.Length > 2) StaySync.NowFollowing(owner, bits[1], bits[2], go);
+            }
             if (c.Body)
             {
                 var relay = go.AddComponent<PushRelay>();
@@ -736,7 +759,7 @@ namespace SanthaiCoop
         /// A helper here: its game code switched off (it doesn't think or fight here), but it is still there for the
         /// monsters of this map to go after; what they do to it goes to its owner.
         /// </summary>
-        private static GameObject MakeTarget(GameObject src, ulong owner, int id)
+        private static GameObject MakeTarget(GameObject src, ulong owner, int id, bool follower = false)
         {
             var staging = new GameObject("SanthaiCoop.Staging");
             staging.SetActive(false);
@@ -750,13 +773,15 @@ namespace SanthaiCoop
                     bool unity = t.Namespace != null && t.Namespace.StartsWith("UnityEngine");
                     if (!unity && !EffectSync.IsLight(t)) mb.enabled = false;
                 }
+                // someone's pet / follower: can be "touched" (it only says whose it is: see LiveTargetPatches)
+                if (follower) foreach (var it in go.GetComponentsInChildren<InteractiveTrigger>(true)) it.enabled = true;
                 foreach (var j in go.GetComponentsInChildren<Joint2D>(true)) Object.DestroyImmediate(j);
                 foreach (var rb in go.GetComponentsInChildren<Rigidbody2D>(true)) { rb.bodyType = RigidbodyType2D.Kinematic; rb.velocity = Vector2.zero; }
                 var cs = go.GetComponent<CharacterSystem>();
                 if (cs != null) cs.IsAlive = true;
                 // never into anyone's save (the game's save reads every NPC here; this one never started: it broke saving)
                 var asNpc = go.GetComponent<NPCCharacter>();
-                if (asNpc != null) asNpc.CanSaveData = false;
+                if (asNpc != null) { asNpc.CanSaveData = false; if (follower) StaySync.MarkNotOurs(asNpc, owner); }
                 var tag = go.AddComponent<LiveTarget>();
                 tag.Owner = owner; tag.Id = id;
                 go.transform.SetParent(null, false);
@@ -833,6 +858,13 @@ namespace SanthaiCoop
 
         private static void Remove(Theirs th, (Kind, int) key)
         {
+            // someone's pet / person stops following them: the one they left standing shows at once (not after the wait
+            // that keeps a copy from coming back while it was shown live)
+            if (th.Copies.TryGetValue(key, out var c0) && c0.Kind == Kind.Helper && c0.Name != null)
+            {
+                var bits = c0.Name.Split('|');
+                if (bits.Length > 2) VillagerSync.Instance?.AllowAgain(bits[2]);
+            }
             if (th.Copies.TryGetValue(key, out var c) && c.Go != null && c.Kind != Kind.Effect) Vanish(c.Go); // effects go by their own message
             th.Copies.Remove(key);
         }
@@ -851,9 +883,15 @@ namespace SanthaiCoop
             Object.Destroy(go);
         }
 
-        private static void Clear(Theirs th)
+        /// <summary>All of theirs gone from here; <paramref name="puff"/>: they left our map, their pets / people go with a puff.</summary>
+        private static void Clear(Theirs th, bool puff = false)
         {
-            foreach (var c in th.Copies.Values) if (c.Go != null && c.Kind != Kind.Effect) Object.Destroy(c.Go);
+            foreach (var c in th.Copies.Values)
+            {
+                if (c.Go == null || c.Kind == Kind.Effect) continue;
+                if (puff && c.Kind == Kind.Helper && c.Go.activeInHierarchy) PlayerSync.Puff(c.Go.transform.position);
+                Object.Destroy(c.Go);
+            }
             th.Copies.Clear();
         }
 
@@ -885,7 +923,11 @@ namespace SanthaiCoop
             foreach (var th in _theirs.Values)
             {
                 if (th.Copies.Count == 0) continue;
-                if (Time.unscaledTime - th.Heard > 2f || !CoopFlow.InSharedWorld || Santhai.IsLoadingScene) { Clear(th); continue; }
+                if (Time.unscaledTime - th.Heard > 2f || !CoopFlow.InSharedWorld || Santhai.IsLoadingScene)
+                {
+                    Clear(th, PlayerSync.Calm && CoopFlow.InSharedWorld && !Santhai.IsLoadingScene); // gone quiet: they left the world
+                    continue;
+                }
                 foreach (var c in th.Copies.Values)
                 {
                     if (c.Go == null) continue;
@@ -966,15 +1008,46 @@ namespace SanthaiCoop
                 foreach (var f in nm.FollowerList)
                     if (f != null && f.SceneStay == "Following" && !string.IsNullOrEmpty(f.UID)) following.Add(f.UID);
             var scene = SceneManager.GetActiveScene();
+            // A copy of someone else's (kept for them / copied from the map's controller): never ours, even with the
+            // same id (quest people like the white bear have one fixed id for every player).
+            bool Others(NPCCharacter n)
+            {
+                if (n.GetComponent<StayCopy>() != null || n.GetComponent<LiveTarget>() != null) return true;
+                var ot = n.GetComponent<OwnerTag>();
+                if (ot != null && ot.Owner != S.Me.m_SteamID) return true;
+                return VillagerSync.IsCopy(n);
+            }
+            var ridden = AnimalSync.Ridden(); // sat on: shown live while we ride it (whoever's it is)
+            var plowed = AnimalSync.Plowed(); // plowing for us: the game drives it here, shown live too
+            bool Steered(NPCCharacter n) => n != null && (n == ridden || n == plowed);
+            bool Ours(NPCCharacter n) => (Steered(n) && n.GetComponent<LiveTarget>() == null) ||
+                                         !Others(n) && (!string.IsNullOrEmpty(n.UID) && following.Contains(n.UID)) ||
+                                         (n.IsPet && n.Team == player.Team && n.Team != 0 && !StaySync.IsStay(n) && n.GetComponent<StayCopy>() == null && (n.GetComponent<OwnerTag>() == null || n.GetComponent<OwnerTag>().Owner == S.Me.m_SteamID));
+            // left in a map now (or handed over): not following us any more, the map shows it from now on
+            for (int i = _ours.Count - 1; i >= 0; i--)
+            {
+                var o = _ours[i];
+                if (o.Kind != Kind.Helper || o.Name == null || o.Name.IndexOf('|') < 0 || o.Go == null) continue;
+                var on = o.Go.GetComponent<NPCCharacter>();
+                if (on == null || Ours(on)) continue;
+                _ourRoots[o.Go.transform.root.gameObject.GetInstanceID()] = Time.unscaledTime + 3f;
+                _ours.RemoveAt(i);
+                SendGone(o);
+                Plugin.Log.LogInfo($"'{on.NPCKey}' doesn't follow us any more: not shown live now.");
+                AnimalSync.RideEnded(on);
+            }
             foreach (var n in Object.FindObjectsOfType<NPCCharacter>())
             {
                 if (n == null || n.IsPlayer || !n.IsAlive || n.gameObject.scene != scene) continue;
                 if (n.GetComponent<MonsterPuppet>() != null || n.GetComponent<LiveTarget>() != null || n.transform.root.name.StartsWith("SanthaiCoop")) continue;
-                bool ours = (!string.IsNullOrEmpty(n.UID) && following.Contains(n.UID)) || (n.IsPet && n.Team == player.Team && n.Team != 0 && !StaySync.IsStay(n));
-                if (!ours) continue;
+                if ((Others(n) && !Steered(n)) || !Ours(n)) continue;
                 var root = n.transform.root.gameObject;
                 if (_ours.Exists(o => o.Go == root)) continue;
-                TrackHelper(root, NameOf(root) + "|" + n.NPCKey); // (the kind too: its prefab may not be loaded on their side)
+                string uidOf = AnimalSync.UidOf(n) ?? "KEY:" + n.NPCKey; // (a copy we ride: the real one's id, as the others know it)
+                string fid = "|" + uidOf;
+                if (!uidOf.StartsWith("KEY:") && _ours.Exists(o => o.Go != null && o.Name != null && o.Name.EndsWith(fid))) continue; // already shown (one per follower)
+                // (the kind too: its prefab may not be loaded on their side; and which of ours, for its name and a rider on it)
+                TrackHelper(root, NameOf(root) + "|" + n.NPCKey + "|" + uidOf);
                 Plugin.Log.LogInfo($"{(n.IsPet ? "Pet" : "Follower")} '{n.NPCKey}' ({root.name}): live on the others' screens.");
             }
         }
@@ -1156,6 +1229,25 @@ namespace SanthaiCoop
         {
             if (__state == 1 && LiveSync.Running > 0) LiveSync.Running--;
             if (__state == 2 && LiveSync.Suppress > 0) LiveSync.Suppress--;
+        }
+
+        /// <summary>Someone's pet / follower (following them): nobody else does anything with it, it just says so.</summary>
+        [HarmonyPrefix, HarmonyPatch(typeof(InteractiveTrigger), nameof(InteractiveTrigger.DoActive))]
+        private static bool BeforeTouch(InteractiveTrigger __instance)
+        {
+            try
+            {
+                var t = __instance != null ? __instance.GetComponentInParent<LiveTarget>() : null;
+                if (t == null) return true;
+                var n = t.GetComponent<NPCCharacter>();
+                var tag = t.GetComponent<OwnerTag>();
+                var s = CoopSession.Instance;
+                string who = s != null ? s.InGameName(t.Owner) : "?";
+                string name = (tag != null ? StaySync.NameOf(t.Owner, tag.Uid) : null) ?? (n != null ? n.Name : "");
+                Santhai.AddActionText($"{name}กำลังติดตาม{who}อยู่", Santhai.gameData != null ? Santhai.gameData.WarningIcon : null, "notyours", 4f, permanence: false);
+                return false;
+            }
+            catch { return true; }
         }
 
         /// <summary>"Swap" on our copy of the controller's monster: the controller moves the real one.</summary>

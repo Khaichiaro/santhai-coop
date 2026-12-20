@@ -72,7 +72,7 @@ namespace SanthaiCoop
                 try
                 {
                     foreach (var n in Resources.LoadAll<NPCCharacter>(folder))
-                        if (n != null && !string.IsNullOrEmpty(n.NPCKey) && !_byKey.ContainsKey(n.NPCKey)) _byKey[n.NPCKey] = n.gameObject;
+                        if (n != null && !string.IsNullOrEmpty(n.NPCKey) && !BoxingRings.IsCalmForm(n) && !_byKey.ContainsKey(n.NPCKey)) _byKey[n.NPCKey] = n.gameObject;
                 }
                 catch (System.Exception e) { Plugin.Log.LogWarning($"Could not read game prefabs in '{folder}': {e.Message}"); }
             }

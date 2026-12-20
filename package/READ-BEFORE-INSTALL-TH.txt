@@ -1,0 +1,64 @@
+Santhai Co-op 0.25.41
+เล่น Santhai โลกเดียวกันกับเพื่อนผ่าน Steam
+ทำโดย Khaichiaro mod ไม่เป็นทางการ ไม่ได้ทำร่วมกับทีมสร้างเกม
+====================================================================
+
+ต้องมี
+- เกม Santhai บน Steam (ซื้อเอง) อัปเดตเป็นเวอร์ชันล่าสุด (6.1e)
+- ทุกคนใช้ mod เวอร์ชันเดียวกัน (0.25.41) ไม่งั้นเข้าโลกกันไม่ได้
+
+ติดตั้ง (ทุกเครื่องที่จะเล่นด้วยกัน)
+1. ปิดเกม
+2. ใน Steam: คลิกขวาที่ Santhai -> Manage -> Browse local files
+   จะเปิดโฟลเดอร์ที่มี Santhai.exe
+3. แตกไฟล์ zip นี้ลงในโฟลเดอร์นั้นเลย ให้ winhttp.dll กับโฟลเดอร์ BepInEx อยู่ข้าง Santhai.exe
+      Santhai.exe
+      winhttp.dll
+      doorstop_config.ini
+      BepInEx\core\...
+      BepInEx\plugins\SanthaiCoop\SanthaiCoop.dll
+4. เปิดเกมจาก Steam (ไม่ใช่ดับเบิลคลิก exe)
+5. เช็กว่าลงสำเร็จ: หน้าแรกของเกมมีปุ่ม Multiplayer กับ Mods
+   และมีบรรทัด "Co-op developed by Khaichiaro" ใต้บรรทัดเวอร์ชันของเกม
+
+!! อย่าเปิดเกมสองหน้าต่างพร้อมกัน เซฟจะพัง (เกมขึ้น "save file is corrupted" แล้วรายชื่อตัวละครหาย)
+
+สำรองเซฟก่อน: คัดลอกโฟลเดอร์ Santhai_Data\SaveGames และไฟล์ Santhai_Data\lsg.es3 เก็บไว้
+
+เล่นด้วยกัน
+Host (คนเปิดโลก)
+1. หน้าแรก -> Multiplayer -> เริ่มเกม
+2. ครั้งแรกกด สร้าง + สร้างโลก Multiplayer ครั้งต่อไปเลือกโลกเดิม -> เริ่มเกม
+3. เชิญเพื่อน: ปุ่ม เชิญเพื่อน (Steam) ในหน้า Multiplayer หรือ Shift+Tab -> คลิกขวาชื่อเพื่อน -> Invite to Game
+   หรือส่งโค้ดเข้าร่วมที่อยู่ในหน้า Multiplayer
+
+เพื่อน
+1. กดรับคำเชิญในแชต Steam (หรือคลิกขวาชื่อ host ในรายชื่อเพื่อน -> Join Game)
+   หรือกรอกโค้ดในหน้า Multiplayer -> เข้าด้วยโค้ด
+2. host เข้าโลกแล้วกด เริ่มเกม ครั้งแรกต้องสร้างตัวละครใหม่สำหรับโลกนี้
+3. จะไปโผล่ข้าง host
+
+ปุ่ม
+- Enter = แชต (ตอนเล่นออนไลน์) Enter อีกทีส่ง Esc ยกเลิก
+- /     = ช่องพิมพ์คำสั่ง
+- F8    = ดูสถานะการเชื่อมต่อ ping log ปุ่ม Warp
+- /tp   = วาร์ปไปหา host, /tp ชื่อ = วาร์ปไปหาคนนั้น, /help = ดูคำสั่ง
+          (เพื่อนใช้ได้เมื่อ host เปิด "อนุญาตคำสั่ง" ในหน้า Multiplayer)
+
+mod อื่นๆ
+- ใส่ mod อื่นของ BepInEx ในโฟลเดอร์ Mods ข้าง Santhai.exe อ่านวิธีใน Mods\HowToAddMods.txt
+- ปุ่ม Mods ที่หน้าแรก ใช้เปิด/ปิด mod และตั้งค่า
+
+ถ้ามีปัญหา
+ส่งไฟล์นี้จากทุกเครื่องที่เล่นอยู่ตอนนั้น:
+   (โฟลเดอร์เกม)\BepInEx\LogOutput.log
+(ไฟล์นี้เขียนใหม่ทุกครั้งที่เปิดเกม คัดลอกไว้ก่อนเปิดเกมรอบต่อไป)
+
+ถอนการติดตั้ง
+ลบ winhttp.dll ออกจากโฟลเดอร์เกม (หรือ Steam -> Properties -> Installed Files -> Verify integrity of game files)
+
+ข้างในมีอะไร
+- SanthaiCoop.dll - ตัว mod ทำโดย Khaichiaro
+- BepInEx 5.4.23.6 (https://github.com/BepInEx/BepInEx) - สัญญาอนุญาต LGPL-2.1
+
+อ่านเพิ่ม: https://github.com/Khaichiaro/santhai-coop

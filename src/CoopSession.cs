@@ -65,6 +65,12 @@ namespace SanthaiCoop
 
         private void Update()
         {
+            long t0 = Perf.T();
+            try { UpdateTimed(); } finally { Perf.Add("CoopSession", t0); }
+        }
+
+        private void UpdateTimed()
+        {
             Watchdog.Step = "CoopSession";
             if (!SteamReady)
             {
@@ -85,7 +91,7 @@ namespace SanthaiCoop
 
             if (!InLobby) return;
 
-            SteamTransport.Poll(OnMessage);
+            SteamTransport.Poll(OnMessageTimed);
             CheckHostGone(); // after reading this frame's messages
 
             if (Time.unscaledTime >= _nextPing)
@@ -469,6 +475,24 @@ namespace SanthaiCoop
 
         // ---------------------------------------------------------------- networking
 
+        /// <summary>Handles one message; one that takes long (the game freezes for that long) is written down.</summary>
+        private void OnMessageTimed(CSteamID from, byte[] data)
+        {
+            long t0 = Stopwatch.GetTimestamp();
+            OnMessage(from, data);
+            double ms = (Stopwatch.GetTimestamp() - t0) * 1000.0 / Stopwatch.Frequency;
+            if (ms > 40.0) Plugin.Log.LogInfo($"Slow message: {(data.Length > 0 ? ((MsgType)data[0]).ToString() : "?")} from {NameOf(from)} took {ms:0} ms ({data.Length} bytes).");
+        }
+
+        /// <summary>One of the things done for a player who just connected; a slow one is written down.</summary>
+        private static void Timed(string what, System.Action a)
+        {
+            long t0 = Stopwatch.GetTimestamp();
+            try { a(); } catch (System.Exception e) { Plugin.Log.LogWarning($"New player, {what}: {e.Message}"); }
+            double ms = (Stopwatch.GetTimestamp() - t0) * 1000.0 / Stopwatch.Frequency;
+            if (ms > 20.0) Plugin.Log.LogInfo($"New player: {what} took {ms:0} ms.");
+        }
+
         private void OnMessage(CSteamID from, byte[] data)
         {
             if (data.Length == 0 || !Peers.TryGetValue(from.m_SteamID, out var peer)) return;
@@ -491,11 +515,12 @@ namespace SanthaiCoop
                         SendHello(from);
                         if (proto == Plugin.ProtocolVersion)
                         {
-                            PlayerSync.Instance?.OnPeerReady(from);
-                            MpWorlds.OnPeerReady(from);
-                            if (IsHost) WorldObjectSync.SendRecords(from);
-                            if (IsHost) PlacedSync.SendFull(from);
-                            if (IsHost) PickSync.SendFull(from);
+                            Timed("looks", () => PlayerSync.Instance?.OnPeerReady(from));
+                            Timed("their character", () => MpWorlds.OnPeerReady(from));
+                            if (IsHost) Timed("object records", () => WorldObjectSync.SendRecords(from));
+                            if (IsHost) Timed("placed things", () => PlacedSync.SendFull(from));
+                            if (IsHost) Timed("picked things", () => PickSync.SendFull(from));
+                            if (IsHost) Timed("mod list", () => ModSync.SendList(from));
                         }
                     }
                     break;
@@ -555,6 +580,18 @@ namespace SanthaiCoop
 
                 case MsgType.CorpseAsk:
                     if (IsHost && IsReady(peer)) CorpseSync.OnAsk(from, data);
+                    break;
+
+                case MsgType.ModList:
+                    if (!IsHost && from == HostId && IsReady(peer)) ModSync.OnList(data);
+                    break;
+
+                case MsgType.ModAsk:
+                    if (IsHost && IsReady(peer)) ModSync.OnAsk(from, data);
+                    break;
+
+                case MsgType.ModFile:
+                    if (!IsHost && from == HostId && IsReady(peer)) ModSync.OnFile(data);
                     break;
 
 
@@ -625,6 +662,19 @@ namespace SanthaiCoop
                 case MsgType.StayList: StaySync.Receive(owner, data); break;
                 case MsgType.HostEvents: WorldEvents.Receive(owner, data); break;
                 case MsgType.DockSkills: DockBoats.Receive(owner, data); break;
+                case MsgType.BossProgress:
+                case MsgType.BossWarp:
+                case MsgType.BossDown:
+                case MsgType.BossHit: BossGate.Receive(owner, data); break;
+                case MsgType.Wedding: Marriage.Receive(owner, data); break;
+                case MsgType.SpouseState: SpouseShare.Receive(owner, data); break;
+                case MsgType.AnimalAct: AnimalSync.ReceiveAct(owner, data); break;
+                case MsgType.TroughDelta: AnimalSync.ReceiveTrough(owner, data, seed: false); break;
+                case MsgType.TroughSeed: AnimalSync.ReceiveTrough(owner, data, seed: true); break;
+                case MsgType.TroughLevel: AnimalSync.ReceiveLevels(owner, data); break;
+                case MsgType.AnimalHand: AnimalSync.ReceiveHand(owner, data); break;
+                case MsgType.FarmUpgrades: FarmBuildings.Receive(owner, data); break;
+                case MsgType.PenHere: FarmBuildings.ReceivePen(owner, data); break;
                 case MsgType.MonsterHit: MonsterSync.Instance?.OnRemoteHit(owner, data); break;
                 case MsgType.MonsterAttack: PlayerProxies.Receive(owner, data); break;
                 case MsgType.PlacedAdd:

@@ -49,6 +49,12 @@ namespace SanthaiCoop
 
         private void Update()
         {
+            long t0 = Perf.T();
+            try { UpdateTimed(); } finally { Perf.Add("WorldSync", t0); }
+        }
+
+        private void UpdateTimed()
+        {
             Watchdog.Step = "WorldSync";
             var s = CoopSession.Instance;
             if (s == null || !s.InLobby)

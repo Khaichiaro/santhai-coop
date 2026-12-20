@@ -114,11 +114,14 @@ namespace SanthaiCoop
             GUILayout.Label("Log:", _title);
             foreach (var e in s.Events) GUILayout.Label(e, _label);
 
-            GUILayout.Space(6);
-            bool dbg = GUILayout.Toggle(Plugin.DebugMode.Value, " Debug mode (เงิน / เลเวล / แต้ม / อาชีพ)", _toggle);
-            if (dbg != Plugin.DebugMode.Value) Plugin.DebugMode.Value = dbg;
-            bool echo = GUILayout.Toggle(Plugin.EchoTest.Value, " Test: show a copy of me (echo)", _toggle);
-            if (echo != Plugin.EchoTest.Value) Plugin.EchoTest.Value = echo;
+            if (Plugin.DebugUnlocked.Value) // (/ilovekhaichiaro=true in chat)
+            {
+                GUILayout.Space(6);
+                bool dbg = GUILayout.Toggle(Plugin.DebugMode.Value, " Debug mode (เงิน / เลเวล / แต้ม / อาชีพ)", _toggle);
+                if (dbg != Plugin.DebugMode.Value) Plugin.DebugMode.Value = dbg;
+                bool echo = GUILayout.Toggle(Plugin.EchoTest.Value, " Test: show a copy of me (echo)", _toggle);
+                if (echo != Plugin.EchoTest.Value) Plugin.EchoTest.Value = echo;
+            }
 
             GUI.DragWindow();
         }

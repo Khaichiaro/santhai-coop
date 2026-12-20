@@ -11,10 +11,11 @@ namespace SanthaiCoop
     {
         public const string Guid = "com.santhaicoop.mod";
         public const string Name = "Santhai Co-op";
-        public const string Version = "0.22.4";
+        public const string Version = "0.25.41";
+        internal static BepInEx.Configuration.ConfigFile Cfg; // (for the Mods page)
 
         /// <summary>Bumped whenever the network messages change; peers with a different value refuse to play together.</summary>
-        public const int ProtocolVersion = 62;
+        public const int ProtocolVersion = 80;
 
         public const int MinPlayers = 2;
         public const int MaxPlayersCap = 4;
@@ -25,14 +26,17 @@ namespace SanthaiCoop
         internal static ConfigEntry<bool> SharedMoneyDefault;
         internal static ConfigEntry<bool> HouseNearDefault;
         internal static ConfigEntry<int> WaterHoursDefault;
+        internal static ConfigEntry<bool> SpouseCopiesDefault;
         internal static ConfigEntry<float> HouseGap;
         internal static ConfigEntry<int> MaxPlayersSetting;
         internal static ConfigEntry<bool> FriendsCanJoin;
         internal static ConfigEntry<bool> EchoTest;
         internal static ConfigEntry<bool> DebugMode;
+        internal static ConfigEntry<bool> DebugUnlocked;
         internal static ConfigEntry<bool> AllowCommands;
         internal static ConfigEntry<float> UiScale;
         internal static ConfigEntry<float> FriendVolume;
+        internal static ConfigEntry<bool> LoadCoverOn;
 
         private void Awake()
         {
@@ -47,6 +51,8 @@ namespace SanthaiCoop
                 "House layout for NEW multiplayer worlds: true = everyone's house side by side in one yard, false = each player has their own yard (warps between them).");
             WaterHoursDefault = Config.Bind("Host", "WaterHoursForNewWorlds", 0,
                 "Crops for NEW multiplayer worlds: a watered crop takes at least this many game hours to dry (0 = as the game does it, up to 24).");
+            SpouseCopiesDefault = Config.Bind("Host", "SpouseCopiesForNewWorlds", false,
+                "Chef J / Chin in NEW multiplayer worlds: true = each player has their own (everyone can marry theirs), false = one of each in the world (a wedding takes it from whoever had it).");
             HouseGap = Config.Bind("Host", "HouseGap", 10f,
                 "Houses side by side: free space between two houses in the yard (for coops, fences, upgrades). Squeezed if the yard is too short.");
             MaxPlayersSetting = Config.Bind("Host", "MaxPlayers", MaxPlayersCap,
@@ -60,10 +66,20 @@ namespace SanthaiCoop
                     new AcceptableValueRange<float>(0.5f, 1.5f)));
             FriendVolume = Config.Bind("Display", "FriendSoundVolume", 0.5f,
                 "How loud other players' sounds are (0-1), on top of the game's effects volume. Settings dialog: เสียงเพื่อน.");
+            LoadCoverOn = Config.Bind("Display", "BlackScreenAfterLoad", true,
+                "true = with friends in the world, the screen stays black after a map load until everyone's villagers, monsters and things are in place (about 3.5 s). false = no black screen.");
+            // (the speed-ups are always on: faster map loads, quiet game logs, shared look-ups, still ground items)
+            CoopFlow.SetUploadBuffer();
+            GamePerf.Init();
+            ForgetOldSettings();
             DebugMode = Config.Bind("Debug", "DebugMode", false,
                 "true = show the debug window (money, level, points, job) while playing. Also ticked in the F8 window.");
             EchoTest = Config.Bind("Debug", "EchoTest", false,
                 "Shows a copy of your own character next to you, sent through the same sync code. For testing without a friend.");
+            DebugUnlocked = Config.Bind("Debug", "Unlocked", false, "Chat command /ilovekhaichiaro=true or =false.");
+            if (!DebugUnlocked.Value) { DebugMode.Value = false; EchoTest.Value = false; }
+
+            Cfg = Config;
 
             // Keep our own object alive across scene loads; BepInEx's manager object can be torn down by some games.
             var host = new GameObject("SanthaiCoop");
@@ -81,6 +97,9 @@ namespace SanthaiCoop
             host.AddComponent<MonsterSync>();
             host.AddComponent<MpWorldsRunner>();
             host.AddComponent<VillagerSync>();
+            host.AddComponent<QuestDump>();
+            host.AddComponent<MapRenderFix>();
+            host.AddComponent<ModsWindow>(); // the Mods folder loads from it, one frame later
 
             // Patch class by class: if the game changes and one hook can't be found, only that feature is lost.
             var harmony = new HarmonyLib.Harmony(Guid);
@@ -93,6 +112,21 @@ namespace SanthaiCoop
             if (failed > 0) Log.LogWarning($"{failed} hook group(s) failed; the rest of the mod still works.");
 
             Log.LogInfo($"{Name} {Version} loaded (protocol {ProtocolVersion}). Press {ToggleKey.Value} in game.");
+        }
+
+        /// <summary>Settings that are gone (the speed-ups are always on now): take them out of the .cfg file too.</summary>
+        private void ForgetOldSettings()
+        {
+            try
+            {
+                var prop = HarmonyLib.AccessTools.Property(typeof(BepInEx.Configuration.ConfigFile), "OrphanedEntries");
+                if (!(prop?.GetValue(Config, null) is System.Collections.Generic.Dictionary<BepInEx.Configuration.ConfigDefinition, string> orphans)) return;
+                int n = 0;
+                foreach (var key in new[] { ("Display", "FastLoading"), ("Performance", "QuietGameLogs"), ("Performance", "SharedScans"), ("Performance", "FastGroundItems") })
+                    if (orphans.Remove(new BepInEx.Configuration.ConfigDefinition(key.Item1, key.Item2))) n++;
+                if (n > 0) Config.Save();
+            }
+            catch (System.Exception e) { Log.LogWarning($"Old settings: {e.Message}"); }
         }
     }
 }
