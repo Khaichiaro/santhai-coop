@@ -1,0 +1,66 @@
+Santhai Co-op 0.25.42
+Play Santhai in the same world with friends over Steam.
+Made by Khaichiaro. Not an official mod: it is not made with the game's developers.
+====================================================================
+
+You need
+- Santhai on Steam (your own copy), updated to the latest version (6.1e)
+- Everyone on the same mod version (0.25.42), or you can't join each other
+
+Install (on every PC that will play together)
+1. Close the game.
+2. In Steam: right-click Santhai -> Manage -> Browse local files.
+   This opens the folder with Santhai.exe.
+3. Extract this zip into that folder, so winhttp.dll and the BepInEx folder sit next to Santhai.exe:
+      Santhai.exe
+      winhttp.dll
+      doorstop_config.ini
+      BepInEx\core\...
+      BepInEx\plugins\SanthaiCoop\SanthaiCoop.dll
+4. Start the game from Steam (not by double-clicking the exe).
+5. Check it worked: the front page has a Multiplayer button and
+   "Co-op Developed By Khaichiaro" under the game's version line, and the
+   game's settings (gear, top right) has a Mods button under Quality.
+
+!! Never run two copies of the game at the same time. The save breaks
+   (the game says "save file is corrupted" and the character list is gone).
+
+Back up your save first: copy the folder Santhai_Data\SaveGames and the file Santhai_Data\lsg.es3.
+
+Playing together
+Host (the one who opens the world)
+1. Front page -> Multiplayer -> เริ่มเกม (Start).
+2. The first time press สร้าง + (Create) to make a Multiplayer world. After that pick the world -> เริ่มเกม (Start).
+3. Invite: the เชิญเพื่อน (Steam) button on the Multiplayer page, or Shift+Tab -> right-click a friend -> Invite to Game,
+   or send the join code shown on the Multiplayer page.
+
+Friends
+1. Accept the invite in Steam chat (or right-click the host in your friends list -> Join Game),
+   or type the code on the Multiplayer page -> เข้าด้วยโค้ด (Join with code).
+2. Once the host is in the world, press เริ่มเกม (Start). The first time, make a new character for this world.
+3. You start next to the host.
+
+Keys
+- Enter = chat (online). Enter again to send, Esc to cancel
+- /     = command box
+- F8    = connection status, ping, log, Warp buttons
+- /tp   = warp to the host, /tp name = warp to that player, /help = list commands
+          (friends can use commands when the host turns on อนุญาตคำสั่ง (Allow commands) on the Multiplayer page)
+
+Other mods
+- Put other BepInEx mods in the Mods folder next to Santhai.exe. See Mods\HowToAddMods.txt.
+- The Mods button in the game's settings (gear, under Quality) turns mods on or off and changes their settings.
+
+If something goes wrong
+Send this file from every PC that was playing:
+   (game folder)\BepInEx\LogOutput.log
+(It starts over each time the game starts, so copy it before starting the game again.)
+
+Uninstall
+Delete winhttp.dll from the game folder (or Steam -> Properties -> Installed Files -> Verify integrity of game files).
+
+What's inside
+- SanthaiCoop.dll - the mod, by Khaichiaro
+- BepInEx 5.4.23.6 (https://github.com/BepInEx/BepInEx) - LGPL-2.1 license
+
+More: https://github.com/Khaichiaro/santhai-coop

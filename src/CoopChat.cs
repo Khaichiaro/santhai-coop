@@ -34,7 +34,8 @@ namespace SanthaiCoop
         private bool _typing;
         private string _input = "";
         private int _openedFrame, _blockUntilFrame = -1;
-        private bool _focusPending;
+        private bool _focusPending, _caretPending;
+        private bool _commandOnly; // opened with "/" while not online: only commands
         private float _lastSend;
         private IMECompositionMode _imeBefore;
 
@@ -58,14 +59,16 @@ namespace SanthaiCoop
         {
             if (_typing)
             {
-                if (!ChatAvailable) Close();
+                if (_commandOnly ? !InGame : !ChatAvailable) Close();
                 return;
             }
-            if (!ChatAvailable || Santhai.IsLoadingScene) return;
-            if (!(Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter))) return;
-            if (GameTextFieldFocused()) return;
-            Open();
+            if (Santhai.IsLoadingScene || GameTextFieldFocused()) return;
+            if (ChatAvailable && (Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter))) { Open(""); return; }
+            // "/" opens the box with "/" typed (also when playing alone: commands such as /ilovekhaichiaro)
+            if (InGame && (Input.GetKeyDown(KeyCode.Slash) || Input.GetKeyDown(KeyCode.KeypadDivide))) Open("/");
         }
+
+        private static bool InGame => !CoopFlow.InMenu && Santhai.playerManager != null && Santhai.playerManager.Player != null;
 
         private static bool GameTextFieldFocused()
         {
@@ -78,10 +81,11 @@ namespace SanthaiCoop
             return tmp != null && tmp.isFocused;
         }
 
-        private void Open()
+        private void Open(string start)
         {
             _typing = true;
-            _input = "";
+            _commandOnly = !ChatAvailable;
+            _input = start;
             _openedFrame = Time.frameCount;
             _focusPending = true;
             _imeBefore = Input.imeCompositionMode;
@@ -104,6 +108,7 @@ namespace SanthaiCoop
             text = Clean(text);
             if (text.Length == 0) return;
             if (text[0] == '/') { RunCommand(text); return; } // commands stay on this machine
+            if (!ChatAvailable) return; // (box opened with "/" while playing alone)
             if (Time.unscaledTime - _lastSend < SendCooldown) return;
             _lastSend = Time.unscaledTime;
 
@@ -146,6 +151,17 @@ namespace SanthaiCoop
             string cmd = parts[0].ToLowerInvariant();
             string arg = parts.Length > 1 ? parts[1].Trim() : "";
             var s = CoopSession.Instance;
+
+            if (cmd.StartsWith("/ilovekhaichiaro"))
+            {
+                string v = cmd.Contains("=") ? cmd.Substring(cmd.IndexOf('=') + 1) : arg.ToLowerInvariant();
+                bool on = v == "true" || v == "1" || v == "on";
+                if (!on && v != "false" && v != "0" && v != "off") { System("/ilovekhaichiaro=true หรือ =false"); return; }
+                Plugin.DebugUnlocked.Value = on;
+                if (!on) { Plugin.DebugMode.Value = false; Plugin.EchoTest.Value = false; }
+                System(on ? "ปุ่ม debug เปิดแล้ว (F8)" : "ปุ่ม debug ปิดแล้ว");
+                return;
+            }
 
             switch (cmd)
             {
@@ -320,7 +336,7 @@ namespace SanthaiCoop
 
         private void OnGUI()
         {
-            if (!ChatAvailable && _lines.Count == 0) return;
+            if (!ChatAvailable && !_typing && _lines.Count == 0) return;
             EnsureStyles();
             GUI.depth = -900;
 
@@ -333,8 +349,6 @@ namespace SanthaiCoop
             if (_typing) HandleTypingKeys();
             DrawLog();
             if (_typing) DrawInput();
-            else if (ChatAvailable && Santhai.playerManager != null && Santhai.playerManager.Player != null)
-                GUI.Label(new Rect(24, _vh - 262, 400, 26), "Enter = แชต", _hint);
         }
 
         private void HandleTypingKeys()
@@ -398,6 +412,13 @@ namespace SanthaiCoop
             {
                 GUI.FocusControl(InputControl);
                 _focusPending = false;
+                _caretPending = _input.Length > 0;
+            }
+            else if (_caretPending && Event.current.type == EventType.Repaint)
+            {
+                // opened with "/" already typed: the caret goes after it (focusing selects the whole text)
+                if (GUIUtility.GetStateObject(typeof(TextEditor), GUIUtility.keyboardControl) is TextEditor te) { te.text = _input; te.MoveTextEnd(); }
+                _caretPending = false;
             }
             GUI.Label(new Rect(rect.x + 4, rect.yMax + 2, 640, 24), "Enter = ส่ง   ·   Esc = ยกเลิก", _hint);
         }

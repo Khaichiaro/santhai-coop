@@ -458,6 +458,9 @@ namespace SanthaiCoop
         }
 
         /// <summary>Right away (digging, building): not at the next check, so the others see every step at once.</summary>
+        /// <summary>A mound / crop changed here outside the game's own digging: everyone gets it now.</summary>
+        internal static void SendData(ObjectPlaced op) => SendNow(op);
+
         private static void SendNow(ObjectPlaced op)
         {
             if (_applying || !Active || op == null || string.IsNullOrEmpty(op.Key)) return;
@@ -491,6 +494,14 @@ namespace SanthaiCoop
                 if (!__result || _applying || !Active || objectplace == null) return;
                 try
                 {
+                    // A mound sends how deep it is dug as it is now: the buffalo's plow makes them fully dug at once (it
+                    // sets the depth itself, no digging that would send it later) - the others got a barely dug one.
+                    if (objectplace.GetComponentInChildren<PlantHole>() != null || objectplace.GetComponentInChildren<DirtHole>() != null)
+                    {
+                        objectplace.SendMessage("PrepareData", SendMessageOptions.DontRequireReceiver);
+                        objectplace.SendMessage("PrepareData", SendMessageOptions.DontRequireReceiver); // (a mound only writes it the 2nd time)
+                        if (!string.IsNullOrEmpty(objectplace.Data) && objectplace.Data != data) { data = objectplace.Data; Mgr.UpdateData(objectplace.Key, data); }
+                    }
                     var t = objectplace.transform;
                     string line = Line(objectplace.ItemKey, objectplace.Key, t.position, t.eulerAngles, data, objectplace.Form,
                         Santhai.timer != null ? Santhai.timer.GameTime : 0, Scene, objectplace.LastTimeShowed, 0, objectplace.PermaRate);
@@ -516,8 +527,12 @@ namespace SanthaiCoop
                     _lastData.Remove(key);
                     _lastSig.Remove(key);
                     CropOwners.Remove(key);
-                    if (__instance.GetComponentInChildren<PlantHole>() != null || __instance.GetComponentInChildren<DirtHole>() != null)
-                        Plugin.Log.LogInfo($"Mound {key} at {__instance.transform.position.x:0.0} gone here (removed for everyone).");
+                    var gone = __instance.GetComponentInChildren<PlantHole>();
+                    if (gone != null || __instance.GetComponentInChildren<DirtHole>() != null)
+                        Plugin.Log.LogInfo($"Mound {key} at {__instance.transform.position.x:0.0} gone here (removed for everyone)" +
+                            (gone != null ? $": empty {gone.LifeTime:0}/{gone.LifeTimeMax:0} s{(gone.Plant != null ? ", has a crop" : "")}" : "") +
+                            (__instance.CanUpdate && __instance.LifeTime > 0f ? $", worn {(1f - __instance.GetDurability) * 100f:0}%" : "") +
+                            $", {(OthersHere() ? "others here" : "nobody else here")}.");
                     SendOwned(MsgType.PlacedRemove, w => w.Write(key));
                 }
                 catch (System.Exception e) { Plugin.Log.LogWarning($"World objects (remove): {e.Message}"); }

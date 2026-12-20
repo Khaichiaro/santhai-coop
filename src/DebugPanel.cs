@@ -42,7 +42,7 @@ namespace SanthaiCoop
 
         private void OnGUI()
         {
-            if (!Plugin.DebugMode.Value || CoopFlow.InMenu) return;
+            if (!Plugin.DebugMode.Value || !Plugin.DebugUnlocked.Value || CoopFlow.InMenu) return;
             EnsureStyles();
             float scale = Screen.height / 1080f * DisplaySettings.UiScale;
             GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
@@ -102,10 +102,57 @@ namespace SanthaiCoop
             var tm = Santhai.timer;
             GUILayout.Label($"เวลา {(tm != null && tm.WorldDate != null ? tm.WorldDate.deltaHour.ToString("0.0") : "-")} ชม. / ตรวจบ้าน", _title);
             Row(("เวลา +3 ชม.", () => AddHours(3)), ("ตรวจแสงบ้าน (log)", () => Done(HouseYard.DumpLights())));
+            Row(("ตรวจของบนจอ (log)", () => Done(MapRenderFix.DumpOnScreen())));
+
+            GUILayout.Label($"สัตว์เลี้ยง / ผู้ติดตาม (เดินตาม {FollowCount()}/{(Santhai.npcManger != null ? Santhai.npcManger.CanFollowingCount : 0)})", _title);
+            Row(("เสกสัตว์เลี้ยง", () => SpawnFollower(pet: true)), ("เสกผู้ติดตาม", () => SpawnFollower(pet: false)));
+            var spawned = Spawned();
+            Row(($"ลบตัวล่าสุดที่เสก", () => RemoveSpawned(true)), ($"ลบทุกตัวที่เสก ({spawned.Count})", () => RemoveSpawned(false)));
+
+            GUILayout.Label($"ของบนพื้น (ทดสอบความลื่น): ตอนนี้ในแมพมี {GroundItemSync.LiveCount} ชิ้น, FPS {(1f / Mathf.Max(0.0001f, Time.smoothDeltaTime)):0}", _title);
+            Row(("ทิ้งของ 100 ชิ้น", () => Done(DropTest(100))), ("ทิ้งของ 500 ชิ้น", () => Done(DropTest(500))),
+                ("ลบของบนพื้นทั้งแมพ (ทุกคน)", () => Done(GroundItemSync.DebugClear())));
+
+            GUILayout.Label("แต่งงาน (ทดสอบ): มีผลกับตัวละครเครื่องนี้เท่านั้น", _title);
+            GUILayout.Label(Marriage.DebugState, _label);
+            GUILayout.Label(SpouseShare.DebugState, _label);
+            Row(("เสกชีโน่ (ข้ามเควสชีโน่)", SpawnShino));
+            Row(("พร้อมแต่ง (ความสัมพันธ์ 6 + แหวน)", () => Done(Marriage.DebugReady())), ("ให้มีบ้าน (ข้ามการซื้อ)", () => Done(Marriage.DebugHouse())));
+            Row(("ยกเลิกแต่งกับเชฟเจ", () => Done(Marriage.DebugUnwed("JAY"))), ("ยกเลิกแต่งกับชีโน่", () => Done(Marriage.DebugUnwed("CHIN"))));
+
+            GUILayout.Label("บอส (ทดสอบ): นับว่าฆ่า / ล้างการฆ่า มีผลกับตัวละครเครื่องนี้เท่านั้น", _title);
+            foreach (var b in BossGate.Bosses)
+            {
+                var bb = b;
+                GUILayout.Label($"{b.Th} ({b.Scene}): {(BossGate.KilledHere(b) ? "ฆ่าแล้ว" : "ยังไม่ได้ฆ่า")}", _label);
+                Row(("ไปหน้าประตู", () => Done(BossGate.DebugGo(bb, door: true))), ("เข้าแมพบอส", () => Done(BossGate.DebugGo(bb, door: false))),
+                    ("นับว่าฆ่า", () => Done(BossGate.DebugCredit(bb))), ("ล้างการฆ่า", () => Done(BossGate.DebugReset(bb))));
+            }
+            GUILayout.Label($"เควสนักมวยไปสู้นักบินปาล์ม (BOX12): {BossGate.PalmQuestState}", _label);
+            Row(("รับเควส", () => Done(BossGate.DebugPalmQuest(true))), ("ไปสู้นักบินปาล์ม", () => Done(BossGate.DebugPalmGo())),
+                ("เอาเควสออก", () => Done(BossGate.DebugPalmQuest(false))));
+            GUILayout.Label($"เควสสันดานจัง (SUNDAN9 จบแล้วกลายเป็นพระ): {(BossGate.SundanDoneHere ? "จบแล้ว" : "ยังไม่จบ")}", _label);
+            Row(("นับว่าเควสจบ", () => Done(BossGate.DebugSundan(true))), ("ล้างเควส", () => Done(BossGate.DebugSundan(false))));
 
             GUILayout.EndScrollView();
             if (!string.IsNullOrEmpty(_last)) GUILayout.Label(_last, _label);
             GUI.DragWindow();
+        }
+
+        /// <summary>Drops this many single items around us, the game's own way (shared like any other drop).</summary>
+        private static string DropTest(int count)
+        {
+            var pm = Santhai.playerManager;
+            if (pm == null || pm.Player == null || Santhai.itemManager == null) return "ยังไม่อยู่ในแมพ";
+            string[] keys = { "METAL", "FISH", "FISH3", "FISH5", "FISH6", "FISH7" };
+            var at = pm.Player.transform.position;
+            int made = 0;
+            for (int i = 0; i < count; i++)
+            {
+                var pos = at + new Vector3(Random.Range(-4f, 4f), 1.5f + Random.Range(0f, 1f), 0f);
+                if (Santhai.itemManager.DropItem(keys[i % keys.Length], 1, pos, true, true, 0f, "") != null) made++;
+            }
+            return $"ทิ้งของ {made} ชิ้นรอบตัว (ในแมพมี {GroundItemSync.LiveCount} ชิ้น)";
         }
 
         private void Row(params (string text, System.Action act)[] buttons)
@@ -127,6 +174,117 @@ namespace SanthaiCoop
         }
 
         /// <summary>Moves the clock only (no sleeping, no growing): for looking at day/night things.</summary>
+        // ---- pets / followers (spawned the game's own way: CharacterInventory.SpawnNPC, like a pet item)
+
+        private static List<NPCCharacter> _pets, _followers;
+        private int _petAt, _followerAt;
+        /// <summary>What this window made, per character, kept across restarts (so it can always be taken away again).</summary>
+        private static string SpawnKey => "SanthaiCoop_DebugSpawned_" + (Santhai.playerManager != null ? Santhai.playerManager.PlayerUID : "");
+
+        private static List<string> Spawned()
+        {
+            var list = new List<string>();
+            foreach (var u in PlayerPrefs.GetString(SpawnKey, "").Split(';')) if (!string.IsNullOrEmpty(u)) list.Add(u);
+            return list;
+        }
+
+        private static void SaveSpawned(List<string> list) { PlayerPrefs.SetString(SpawnKey, string.Join(";", list.ToArray())); PlayerPrefs.Save(); }
+
+        private static int FollowCount()
+        {
+            var nm = Santhai.npcManger;
+            int n = 0;
+            if (nm != null && nm.FollowerList != null) foreach (var f in nm.FollowerList) if (f != null && f.SceneStay == "Following") n++;
+            return n;
+        }
+
+        private static void BuildKinds()
+        {
+            if (_pets != null) return;
+            _pets = new List<NPCCharacter>(); _followers = new List<NPCCharacter>();
+            var seen = new HashSet<string>();
+            foreach (var n in Resources.LoadAll<NPCCharacter>(""))
+            {
+                if (n == null || string.IsNullOrEmpty(n.NPCKey) || n.IsPlayer || !seen.Add(n.NPCKey)) continue;
+                if (n.GetComponent<AIController>() == null || n.IsBoss || n.tag == "Enemy" || n.Team == 4) continue;
+                if (n.IsPet) _pets.Add(n); else _followers.Add(n);
+            }
+            Plugin.Log.LogInfo($"Debug: {_pets.Count} pet kind(s), {_followers.Count} follower kind(s): pets {string.Join(" ", _pets.ConvertAll(x => x.NPCKey).ToArray())}");
+        }
+
+        private void SpawnFollower(bool pet)
+        {
+            BuildKinds();
+            var list = pet ? _pets : _followers;
+            if (list.Count == 0) { _last = pet ? "ไม่พบสัตว์เลี้ยงในเกม" : "ไม่พบผู้ติดตามในเกม"; return; }
+            int i = pet ? _petAt++ % list.Count : _followerAt++ % list.Count;
+            var kind = list[i];
+            var nm = Santhai.npcManger;
+            int before = nm != null && nm.FollowerList != null ? nm.FollowerList.Count : 0;
+            Player.Inventory.SpawnNPC(kind.gameObject, 1);
+            // remember what we made (to take it away again)
+            if (nm != null && nm.FollowerList != null && nm.FollowerList.Count > before)
+            {
+                var made = Spawned();
+                made.Add(nm.FollowerList[nm.FollowerList.Count - 1].UID);
+                SaveSpawned(made);
+            }
+            bool full = FollowCount() > (nm != null ? nm.CanFollowingCount : 0) - 1 && !nm.IsFollowing(kind.NPCKey);
+            Done($"{(pet ? "สัตว์เลี้ยง" : "ผู้ติดตาม")}: {kind.Name} ({kind.NPCKey}){(full ? " - เดินตามเต็มแล้ว ตัวนี้อยู่ประจำแมพนี้แทน" : "")}");
+        }
+
+        /// <summary>
+        /// Shino (CHIN) as if her quests were done (she follows us): to test her wedding without CHIN1-CHIN8.
+        /// One in the world: not while someone else has her.
+        /// </summary>
+        private void SpawnShino()
+        {
+            BuildKinds();
+            var kind = _followers.Find(x => x.NPCKey == "CHIN");
+            var nm = Santhai.npcManger;
+            if (Player == null || nm == null || nm.FollowerList == null) { _last = "เข้าเกมก่อน"; return; }
+            if (kind == null) { _last = "ไม่พบชีโน่ในเกม"; return; }
+            foreach (var f in nm.FollowerList)
+                if (f != null && f.NPCKey == "CHIN") { _last = $"มีชีโน่อยู่แล้ว ({(f.SceneStay == "Following" ? "เดินตามอยู่" : "อยู่ที่ " + f.SceneStay)})"; return; }
+            ulong me = CoopSession.Instance != null ? CoopSession.Instance.Me.m_SteamID : 0;
+            ulong holder = SpouseShare.HolderOf("CHIN");
+            if (SpouseShare.On("CHIN") && holder != 0 && holder != me) { _last = "ชีโน่อยู่กับคนอื่นแล้ว (ตัวเดียวทั้งโลก): ไปเรียกจากตัวที่เขาทิ้งไว้ หรือแย่งแต่ง"; return; }
+            int before = nm.FollowerList.Count;
+            Player.Inventory.SpawnNPC(kind.gameObject, 1);
+            if (nm.FollowerList.Count > before)
+            {
+                var made = Spawned();
+                made.Add(nm.FollowerList[nm.FollowerList.Count - 1].UID);
+                SaveSpawned(made);
+            }
+            Done("เสกชีโน่แล้ว (เหมือนทำเควสชีโน่ถึงขั้นเรียกตามได้): กด 'พร้อมแต่ง' กับ 'ให้มีบ้าน' แล้วคุยกับชีโน่เพื่อขอแต่งงาน");
+        }
+
+        /// <summary>Takes away what this window made: from the map we stand in and from the character's follower list
+        /// (also ones that stayed in another map because the following slots were full).</summary>
+        private void RemoveSpawned(bool lastOnly)
+        {
+            var nm = Santhai.npcManger;
+            var list = Spawned();
+            if (nm == null || list.Count == 0) { _last = "ไม่มีตัวที่เสกจากหน้าต่างนี้"; return; }
+            var take = lastOnly ? new List<string> { list[list.Count - 1] } : new List<string>(list);
+            int n = 0, wed = 0;
+            var pm = Santhai.playerManager;
+            foreach (var uid in take)
+            {
+                // a spouse (Shino brought here, then married): not a test spawn any more
+                var f = nm.FollowerList != null ? nm.FollowerList.Find(x => x != null && x.UID == uid) : null;
+                if (f != null && pm != null && ((f.NPCKey == "JAY" && pm.IsEvented("WEDDED")) || (f.NPCKey == "CHIN" && pm.IsEvented("WEDDEDCHIN"))))
+                { list.Remove(uid); wed++; continue; }
+                foreach (var c in FindObjectsOfType<NPCCharacter>()) if (c != null && c.UID == uid) Destroy(c.gameObject);
+                nm.RemoveNPCByUID(uid); // out of the list for good (the game's "unfollow" would leave it in this map)
+                list.Remove(uid);
+                n++;
+            }
+            SaveSpawned(list);
+            Done($"ลบตัวที่เสก {n} ตัว (ออกจากแมพและรายการผู้ติดตามแล้ว เหลือ {list.Count})" + (wed > 0 ? $" ไม่ลบคู่แต่งงาน {wed} ตัว" : ""));
+        }
+
         private void AddHours(int h)
         {
             var s = CoopSession.Instance;

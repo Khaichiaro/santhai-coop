@@ -49,12 +49,105 @@ namespace SanthaiCoop
 
         public static bool InMenu => SceneManager.GetActiveScene().name == MenuScene;
 
+        /// <summary>
+        /// A map is still loading. Once the new map stands, the game keeps its own "loading" flag up for 3 more
+        /// seconds (a guard for itself) while the map is already on screen; the map's monsters and villagers are shared from then on
+        /// (else everyone's own villagers and monsters show for those seconds and get swapped for the shared ones in
+        /// front of the player).
+        /// </summary>
+        public static bool Loading => Santhai.IsLoadingScene && (_settled < 0 || SceneManager.GetActiveScene().handle != _settled);
+
+        /// <summary>The map the game's 3-second after-load guard is running for (-1: none).</summary>
+        private static int _settled = -1;
+        private static bool _wasLoading;
+
+        /// <summary>Every frame: a new load starting forgets the last settled map.</summary>
+        private static void TrackLoading()
+        {
+            bool l = Santhai.IsLoadingScene;
+            if (l && !_wasLoading) _settled = -1;
+            _wasLoading = l;
+            SetLoadBoost(Loading);
+        }
+
+        // Faster map loads. Unity builds a map loaded in the background a few milliseconds per frame (by default about
+        // 4 ms of each frame, the rest the loading screen's frame rate) and sends textures to the graphics card 2 ms a
+        // frame. While a map loads (the loading screen) both get much more of each frame; back to normal once it stands.
+        private static bool _boost;
+        private static UnityEngine.ThreadPriority _prioWas = UnityEngine.ThreadPriority.BelowNormal;
+        private static int _sliceWas = 2;
+        private static float _loadStart = -1f;
+
+        private static void SetLoadBoost(bool on)
+        {
+            if (on && _loadStart < 0f) _loadStart = Time.unscaledTime;
+            if (on == _boost) return;
+            _boost = on;
+            try
+            {
+                if (on)
+                {
+                    _prioWas = Application.backgroundLoadingPriority;
+                    _sliceWas = QualitySettings.asyncUploadTimeSlice;
+                    Application.backgroundLoadingPriority = UnityEngine.ThreadPriority.High;
+                    QualitySettings.asyncUploadTimeSlice = Mathf.Max(_sliceWas, 8);
+                }
+                else
+                {
+                    Application.backgroundLoadingPriority = _prioWas;
+                    QualitySettings.asyncUploadTimeSlice = _sliceWas;
+                }
+            }
+            catch (System.Exception e) { Plugin.Log.LogWarning($"Load boost: {e.Message}"); }
+        }
+
+        /// <summary>Once at start: a bigger buffer for sending textures to the graphics card while loading.</summary>
+        internal static void SetUploadBuffer()
+        {
+            try { if (QualitySettings.asyncUploadBufferSize < 16) QualitySettings.asyncUploadBufferSize = 16; } catch { }
+        }
+
+        [HarmonyPatch]
+        private static class LoadingPatches
+        {
+            /// <summary>The new map stands; the game starts its 3-second guard: the map counts as loaded for co-op.</summary>
+            [HarmonyPrefix, HarmonyPatch(typeof(SceneLoader), "loadingSceneDisableDelay")]
+            private static void Settled()
+            {
+                _settled = SceneManager.GetActiveScene().handle;
+                string took = _loadStart >= 0f ? $" (loaded in {Time.unscaledTime - _loadStart:0.0} s)" : "";
+                _loadStart = -1f;
+                SetLoadBoost(false);
+                Plugin.Log.LogInfo($"Map {SceneManager.GetActiveScene().name} stands{took}: who controls its monsters/villagers is settled now (the game's 3-second guard runs on).");
+                LoadCover.OnMapStands();
+            }
+
+            /// <summary>Another map load begins.</summary>
+            [HarmonyPrefix, HarmonyPatch(typeof(SceneLoader), nameof(SceneLoader.ChangeScene))]
+            private static void NewLoad() { _settled = -1; _loadStart = Time.unscaledTime; }
+        }
+
         public static bool LocalInWorld
         {
             get
             {
                 var pm = Santhai.playerManager;
                 return pm != null && pm.Player != null && !InMenu && !Santhai.IsLoadingScene;
+            }
+        }
+
+        /// <summary>
+        /// Like <see cref="InSharedWorld"/>, but true from the moment the new map stands (not 3 seconds later): who
+        /// controls this map's monsters and villagers is settled before they are seen, not after.
+        /// </summary>
+        public static bool InSharedMap
+        {
+            get
+            {
+                var s = CoopSession.Instance;
+                var pm = Santhai.playerManager;
+                if (s == null || !s.InLobby || pm == null || pm.Player == null || InMenu || Loading) return false;
+                return s.IsHost || (Instance != null && Instance.Stage == ClientStage.InHostWorld);
             }
         }
 
@@ -116,7 +209,14 @@ namespace SanthaiCoop
 
         private void Update()
         {
+            long t0 = Perf.T();
+            try { UpdateTimed(); } finally { Perf.Add("CoopFlow", t0); }
+        }
+
+        private void UpdateTimed()
+        {
             Watchdog.Step = "CoopFlow";
+            TrackLoading();
             if (Time.unscaledTime < _nextTick) return;
             _nextTick = Time.unscaledTime + 0.3f;
 
@@ -295,8 +395,16 @@ namespace SanthaiCoop
             {
                 pm.IsGameSaved = false;
                 pm.SaveGame();
+                // the whole save: written, then its last step (its "saving" cover goes, the cloud copy) - leaving the
+                // map in between cut that step off and its cover stayed up over the menu (until the 12 s watchdog)
                 float until = Time.unscaledTime + 10f;
-                while (!pm.IsGameSaved && Time.unscaledTime < until) yield return null;
+                while (!pm.IsSavedGame && Time.unscaledTime < until) yield return null;
+                if (!pm.IsSavedGame)
+                {
+                    Plugin.Log.LogInfo($"Leaving: the save {(pm.IsGameSaved ? "is written but its last step still waits" : "isn't written yet")} after 10 s - finishing it here.");
+                    try { Santhai.StopWaiting("savegame"); } catch { }
+                    if (pm.IsGameSaved) pm.IsSavedGame = true;
+                }
                 yield return new WaitForSecondsRealtime(0.5f);
                 MpWorlds.UploadNow(); // our character in the host's world, as just saved
             }
@@ -453,7 +561,8 @@ namespace SanthaiCoop
             {
                 _moveNextTo = owner;
                 // Same call the game's doors use; an unknown door key just spawns at the map origin, then we move.
-                Santhai.playerManager.ChangeScene(HomeMaps.PrepareLoad(scene), 0f, "");
+                // (into a pen: its building's key, or it would be no pen in particular)
+                Santhai.playerManager.ChangeScene(HomeMaps.PrepareLoad(scene), 0f, FarmBuildings.PenKeyOfPlayer(owner, scene));
             }
             s.Log($"Warping to {s.NameOf(new CSteamID(owner))} ({scene})");
             return true;

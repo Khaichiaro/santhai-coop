@@ -44,6 +44,8 @@ namespace SanthaiCoop
         }
         internal IEnumerable<NPCCharacter> PuppetNpcs { get { foreach (var p in _puppets.Values) if (p != null && p.Npc != null) yield return p.Npc; } }
         private readonly Dictionary<string, GameObject> _templates = new Dictionary<string, GameObject>();
+        /// <summary>Our own monsters we switched off here (to see if the game switches one back on).</summary>
+        private readonly HashSet<int> _putAway = new HashSet<int>();
         private float _nextLocalSweep;
 
         /// <summary>Set while a puppet is being killed on the host's word (lets it die and, for the killer, drop loot).</summary>
@@ -84,7 +86,7 @@ namespace SanthaiCoop
             _hitters.Clear();
             _puppets.Clear();     // the objects die with the old scene
             _noRemake.Clear();
-            _templates.Clear();
+            _templates.Clear(); _putAway.Clear();
             _dumped = false;
         }
 
@@ -97,21 +99,27 @@ namespace SanthaiCoop
         {
             var s = CoopSession.Instance;
             MapController = 0;
-            if (s == null || !s.InLobby || !CoopFlow.InSharedWorld || Santhai.IsLoadingScene || PlayerSync.Instance == null) return;
+            if (s == null || !s.InLobby || !CoopFlow.InSharedMap || PlayerSync.Instance == null) return; // (from the moment the map stands)
             _me = s.Me.m_SteamID;
             _others.Clear();
             PlayerSync.Instance.OthersInScene(HomeMaps.Current, _others);
             if (_others.Count == 0) return;
             // Whoever entered the map first keeps it (their monsters stay); near-ties go to the host, then the lowest ID.
+            // In a story boss map someone still needs, only they may (their game shows the boss).
             ulong host = s.HostId.m_SteamID;
-            ulong best = _me;
-            float bestAt = Time.unscaledTime - Time.timeSinceLevelLoad;
-            foreach (var (id, at) in _others)
+            var only = BossGate.ControlNeeders(HomeMaps.Current, _me, _others);
+            ulong best = 0;
+            float bestAt = 0f;
+            void Consider(ulong id, float at)
             {
+                if (only != null && !only.Contains(id)) return;
                 bool earlier = at < bestAt - 1f;
                 bool tie = Mathf.Abs(at - bestAt) <= 1f;
-                if (earlier || (tie && (id == host || (best != host && id < best)))) { best = id; bestAt = at; }
+                if (best == 0 || earlier || (tie && (id == host || (best != host && id < best)))) { best = id; bestAt = at; }
             }
+            Consider(_me, Time.unscaledTime - Time.timeSinceLevelLoad);
+            foreach (var (id, at) in _others) Consider(id, at);
+            if (best == 0) best = _me;
             MapController = best;
             if (best != _loggedController || SceneManager.GetActiveScene().handle != _loggedControllerScene)
             {
@@ -156,6 +164,9 @@ namespace SanthaiCoop
         internal static bool IsCreature(NPCCharacter n)
         {
             if (n == null || n.IsPlayer || n.IsPlayerTeam || n.IsPet) return false;
+            if (BoxingRings.IsCalmForm(n)) return false; // the worn-out boxer: each machine its own, nobody fights him
+            // someone's helper / pet / follower shown here, or a stayer kept here: never one of the map's monsters
+            if (n.GetComponent<LiveTarget>() != null || n.GetComponent<StayCopy>() != null || n.transform.root.name.StartsWith("SanthaiCoop")) return false;
             var ai = n.GetComponent<AIController>();
             if (ai == null || ai.IsFollowerNPC) return false;
             var p = Santhai.playerManager != null ? Santhai.playerManager.Player : null;
@@ -175,6 +186,12 @@ namespace SanthaiCoop
 
         private void Update()
         {
+            long t0 = Perf.T();
+            try { UpdateTimed(); } finally { Perf.Add("MonsterSync", t0); }
+        }
+
+        private void UpdateTimed()
+        {
             Watchdog.Step = "MonsterSync";
             if (CoopFlow.LocalInWorld && !Santhai.IsLoadingScene && Time.timeSinceLevelLoad > 3f) DumpOnce();
             UpdateController();
@@ -184,6 +201,12 @@ namespace SanthaiCoop
                 if (MapController == 0 || MapController == _me) PromotePuppets();
                 // Another player took over: they number monsters differently, start over from their list.
                 else ClearPuppets();
+            }
+            else if (_puppetsFrom != MapController && _puppetsFrom != 0 && _puppetsFrom != _me && (MapController == 0 || MapController == _me)
+                     && _templates.Count > 0 && BoxingRings.IsRing(SceneManager.GetActiveScene().name))
+            {
+                // A boxing match was someone else's and its opponent is down: now it's ours, so ours steps into the ring.
+                RingOpponentBack(null);
             }
             _puppetsFrom = MapController;
             PlayerProxies.Tick(HostMode);
@@ -196,16 +219,28 @@ namespace SanthaiCoop
 
         // ================================================================== host
 
+        private readonly List<NPCCharacter> _creatures = new List<NPCCharacter>();
+        private float _nextCreatureScan;
+        private int _creatureScene = -1;
+
         private void TickHost()
         {
             if (Time.unscaledTime < _nextSend) return;
             _nextSend = Time.unscaledTime + SendInterval;
             DumpOnce();
 
-            var list = new List<(int id, NPCCharacter npc)>();
-            foreach (var npc in FindObjectsOfType<NPCCharacter>())
+            // the creatures here, looked up again every half second (every send, 30x a second, cost a lot)
+            if (Time.unscaledTime >= _nextCreatureScan || _creatureScene != SceneManager.GetActiveScene().handle)
             {
-                if (!npc.IsAlive || !IsCreature(npc)) continue;
+                _nextCreatureScan = Time.unscaledTime + 0.5f;
+                _creatureScene = SceneManager.GetActiveScene().handle;
+                _creatures.Clear();
+                foreach (var c in FindObjectsOfType<NPCCharacter>()) if (c != null && IsCreature(c)) _creatures.Add(c);
+            }
+            var list = new List<(int id, NPCCharacter npc)>();
+            foreach (var npc in _creatures)
+            {
+                if (npc == null || !npc.gameObject.activeInHierarchy || !npc.IsAlive) continue;
                 int inst = npc.GetInstanceID();
                 if (!_netIdByInstance.TryGetValue(inst, out int id))
                 {
@@ -263,6 +298,7 @@ namespace SanthaiCoop
             float amount = r.ReadSingle();
             int critLevel = r.BaseStream.Position < r.BaseStream.Length ? r.ReadInt32() : 0;
             bool shown = r.BaseStream.Position < r.BaseStream.Length ? r.ReadBoolean() : true;
+            var force = r.BaseStream.Position + 12 <= r.BaseStream.Length ? new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()) : Vector3.zero;
             if (!_byNetId.TryGetValue(netId, out var npc) || npc == null || !npc.IsAlive || amount <= 0f) return;
 
             AddHitter(netId, from);
@@ -276,7 +312,7 @@ namespace SanthaiCoop
             {
                 // Through the game's own damage code: hit animation, damage number, the monster turns to fight, and its
                 // "recently hit" timers start (otherwise it heals straight back). Then set the exact HP the hitter dealt.
-                var pkg = new DamagePackage { Damage = amount, MinimumDamage = amount, PureDamage = true, ActionAfterHit = shown, Team = -1, LevelDamage = critLevel };
+                var pkg = new DamagePackage { Damage = amount, MinimumDamage = amount, PureDamage = true, ActionAfterHit = shown, Team = -1, LevelDamage = critLevel, Force = force };
                 RemoteHitFrom = from; // the hit effect we pass on is theirs
                 try { npc.ApplyDamage(pkg); } finally { RemoteHitFrom = 0; }
                 // It fights back against whoever hit it (their stand-in here), not us.
@@ -627,6 +663,34 @@ namespace SanthaiCoop
         public int PuppetCount => _puppets.Count;
 
         /// <summary>Monster prefabs this map's spawners use, plus our own (switched-off) copies of hand-placed monsters.</summary>
+        /// <summary>
+        /// Boxing ring, our turn now (our quest still needs the fight): our own opponent, kept switched off while the
+        /// match was someone else's, steps back in. Only the real opponent, never the worn-out pilot.
+        /// </summary>
+        private void RingOpponentBack(HashSet<string> aliveKeys)
+        {
+            string scene = SceneManager.GetActiveScene().name;
+            string key = BoxingRings.OpponentOf(scene);
+            if (key == null || (BoxingRings.OurNeeds() & BoxingRings.BitOf(scene)) == 0)
+            {
+                Plugin.Log.LogInfo($"Ring {scene}: the map is ours now, but we have no match to fight here (no opponent of ours brought back).");
+                return;
+            }
+            if (aliveKeys != null && aliveKeys.Contains(key)) return;
+            if (!_templates.TryGetValue(key, out var t) || t == null || !t.scene.IsValid())
+            {
+                Plugin.Log.LogInfo($"Ring {scene}: our turn, but our own {key} wasn't kept here.");
+                return;
+            }
+            var n = t.GetComponent<NPCCharacter>();
+            if (n == null || BoxingRings.IsCalmForm(n)) return;
+            _templates.Remove(key);
+            _putAway.Remove(t.GetInstanceID());
+            t.SetActive(true);
+            BoxingRings.OpponentBack(n);
+            Plugin.Log.LogInfo($"Ring {scene}: our turn - our own {key} is back (hp {n.HealthPoint:0}/{n.HealthPointMax:0}).");
+        }
+
         private void CollectTemplates()
         {
             foreach (var sp in Resources.FindObjectsOfTypeAll<Spawner>())
@@ -635,7 +699,7 @@ namespace SanthaiCoop
                 foreach (var prefab in sp.Spawn)
                 {
                     var n = prefab != null ? prefab.GetComponent<NPCCharacter>() : null;
-                    if (n != null && !_templates.ContainsKey(TemplateKey(n))) _templates[TemplateKey(n)] = prefab;
+                    if (n != null && !BoxingRings.IsCalmForm(n) && !_templates.ContainsKey(TemplateKey(n))) _templates[TemplateKey(n)] = prefab;
                 }
             }
             // Anything else the game has loaded (hidden/dead monsters of this map, prefabs other maps reference).
@@ -643,6 +707,7 @@ namespace SanthaiCoop
             foreach (var n in Resources.FindObjectsOfTypeAll<NPCCharacter>())
             {
                 if (n == null || n.GetComponent<MonsterPuppet>() != null) continue;
+                if (BoxingRings.IsCalmForm(n)) continue; // the worn-out pilot is not what a living one looks like
                 string k = TemplateKey(n);
                 bool inScene = n.gameObject.scene.IsValid();
                 if (!_templates.TryGetValue(k, out var have) || have == null || (inScene && !have.scene.IsValid()))
@@ -664,7 +729,21 @@ namespace SanthaiCoop
                     if (!_templates.TryGetValue(key, out var have) || have == null || !have.scene.IsValid() || have == npc.gameObject)
                     {
                         npc.gameObject.SetActive(false);
+                        if (have == npc.gameObject && _putAway.Contains(npc.gameObject.GetInstanceID()))
+                        {
+                            // The game's own script switches it back on (a fight that starts with a quest shows its boss
+                            // every frame): keep a switched-off copy to copy from, and let the original go - else it
+                            // stays on screen as a second one, unshared.
+                            var copy = Instantiate(npc.gameObject, npc.transform.position, npc.transform.rotation);
+                            copy.name = npc.gameObject.name;
+                            _templates[key] = copy;
+                            _putAway.Add(copy.GetInstanceID());
+                            Destroy(npc.gameObject);
+                            Plugin.Log.LogInfo($"Our own '{key}' in {HomeMaps.Current} was switched back on by the game: replaced by a switched-off copy (the map's controller's one is the one shown).");
+                            continue;
+                        }
                         _templates[key] = npc.gameObject;
+                        _putAway.Add(npc.gameObject.GetInstanceID());
                     }
                     else Destroy(npc.gameObject);
                 }
@@ -713,6 +792,18 @@ namespace SanthaiCoop
             c is NPCCharacter npc && _netIdByInstance.TryGetValue(npc.GetInstanceID(), out int id) ? id : 0;
 
         /// <summary>Our copy of the controller's monster <paramref name="netId"/>, if shown.</summary>
+        /// <summary>Controller: the net id of a monster that is dying right now (its entry may be gone already).</summary>
+        internal int DeathNetId(NPCCharacter npc)
+        {
+            if (npc == null) return 0;
+            int key = npc.GetInstanceID();
+            if (_netIdByInstance.TryGetValue(key, out int id)) return id;
+            return _justDied.TryGetValue(key, out id) ? id : 0;
+        }
+
+        /// <summary>Controller: our shared monster <paramref name="netId"/> (null if none).</summary>
+        internal NPCCharacter ControlledNpc(int netId) => HostMode && _byNetId.TryGetValue(netId, out var n) && n != null ? n : null;
+
         internal NPCCharacter PuppetNpc(int netId) =>
             _puppets.TryGetValue(netId, out var p) && p.Npc != null ? p.Npc : null;
 
@@ -722,6 +813,13 @@ namespace SanthaiCoop
         /// <summary>A shared monster is dying here: remember who may take its corpse's loot.</summary>
         internal void RememberCorpseLoot(NPCCharacter npc)
         {
+            if (BossGate.IsLocalTarget(npc))
+            {
+                // the one who broke it gets what its remains drop, as the game gives it; ours broken for them drops nothing
+                if (BossGate.BreakingForOthers)
+                    _corpses.Add(new CorpseRule { Pos = npc.transform.position, Until = Time.unscaledTime + 3f, Allow = false, Direct = false });
+                return;
+            }
             bool shared = npc.GetComponent<MonsterPuppet>() != null || (HostMode && _netIdByInstance.ContainsKey(npc.GetInstanceID()));
             if (!shared) return;
             bool allow = LootDecision(npc, out bool direct);
@@ -764,9 +862,16 @@ namespace SanthaiCoop
                 RegisterWithSpawner(p.Npc);
                 n++;
             }
+            // In a boxing ring the opponent that went down was someone else's match: ours steps in now.
+            if (BoxingRings.IsRing(SceneManager.GetActiveScene().name))
+            {
+                var alive = new HashSet<string>();
+                foreach (var p in _puppets.Values) if (p.Npc != null && p.Npc.IsAlive) alive.Add(p.Key);
+                RingOpponentBack(alive);
+            }
             _puppets.Clear();
             // Our own switched-off monsters stay off: the taken-over ones replace them.
-            _templates.Clear();
+            _templates.Clear(); _putAway.Clear();
             if (n > 0) Plugin.Log.LogInfo($"Took over {n} monster(s) in this map (same HP and place).");
         }
 
@@ -799,11 +904,11 @@ namespace SanthaiCoop
             // Templates are our own switched-off monsters: bring them back.
             foreach (var t in _templates.Values)
                 if (t != null && t.scene.IsValid() && t.GetComponent<NPCCharacter>() != null) t.SetActive(true);
-            _templates.Clear();
+            _templates.Clear(); _putAway.Clear();
         }
 
         /// <summary>Friend: we hit a puppet; the host applies it to the real monster.</summary>
-        internal static void ReportHit(MonsterPuppet puppet, float amount, int critLevel = 0, bool shown = true)
+        internal static void ReportHit(MonsterPuppet puppet, float amount, int critLevel = 0, bool shown = true, Vector3 force = default)
         {
             var s = CoopSession.Instance;
             if (s == null || !PuppetMode || amount <= 0f) return;
@@ -814,6 +919,7 @@ namespace SanthaiCoop
             w.Write(amount);
             w.Write(critLevel); // a critical hit shows as one for everyone
             w.Write(shown);     // the game shows a number / reaction for this hit (not for every helper's hit)
+            w.Write(force.x); w.Write(force.y); w.Write(force.z); // its push, done to the real monster
             w.Flush();
             s.SendOwned(ms.ToArray(), reliable: true);
         }
@@ -872,7 +978,7 @@ namespace SanthaiCoop
                 float lost = __state - hpAfter; // full damage, even past 0 (the copy is held at 0.01)
                 if (lost <= 0f) return;
                 var puppet = __instance.GetComponent<MonsterPuppet>();
-                if (puppet != null) { MonsterSync.ReportHit(puppet, lost, dm != null ? dm.LevelDamage : 0, dm == null || dm.ActionAfterHit); return; }
+                if (puppet != null) { MonsterSync.ReportHit(puppet, lost, dm != null ? dm.LevelDamage : 0, dm == null || dm.ActionAfterHit, dm != null ? dm.Force : Vector3.zero); return; }
                 if (__instance is NPCCharacter hitNpc) MonsterSync.Instance?.OnControllerDamaged(hitNpc, lost, dm);
                 // Host: remember that we (or our pet/ally) hit it, for the EXP share.
                 var player = Santhai.playerManager != null ? Santhai.playerManager.Player : null;
@@ -924,14 +1030,38 @@ namespace SanthaiCoop
         // ---- loot only on the killer's machine, straight into the bag
 
         private static bool _extraBossDrop;
+        private static int _shareItems;
+
+        /// <summary>
+        /// One more player's share of a boss's loot, on the ground: what it drops several of comes again, what it drops one
+        /// of (a hat, a sword) stays one for the whole map - the killer's.
+        /// </summary>
+        private static int ExtraShare(DropOnDead d)
+        {
+            if (d == null || !d.IsEnable || d.ItemDrops == null || Santhai.itemManager == null) return 0;
+            int items = 0;
+            foreach (var e in d.ItemDrops)
+            {
+                if (e.Item == null || e.DropJustOne || e.ItemNumMax <= 1) continue;
+                if (!(Random.Range(0, 100) <= e.DropRate * 101f)) continue;
+                int n = e.ItemNumMax != e.ItemNumMin ? Random.Range(e.ItemNumMin, e.ItemNumMax) : e.ItemNumMax;
+                for (int j = 0; j < n; j++)
+                    Santhai.itemManager.DropItem(e.Item, 1, d.transform.position + d.DropOffset, true, true, d.ItemLifeTime, "",
+                        new Vector2(Random.Range(-d.PopForce.x / 2f, d.PopForce.x / 2f), Random.Range(0f, d.PopForce.y / 2f)), !d.CanDirectlyPick, d.ToPlayer);
+                items += n;
+            }
+            return items;
+        }
 
         [HarmonyPrefix, HarmonyPatch(typeof(DropOnDead), nameof(DropOnDead.DropItem))]
         private static bool BeforeDrop(DropOnDead __instance, out bool __state)
         {
             __state = false;
-            if (_extraBossDrop) { MonsterSync.DirectLoot = false; return true; } // a share for the others: on the ground
+            if (_extraBossDrop) { MonsterSync.DirectLoot = false; _shareItems += ExtraShare(__instance); return false; } // a share for the others: on the ground
             var npc = __instance.GetComponentInParent<NPCCharacter>();
             if (npc == null || MonsterSync.Instance == null) return true;
+            // a one-of-a-kind target broken here because it broke on someone else's screen: they dropped its loot
+            if (BossGate.BreakingForOthers && BossGate.IsLocalTarget(npc)) return false;
             bool allow = MonsterSync.Instance.LootDecision(npc, out bool direct);
             MonsterSync.DirectLoot = allow && direct;
             __state = allow && CoopFlow.InSharedWorld;
@@ -954,10 +1084,10 @@ namespace SanthaiCoop
                 var others = new List<(ulong, float)>();
                 PlayerSync.Instance.OthersInScene(HomeMaps.Current, others);
                 if (others.Count == 0) return;
-                _extraBossDrop = true;
+                _extraBossDrop = true; _shareItems = 0;
                 try { for (int i = 0; i < others.Count; i++) __instance.DropItem(); }
                 finally { _extraBossDrop = false; MonsterSync.DirectLoot = false; }
-                Plugin.Log.LogInfo($"Boss {npc.NPCKey} dropped loot: {others.Count} more share(s) on the ground for the others here.");
+                Plugin.Log.LogInfo($"Boss {npc.NPCKey} dropped loot: {others.Count} more share(s) on the ground for the others here ({_shareItems} item(s); what it drops just one of stays one).");
             }
             catch (System.Exception e) { Plugin.Log.LogWarning($"Boss loot share: {e.Message}"); }
         }

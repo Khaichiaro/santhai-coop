@@ -168,6 +168,7 @@ namespace SanthaiCoop
                 if (still || _animator == null || !_animator.isActiveAndEnabled || i >= _animator.layerCount || i >= _layerHash.Length) continue;
                 if (_layerHash[i] != hash && !(Settled && _layerHash[i] != 0))
                 {
+                    if (Riding && _layerHash[i] != 0 && !Steady(i, hash)) continue;
                     _layerHash[i] = hash;
                     if (_animator.HasState(i, hash)) _animator.Play(hash, i, time);
                 }
@@ -200,6 +201,33 @@ namespace SanthaiCoop
                 _weaponRel = new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
                 _weaponRelZ = r.ReadSingle();
             }
+            if (r.ReadBoolean())
+            {
+                string id = r.ReadString();
+                if (id != _mountId)
+                {
+                    _mountId = id;
+                    Plugin.Log.LogInfo($"{Name} rides {(id.Length > 0 ? id : "something")}: shown live as they sit on it.");
+                }
+                _rideRot = r.ReadSingle();
+                _rideScale = new Vector2(r.ReadSingle(), r.ReadSingle());
+            }
+            else _mountId = null;
+        }
+
+        // riding: shown exactly as the rider sits (where, tilt, size and side), moved like live copies
+        private string _mountId;
+        private float _rideRot;
+        private Vector2 _rideScale = Vector2.one;
+        private readonly int[] _pendHash = new int[8];
+        private readonly int[] _pendSeen = new int[8];
+        private bool Riding => _mountId != null;
+
+        /// <summary>While riding, a layer's state changes only once it has been the same for a few updates (no flicker).</summary>
+        private bool Steady(int i, int hash)
+        {
+            if (_pendHash[i] != hash) { _pendHash[i] = hash; _pendSeen[i] = 1; return false; }
+            return ++_pendSeen[i] >= 3;
         }
 
         private float[] _pose = new float[0];
@@ -381,9 +409,20 @@ namespace SanthaiCoop
             }
             else
             {
-                tr.position = Vector3.Lerp(tr.position, target, 1f - Mathf.Exp(-15f * Time.deltaTime));
+                // riding: as quick as the live copy of the animal under them (they move together)
+                tr.position = Vector3.Lerp(tr.position, target, 1f - Mathf.Exp((Riding ? -30f : -15f) * Time.deltaTime));
             }
-            tr.localScale = new Vector3(_baseScale.x * _face, _baseScale.y, _baseScale.z);
+            if (Riding)
+            {
+                float k = 1f - Mathf.Exp(-30f * Time.deltaTime);
+                tr.rotation = Quaternion.Euler(0f, 0f, Mathf.LerpAngle(tr.eulerAngles.z, _rideRot, k));
+                tr.localScale = new Vector3(_rideScale.x, _rideScale.y, _baseScale.z);
+            }
+            else
+            {
+                if (tr.rotation != Quaternion.identity) tr.rotation = Quaternion.identity;
+                tr.localScale = new Vector3(_baseScale.x * _face, _baseScale.y, _baseScale.z);
+            }
             PlaceShadow();
         }
 
@@ -409,7 +448,24 @@ namespace SanthaiCoop
         }
 
         /// <summary>World point just above the avatar's head, for the name tag.</summary>
-        public Vector3 HeadPoint() => HeadPointOf(Root);
+        public Vector3 HeadPoint() => HeadPointCached(Root);
+
+        private static readonly Dictionary<int, (Vector3 off, float until)> _headCache = new Dictionary<int, (Vector3, float)>();
+
+        /// <summary>
+        /// Above the head, worked out again only every 0.3 s (looking through every sprite of a body each time the
+        /// screen draws made garbage every frame, and the game stuttered when it was cleaned up).
+        /// </summary>
+        public static Vector3 HeadPointCached(GameObject root)
+        {
+            int id = root.GetInstanceID();
+            var p = root.transform.position;
+            if (_headCache.TryGetValue(id, out var c) && Time.unscaledTime < c.until) return p + c.off;
+            var h = HeadPointOf(root);
+            if (_headCache.Count > 300) _headCache.Clear();
+            _headCache[id] = (h - p, Time.unscaledTime + 0.5f);
+            return h;
+        }
 
         private static bool OnEffect(Transform t, Transform root)
         {
@@ -418,11 +474,15 @@ namespace SanthaiCoop
             return false;
         }
 
+        private static readonly List<SpriteRenderer> _srBuf = new List<SpriteRenderer>(256);
+
         public static Vector3 HeadPointOf(GameObject root)
         {
             var bounds = new Bounds(root.transform.position, Vector3.zero);
             bool first = true;
-            foreach (var sr in root.GetComponentsInChildren<SpriteRenderer>(false))
+            _srBuf.Clear();
+            root.GetComponentsInChildren(false, _srBuf); // (into one list: no new garbage each time)
+            foreach (var sr in _srBuf)
             {
                 if (!sr.enabled || sr.sprite == null) continue;
                 // Not the effects on the body (a skill's warp light, a buff...): the name would float high above.

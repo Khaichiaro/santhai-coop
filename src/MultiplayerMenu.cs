@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Text;
 using UnityEngine;
 using UnityEngine.UI;
@@ -85,6 +86,307 @@ namespace SanthaiCoop
             mm._canvas = welcome.GetComponentInParent<Canvas>(true).rootCanvas;
             button.GetComponent<Button>().onClick.AddListener(mm.TogglePanel);
             Plugin.Log.LogInfo($"Multiplayer button added to the main menu (under {play.name}).");
+            // (the Mods button is in the game's settings window, under คุณภาพ: see AddModsToOptions)
+            try
+            {
+                string tidy = parent.GetComponent<LayoutGroup>() == null ? TidyColumn((RectTransform)play) : "laid out by the game";
+                Plugin.Log.LogInfo($"Main menu column: {tidy}.");
+            }
+            catch (Exception e) { Plugin.Log.LogWarning($"Main menu column: {e.Message}"); }
+        }
+
+        /// <summary>
+        /// The front page column (เริ่มเกม, Multiplayer, ผู้สร้าง, ออก) and the credit line. The game's version line
+        /// ("Santhai x By ...", object GameInfo) stays where the game puts it: 100 units above the bottom of the screen;
+        /// our credit line is a copy of it, hung just under it (a child, so it goes wherever the game's line goes).
+        /// With two more buttons the column would run into the version line, so it moves up a little (there is room
+        /// under the logo) and its gaps close a little.
+        /// </summary>
+        private static string TidyColumn(RectTransform play)
+        {
+            var col = new List<RectTransform>();
+            foreach (Transform sib in play.parent)
+                if (sib is RectTransform o && sib.gameObject.activeSelf && o.GetComponent<Button>() != null && o.anchorMin == play.anchorMin &&
+                    Mathf.Abs(o.anchoredPosition.x - play.anchoredPosition.x) < 1f && o.anchoredPosition.y <= play.anchoredPosition.y + 0.5f)
+                    col.Add(o);
+            col.Sort((x, y) => y.anchoredPosition.y.CompareTo(x.anchoredPosition.y));
+            var fit = play.gameObject.GetComponent<MenuColumn>() ?? play.gameObject.AddComponent<MenuColumn>();
+            fit.Column = col; fit.TopY = play.anchoredPosition.y; fit.H = play.rect.height;
+            fit.Line = FindVersionLine(play.parent);
+            string credit = fit.Line != null ? AddCredit(fit.Line) : "version line not found, no credit line";
+            // in a short window the column still reaches the bottom lines: those (the game's line, ours hangs from it)
+            // are drawn behind the buttons (just before the first one; whatever the game draws before that stays behind)
+            if (fit.Line != null && fit.Line.transform.parent == play.parent)
+            {
+                int first = int.MaxValue;
+                foreach (var b in col) if (b != null) first = Mathf.Min(first, b.GetSiblingIndex());
+                if (first != int.MaxValue && fit.Line.transform.GetSiblingIndex() > first)
+                {
+                    fit.Line.transform.SetSiblingIndex(first);
+                    credit += ", drawn behind the buttons";
+                }
+            }
+            // every other page's own copy of the version line (hidden pages too: their GameVersion hasn't started yet)
+            int others = 0;
+            foreach (var gv in Resources.FindObjectsOfTypeAll<GameVersion>())
+            {
+                if (gv == null || !gv.gameObject.scene.IsValid() || string.IsNullOrEmpty(gv.TextShow) ||
+                    gv.TextShow.IndexOf(" By ", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                var tx = gv.GetComponent<Text>();
+                if (tx == null || tx == fit.Line) continue;
+                string path = gv.name; for (var t = gv.transform.parent; t != null; t = t.parent) path = t.name + "/" + path;
+                Plugin.Log.LogInfo($"Credit line: {AddCredit(tx)} ({path}{(gv.gameObject.activeInHierarchy ? "" : ", hidden now")})");
+                others++;
+            }
+            return $"{col.Count} buttons; {fit.Place()}; {credit}; {others} more version line(s) on other pages";
+        }
+
+        /// <summary>The game's "Santhai 6.1e By ..." line (not the news box, which has " By " in it too).</summary>
+        private static Graphic FindVersionLine(Transform under)
+        {
+            foreach (var g in under.GetComponentsInChildren<Graphic>(true))
+            {
+                string text = g is Text t ? t.text : g is TMPro.TMP_Text tm ? tm.text : null;
+                if (!string.IsNullOrEmpty(text) && text.TrimStart().StartsWith("Santhai", StringComparison.OrdinalIgnoreCase) &&
+                    text.IndexOf(" By ", StringComparison.OrdinalIgnoreCase) >= 0 && g.GetComponentInParent<Button>() == null)
+                    return g;
+            }
+            return null;
+        }
+
+        internal const string CreditText = "Co-op Developed By Khaichiaro";
+        /// <summary>From one line's middle to the next (share of the line's box: the box is taller than the letters).</summary>
+        private const float LineStep = 0.85f;
+        /// <summary>Where the loading screen's bottom line sits (its middle, share of the screen height); the front page
+        /// puts its bottom line (ours) there too. Measured when a loading screen shows (always before the menu).</summary>
+        internal static float BottomLineAt = -1f;
+
+        /// <summary>A copy of the version line (same font, size, shadow) with our text, hung under it as its child.</summary>
+        internal static string AddCredit(Graphic line)
+        {
+            try
+            {
+                if (line.transform.Find("SanthaiCoop Credit") != null) return "credit line there";
+                var go = Instantiate(line.gameObject, line.transform, false);
+                go.name = "SanthaiCoop Credit";
+                // (only the text and its shadow: the game's own script on it would write the version back)
+                foreach (var mb in go.GetComponents<MonoBehaviour>())
+                    if (!(mb is Graphic) && !(mb is BaseMeshEffect)) DestroyImmediate(mb);
+                foreach (Transform child in go.transform) Destroy(child.gameObject);
+                var g = go.GetComponent<Graphic>();
+                if (g is Text t) t.text = CreditText;
+                else if (g is TMPro.TMP_Text tm) tm.text = CreditText;
+                // the parent's bottom edge, a little overlapped (the line box is taller than the letters)
+                var rt = (RectTransform)go.transform;
+                float h = line.rectTransform.rect.height;
+                rt.anchorMin = new Vector2(0f, 0f); rt.anchorMax = new Vector2(1f, 0f); rt.pivot = new Vector2(0.5f, 1f);
+                rt.sizeDelta = new Vector2(0f, h); rt.anchoredPosition = new Vector2(0f, h * (1f - LineStep));
+                rt.localScale = Vector3.one; rt.localRotation = Quaternion.identity;
+                go.AddComponent<LinePair>();
+                return "credit line added under it";
+            }
+            catch (Exception e) { return "credit line not added: " + e.Message; }
+        }
+
+        /// <summary>
+        /// The game's version line with ours under it, put in the same place on every page that has one: ours (the
+        /// bottom line) where the loading screen has the game's line, the game's line one line above it. The loading
+        /// screen's place is measured the first time one shows (always before the menu: its line is the one with no
+        /// room under it). Placed the first frame the page is on screen (before it is drawn) and again only if the
+        /// screen size changes, always from the game's own place, so it never creeps or jitters.
+        /// </summary>
+        internal class LinePair : MonoBehaviour
+        {
+            private float _gameY = float.NaN;
+            private Vector2 _size;
+
+            private void LateUpdate()
+            {
+                var root = transform.root as RectTransform;
+                if (root == null || root.rect.size == _size) return;
+                Plugin.Log.LogInfo($"Version and credit lines ({gameObject.scene.name}, {transform.parent.parent?.name}): {Place()}");
+            }
+
+            internal string Place()
+            {
+                var credit = (RectTransform)transform;
+                var line = credit.parent as RectTransform;
+                var root = transform.root as RectTransform;
+                if (line == null || root == null) return "no canvas";
+                _size = root.rect.size;
+                if (float.IsNaN(_gameY)) _gameY = line.anchoredPosition.y;
+                line.anchoredPosition = new Vector2(line.anchoredPosition.x, _gameY);
+                var r = new Vector3[4]; root.GetWorldCorners(r);
+                var lc = new Vector3[4]; line.GetWorldCorners(lc);
+                var cc = new Vector3[4]; credit.GetWorldCorners(cc);
+                float sh = r[1].y - r[0].y;
+                if (sh < 1f) return "no screen yet";
+                float lineMiddle = (lc[0].y + lc[1].y) * 0.5f;
+                // the letters fill about the middle 60% of the box: no room under the game's line once ours would go off the screen
+                if (BottomLineAt < 0f && cc[0].y + (cc[1].y - cc[0].y) * 0.2f < r[0].y)
+                    BottomLineAt = (lineMiddle - r[0].y) / sh;
+                float at = BottomLineAt > 0f && BottomLineAt < 0.2f ? BottomLineAt : 0.037f;
+                float scale = Mathf.Max(0.0001f, line.lossyScale.y);
+                float want = r[0].y + at * sh + line.rect.height * LineStep * scale;
+                float move = (want - lineMiddle) / scale;
+                line.anchoredPosition = new Vector2(line.anchoredPosition.x, _gameY + move);
+                return $"ours {at * 100f:0.#}% up the screen, the game's line above it (moved {move:+0.#;-0.#;0})";
+            }
+        }
+
+        /// <summary>
+        /// Lays the column out: from the play button's own place, 80 apart; if the last button would cover the version
+        /// line, the column moves up (at most MaxUp, the room under the logo) and the gaps close (down to 2) for the rest.
+        /// Done once, and again only if the screen size changes (the version line is kept to the bottom of the screen,
+        /// the buttons to its middle) - always from the same start, so it never creeps or jitters.
+        /// </summary>
+        private class MenuColumn : MonoBehaviour
+        {
+            internal List<RectTransform> Column;
+            internal float TopY, H;
+            internal Graphic Line;
+            private const float MaxUp = 36f, Gap = 6f;
+            private Vector2 _size;
+
+            private void LateUpdate()
+            {
+                var root = transform.root as RectTransform;
+                if (root == null) return;
+                var size = root.rect.size;
+                if (size == _size) return;
+                string note = Place();
+                Plugin.Log.LogInfo($"Main menu column for {size.x:0}x{size.y:0}: {note}");
+            }
+
+            internal string Place()
+            {
+                var root = transform.root as RectTransform;
+                if (root != null) _size = root.rect.size;
+                if (Column == null || Column.Count == 0) return "no column";
+                string lines = PlaceLines();
+                float step = Mathf.Clamp(H + 10f, 40f, 80f);
+                Lay(step, 0f);
+                float need = Need();
+                if (need <= 0f) return $"{lines}; {step:0} apart";
+                if (need > MaxUp && Column.Count > 1)
+                {
+                    step = Mathf.Max(H + 2f, step - (need - MaxUp) / (Column.Count - 1));
+                    Lay(step, 0f);
+                    need = Need();
+                }
+                float up = Mathf.Clamp(need, 0f, MaxUp);
+                Lay(step, up);
+                return $"{lines}; {step:0.#} apart, moved up {up:0.#} to clear the version line" + (need > MaxUp ? $" ({need - MaxUp:0.#} short)" : "");
+            }
+
+            /// <summary>The version line and ours first (the same place as on every page), then the buttons above them.</summary>
+            private string PlaceLines()
+            {
+                var pair = Line != null ? Line.GetComponentInChildren<LinePair>(true) : null;
+                return pair != null ? "lines: " + pair.Place() : "no credit line";
+            }
+
+            private void Lay(float step, float up)
+            {
+                for (int i = 0; i < Column.Count; i++)
+                    if (Column[i] != null) Column[i].anchoredPosition = new Vector2(Column[i].anchoredPosition.x, TopY + up - i * step);
+            }
+
+            /// <summary>How far (in the column's own units) the last button has to go up to clear the version line.</summary>
+            private float Need()
+            {
+                var last = Column[Column.Count - 1];
+                if (Line == null || last == null) return 0f;
+                var lc = new Vector3[4]; last.GetWorldCorners(lc);
+                var vc = new Vector3[4]; Line.rectTransform.GetWorldCorners(vc);
+                bool sideBySide = vc[2].x < lc[0].x || vc[0].x > lc[2].x;
+                if (sideBySide) return 0f;
+                float scale = Mathf.Max(0.0001f, last.lossyScale.y);
+                return (vc[1].y - lc[0].y) / scale + Gap;
+            }
+        }
+
+        /// <summary>
+        /// A "Mods" button in the front page's settings window (the gear), under คุณภาพ: the Mods page (other mods,
+        /// everyone's settings). A copy of the game's คุณภาพ button, one step under it (the same step as from ควบคุม).
+        /// </summary>
+        internal static void AddModsToOptions(GUIOptionMenu menu)
+        {
+            try
+            {
+                Transform quality = null, binding = null;
+                foreach (var b in menu.GetComponentsInChildren<Button>(true))
+                {
+                    if (b.onClick.GetPersistentEventCount() == 0) continue;
+                    string m = b.onClick.GetPersistentMethodName(0);
+                    if (m == "OpenQualitySetting") quality = b.transform;
+                    else if (b.name == "Button(Binding)") binding = b.transform;
+                }
+                if (quality == null) { Plugin.Log.LogWarning("Settings window: no คุณภาพ button found, no Mods button."); return; }
+                if (quality.parent.Find("Button(Mods)") != null) return;
+                GameObject mods = CloneButton(quality.gameObject, quality.parent, "Mods", out _);
+                foreach (var mb in mods.GetComponents<MonoBehaviour>())
+                    if (mb != null && mb.GetType().Name == "ToolTips") DestroyImmediate(mb); // (the คุณภาพ tip)
+                mods.transform.SetSiblingIndex(quality.GetSiblingIndex() + 1);
+                var q = (RectTransform)quality;
+                float step = binding != null ? Mathf.Abs(((RectTransform)binding).anchoredPosition.y - q.anchoredPosition.y) : q.rect.height + 6f;
+                if (step < q.rect.height) step = q.rect.height + 6f;
+                ((RectTransform)mods.transform).anchoredPosition = q.anchoredPosition - new Vector2(0f, step);
+                mods.SetActive(true);
+                mods.GetComponent<Button>().onClick.AddListener(ModsWindow.Toggle);
+                Plugin.Log.LogInfo($"Mods button added to the settings window (under คุณภาพ, {step:0} lower){ClearUnder(menu, (RectTransform)mods.transform)}.");
+            }
+            catch (Exception e) { Plugin.Log.LogWarning($"Settings window: Mods button not added: {e.Message}"); }
+        }
+
+        /// <summary>
+        /// The game's slider just under คุณภาพ (จุดสนใจ, with its value): moved down until it clears the Mods button,
+        /// but not into the window's ยกเลิก / ตกลง. The game places it every frame from its PositionIfDisable values,
+        /// so those move.
+        /// </summary>
+        private static string ClearUnder(GUIOptionMenu menu, RectTransform mods)
+        {
+            const float GapPx = 8f;
+            Rect Box(Transform root)
+            {
+                float x0 = float.MaxValue, y0 = float.MaxValue, x1 = float.MinValue, y1 = float.MinValue;
+                var c = new Vector3[4];
+                foreach (var g in root.GetComponentsInChildren<Graphic>(false))
+                {
+                    g.rectTransform.GetWorldCorners(c);
+                    foreach (var p in c) { x0 = Mathf.Min(x0, p.x); x1 = Mathf.Max(x1, p.x); y0 = Mathf.Min(y0, p.y); y1 = Mathf.Max(y1, p.y); }
+                }
+                return x0 == float.MaxValue ? Rect.zero : Rect.MinMaxRect(x0, y0, x1, y1);
+            }
+            var m = Box(mods);
+            // the lowest thing it may go down to: the top of the buttons under it (ยกเลิก / ตกลง)
+            float floor = float.MinValue;
+            foreach (var b in menu.GetComponentsInChildren<Button>(false))
+            {
+                if (b.transform == mods || b.transform.IsChildOf(mods)) continue;
+                var r = Box(b.transform);
+                if (r.yMax < m.yMin && r.xMax > m.xMin - 200f && r.xMin < m.xMax + 400f) floor = Mathf.Max(floor, r.yMax);
+            }
+            string moved = "";
+            foreach (var sl in menu.GetComponentsInChildren<Slider>(false))
+            {
+                var rt = (RectTransform)sl.transform;
+                var r = Box(rt);
+                if (r.width <= 0f || !r.Overlaps(m)) continue;
+                float down = r.yMax - (m.yMin - GapPx);
+                if (floor > float.MinValue) down = Mathf.Min(down, r.yMin - (floor + GapPx));
+                if (down <= 0f) continue;
+                float scale = rt.parent != null ? Mathf.Max(0.0001f, rt.parent.lossyScale.y) : 1f;
+                float d = down / scale;
+                var pos = rt.GetComponent<PositionIfDisable>();
+                if (pos != null && (pos.Self == null || pos.Self == rt))
+                {
+                    pos.PositionEnable.y -= d; pos.PositionDisable.y -= d;
+                }
+                rt.anchoredPosition -= new Vector2(0f, d);
+                moved += $"; {sl.name} moved down {d:0} to clear it";
+            }
+            return moved;
         }
 
         /// <summary>Copies a game button (sprite, hover effect, font) and strips its game behaviour.</summary>
