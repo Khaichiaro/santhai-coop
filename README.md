@@ -6,7 +6,7 @@ A mod for the game Santhai that lets you play in the same world with friends ove
 
 Made by **Khaichiaro**.
 
-Current version: **0.25.43** (protocol 80). Everyone must use the same version. If versions don't match, the Multiplayer page says you can't join.
+Current version: **0.25.44** (protocol 80). Everyone must use the same version. If versions don't match, the Multiplayer page says you can't join.
 
 > This mod is not made with the game's developers. The repo has no game files and no code taken from the game. Everyone needs their own copy of the game.
 > The mod doesn't touch login, Cloud Save or in-game purchases.
@@ -40,33 +40,33 @@ Always start the game **from Steam**. The mod connects through Steam (no ports t
 
 ## Playing
 
-The mod's buttons are in Thai. The English meaning is in brackets.
+The mod's text follows the game's language (Thai or English). This page uses the English names.
 
 ### Host (the one who opens the world)
 
-1. The front page has a **Multiplayer** button under **เริ่มเกม** (Start).
-2. On the Multiplayer page press **เริ่มเกม** (Start).
-3. The first time, press **สร้าง +** (Create) to make a Multiplayer world. You choose:
-   - **เงินใช้ร่วมกัน** (Shared money) or everyone keeps their own wallet
-   - **บ้านใกล้กัน** (Houses close together: everyone's house in one yard) or far apart (each player has their own yard, with warps between them)
-   - **คู่แต่งงานซ้ำกันได้** (Spouses can be copies): ticked, everyone has their own Chef J and Shino; not ticked, there is one of each in the whole world (see Marriage)
-   - **ดินชื้นนานสุด** (Longest soil stays wet): game default / 6 / 12 / 18 hours / 1 day (see Farming)
-   - **Number of players**: 2–4
+1. The front page has a **Multiplayer** button under **Start**.
+2. On the Multiplayer page press **Start**.
+3. The first time, press **Create +** to make a Multiplayer world. You choose:
+   - **Shared money**: ticked, everyone uses one wallet; not ticked, everyone keeps their own
+   - **Houses side by side**: ticked, everyone's house is in one yard; not ticked, houses are apart (each player has their own yard, with warps between them)
+   - **Spouses: one each per player**: ticked, everyone has their own Chef J and Shino; not ticked, there is one of each in the whole world (see Marriage)
+   - **Crops stay wet**: game default / 6 h / 12 h / 18 h / 1 day (see Farming)
+   - **Players**: 2–4
 
    These belong to the world and can't be changed later (except the number of players).
 4. Once you're in the world, it is open for friends.
-5. Invite friends in one of three ways: the **เชิญเพื่อน (Steam)** (Invite friend) button on the Multiplayer page, Shift+Tab → right-click a friend → Invite to Game, or send the **โค้ดเข้าร่วม** (Join code, XXX-XXX-XXX on the Multiplayer page, with a copy button).
+5. Invite friends in one of three ways: the **Invite friends (Steam)** button on the Multiplayer page, Shift+Tab → right-click a friend → Invite to Game, or send the **Join code** (XXX-XXX-XXX on the Multiplayer page, with a **Copy** button).
 
 ### Friends
 
-1. Accept the invite in Steam chat, right-click the host in your friends list → **Join Game**, or type the code on the Multiplayer page → **เข้าด้วยโค้ด** (Join with code).
-2. The Multiplayer page shows the Steam pictures of everyone in the world. The **เริ่มเกม** (Start) button shows up once the host is in the world.
+1. Accept the invite in Steam chat, right-click the host in your friends list → **Join Game**, or type the code on the Multiplayer page → **Join with code**.
+2. The Multiplayer page shows the Steam pictures of everyone in the world. The **Start** button shows up once the host is in the world.
 3. The first time, make a new character for this world. Next time you'll see the same one.
 4. You start next to the host. If you played this world before, you come back where you saved.
 
 Friends' characters are kept on the host's PC (`BepInEx\config\SanthaiCoop\worlds\<world>\<SteamID>.es3`). A friend sends their character back every time they save, every 60 seconds, and when they leave. The copy on the friend's own PC is read-only and can't be used for single player.
 
-If a friend accepts an invite while playing their own world, the game saves and goes back to the menu first. To go back to your own world, press **ออกจากโลกเพื่อน** (Leave friend's world) on the Multiplayer page.
+If a friend accepts an invite while playing their own world, the game saves and goes back to the menu first. To go back to your own world, press **Leave friend's world** on the Multiplayer page.
 
 ---
 
@@ -117,15 +117,15 @@ Two main rules:
 - Thousands of items in one map don't slow the game down.
 
 ### Houses
-- Houses close together: one yard, everyone's house in a row, with the owner's name on each house.
-- Houses far apart: each player has their own yard, with a warp to the others next to the house and on the road before the yard.
+- Houses side by side: one yard, everyone's house in a row, with the owner's name on each house.
+- Houses apart: each player has their own yard, with a warp to the others next to the house and on the road before the yard.
 - Each player's house level is their own.
 - You can sleep in a friend's bed.
 
 ### Farming
 - Digging, planting, watering and harvesting show on every screen.
 - Crops grow at the speed of whoever planted them (the planter's farming skill), the same on every screen.
-- **Longest soil stays wet** (set when making the world): water still goes down little by little like in the game, but the soil won't dry before the set time. "Game default" is exactly like the game.
+- **Crops stay wet** (set when making the world): water still goes down little by little like in the game, but the soil won't dry before the set time. "Game default" is exactly like the game.
   Why: the game only lowers water while the map is open. Alone you're usually away, so soil stays wet a long time. With friends someone is almost always there, so water ran out in minutes.
 - **Farm animals** (cows, buffaloes, pigs, chickens) belong to everyone: call them to follow, let them go, ride, collect milk/eggs, heal, butcher.
   - Whoever calls an animal to follow takes it into their save. Let go, it goes back to the host's world.
@@ -134,13 +134,13 @@ Two main rules:
   - One shared feed trough per map. The count on a pen counts everyone's animals.
   - You can upgrade a pen while others are in the map. You can't tear a pen down while animals or players are inside.
 - **The dog and NPCs that can follow you** (the white bear, Chef J, Shino, Grean) belong to their owner only.
-  - Name under the feet: a dog shows only the name its owner gave it. NPCs show "(NPC) ของ (owner)" ("(NPC) of (owner)").
+  - Name under the feet: a dog shows only the name its owner gave it. NPCs show the owner's name with theirs, for example "Host8's Chef J".
   - Playing with someone else's dog left in a map: the bond goes to the dog's owner. If the owner isn't in the game, the host keeps it and hands it over next time the owner joins.
   - Talking to or giving gifts to someone else's NPC: the friendship is yours, like with any villager.
 
 ### Marriage
 - One player can marry both Chef J and Shino.
-- Worlds with **Spouses can be copies** ticked: everyone marries their own.
+- Worlds with **Spouses: one each per player** ticked: everyone marries their own.
 - Worlds without it: there is one of each in the world. Whoever proposes later takes them as their own spouse, and the player who lost them has to propose again. There is also only one palm garden.
 - The after-wedding talk plays every time, including when you win a spouse back, and Jae Leng has something to say to players who steal someone else's spouse.
 - Both spouses' morning gifts go to the chest in your house.
@@ -154,10 +154,10 @@ Two main rules:
 - **Helpers summoned by skills** (skeletons, raised dead, ghosts, clones, soldiers, horses and so on): they fight on their owner's PC, others see the same, and monsters on other PCs go after them.
 - **Merchant cart / chef food cart**: you can stand on them and bump into them. When a friend pushes one, it moves.
 - Farming skills:
-  - Magic fertilizer works on anyone's crops.
-  - "นายหัวตัวจริง" (The real boss) counts daily money only from crops you planted.
-  - "ปักตะไคร้" (Lemongrass rain charm) makes it rain in the whole world, no matter who uses it.
-  - "เจ้าแห่งผืนดิน" (Lord of the land): everyone has their own field, with a portal by the well to the others' fields.
+  - **Magic Fertilizer** works on anyone's crops.
+  - **The Magnate** counts daily money only from crops you planted.
+  - **Storm Ritual** makes it rain in the whole world, no matter who uses it.
+  - **My Field**: everyone has their own field, with a portal by the well to the others' fields.
 - The Wizard's ice wall slows monsters on every screen, whoever cast it.
 
 ### Quests and bosses
@@ -194,7 +194,7 @@ While typing, game keys don't work. Messages show at the bottom left and as a bu
 | `/tp name` | Warp to that player. Part of the name is enough |
 | `/help` | List commands |
 
-Friends can use commands when the host turns on **อนุญาตคำสั่ง** (Allow commands) on the Multiplayer page. The host can always use them.
+Friends can use commands when the host turns on **Allow commands (/tp warp)** on the Multiplayer page. The host can always use them.
 
 ![Chat](docs/chat.jpg)
 
@@ -208,9 +208,9 @@ Friends can use commands when the host turns on **อนุญาตคำสั
 
 | Slider | What it does |
 |---|---|
-| ระยะกล้อง (Camera distance) | 5–30 (the game goes up to 15) |
-| ขนาด UI ทั้งหมด (UI size) | 50–150%, scales the whole game UI including the mod's windows |
-| เสียงเพื่อน (Friends' sounds) | Volume of other players' sounds (default 50%) |
+| Camera Distance | 5–30 (the game goes up to 15) |
+| UI Size | 50–150%, scales the whole game UI including the mod's windows |
+| Friends' Sounds | Volume of other players' sounds (default 50%) |
 
 **The Mods button** in the game's settings (the gear at the top right of the front page, under Quality) opens the settings of this mod and every other mod. Changes are saved right away.
 
@@ -220,7 +220,7 @@ All values are in `BepInEx/config/com.santhaicoop.mod.cfg`:
 |---|---|---|
 | General | ToggleWindow | Key for the status window (F8) |
 | General | AutoHost | Open a world when the game starts |
-| Host | HouseGap | Space between houses (houses close together) |
+| Host | HouseGap | Space between houses (houses side by side) |
 | Host | FriendsCanJoin / AllowCommands | Who can join, allow commands |
 | Host | MaxPlayers and the settings ending in ForNewWorlds | Defaults for the create-world page (set them on that page; they don't show on the Mods page) |
 | Display | UiScale / FriendSoundVolume | UI size in the game (the front page and loading screens keep the game's own size), friends' sounds |
@@ -247,7 +247,7 @@ The mod's own text (windows, messages, the lines it adds to NPCs) follows the ga
 - They load after the co-op mod, one at a time. If one breaks, the others still work.
 - The **Mods** button in the game's settings (gear, under Quality): tick a mod on or off (takes effect after a restart) and change each mod's settings.
 - Mods that change gameplay (items, monsters, maps) should be the same on every PC. Mods that only change looks can be on one PC only.
-- When you join a host who has mods you don't have, a **Mods ของ host** (Host's mods) window shows up. Tick the ones you want and press download to get them straight from the host. They work after a restart. Only download from hosts you trust: a mod is a program that runs inside your game.
+- When you join a host who has mods you don't have, a window with the host's mods (for example **Host8's mods**) shows up. Tick the ones you want and press download to get them straight from the host. They work after a restart. Only download from hosts you trust: a mod is a program that runs inside your game.
 
 ---
 

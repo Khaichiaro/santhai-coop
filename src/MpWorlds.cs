@@ -736,9 +736,9 @@ namespace SanthaiCoop
                         () => Plugin.HouseNearDefault.Value = !Plugin.HouseNearDefault.Value, true),
                     (() => Th("คู่แต่งงานซ้ำกันได้", "Spouses: one each per player"), () => Plugin.SpouseCopiesDefault.Value,
                         () => Plugin.SpouseCopiesDefault.Value = !Plugin.SpouseCopiesDefault.Value, true),
-                    (() => Th($"ดินชื้นนานสุด: {CropWater.HoursText(Plugin.WaterHoursDefault.Value)} (กดเพื่อเปลี่ยน)", $"Crops stay wet: {CropWater.HoursText(Plugin.WaterHoursDefault.Value)} (click to change)"), () => false,
+                    (() => Th($"ดินชื้นนานสุด: {CropWater.HoursText(Plugin.WaterHoursDefault.Value)}", $"Crops stay wet: {CropWater.HoursText(Plugin.WaterHoursDefault.Value)}"), () => false,
                         () => Plugin.WaterHoursDefault.Value = CropWater.NextHours(Plugin.WaterHoursDefault.Value), false),
-                    (() => Th($"จำนวนคน: {CoopSession.Instance?.MaxPlayers ?? Plugin.MaxPlayersCap} (กดเพื่อเปลี่ยน)", $"Players: {CoopSession.Instance?.MaxPlayers ?? Plugin.MaxPlayersCap} (click to change)"), () => false,
+                    (() => Th($"จำนวนคน: {CoopSession.Instance?.MaxPlayers ?? Plugin.MaxPlayersCap}", $"Players: {CoopSession.Instance?.MaxPlayers ?? Plugin.MaxPlayersCap}"), () => false,
                         () =>
                         {
                             var s = CoopSession.Instance;

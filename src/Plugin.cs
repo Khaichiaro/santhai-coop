@@ -11,7 +11,7 @@ namespace SanthaiCoop
     {
         public const string Guid = "com.santhaicoop.mod";
         public const string Name = "Santhai Co-op";
-        public const string Version = "0.25.43";
+        public const string Version = "0.25.44";
         internal static BepInEx.Configuration.ConfigFile Cfg; // (for the Mods page)
 
         /// <summary>Bumped whenever the network messages change; peers with a different value refuse to play together.</summary>

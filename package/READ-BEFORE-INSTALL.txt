@@ -1,11 +1,11 @@
-Santhai Co-op 0.25.43
+Santhai Co-op 0.25.44
 Play Santhai in the same world with friends over Steam.
 Made by Khaichiaro. Not an official mod: it is not made with the game's developers.
 ====================================================================
 
 You need
 - Santhai on Steam (your own copy), updated to the latest version (6.1e)
-- Everyone on the same mod version (0.25.43), or you can't join each other
+- Everyone on the same mod version (0.25.44), or you can't join each other
 
 Install (on every PC that will play together)
 1. Close the game.
@@ -29,15 +29,15 @@ Back up your save first: copy the folder Santhai_Data\SaveGames and the file San
 
 Playing together
 Host (the one who opens the world)
-1. Front page -> Multiplayer -> เริ่มเกม (Start).
-2. The first time press สร้าง + (Create) to make a Multiplayer world. After that pick the world -> เริ่มเกม (Start).
-3. Invite: the เชิญเพื่อน (Steam) button on the Multiplayer page, or Shift+Tab -> right-click a friend -> Invite to Game,
+1. Front page -> Multiplayer -> Start.
+2. The first time press Create + to make a Multiplayer world. After that pick the world -> Start.
+3. Invite: the Invite friends (Steam) button on the Multiplayer page, or Shift+Tab -> right-click a friend -> Invite to Game,
    or send the join code shown on the Multiplayer page.
 
 Friends
 1. Accept the invite in Steam chat (or right-click the host in your friends list -> Join Game),
-   or type the code on the Multiplayer page -> เข้าด้วยโค้ด (Join with code).
-2. Once the host is in the world, press เริ่มเกม (Start). The first time, make a new character for this world.
+   or type the code on the Multiplayer page -> Join with code.
+2. Once the host is in the world, press Start. The first time, make a new character for this world.
 3. You start next to the host.
 
 Keys
@@ -45,7 +45,7 @@ Keys
 - /     = command box
 - F8    = connection status, ping, log, Warp buttons
 - /tp   = warp to the host, /tp name = warp to that player, /help = list commands
-          (friends can use commands when the host turns on อนุญาตคำสั่ง (Allow commands) on the Multiplayer page)
+          (friends can use commands when the host turns on Allow commands (/tp warp) on the Multiplayer page)
 
 Other mods
 - Put other BepInEx mods in the Mods folder next to Santhai.exe. See Mods\HowToAddMods.txt.
