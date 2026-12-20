@@ -23,7 +23,7 @@ namespace SanthaiCoop
 namespace SanthaiCoop
 {
     /// <summary>
-    /// "Co-op developed by Khaichiaro" under every one of the game's version lines ("Santhai 6.1e By ..."): each page
+    /// "Co-op Developed By Khaichiaro" under every one of the game's version lines ("Santhai 6.1e By ..."): each page
     /// that shows one has its own copy with the game's GameVersion script on it, so the line is hung under each copy
     /// when it starts (it then goes wherever that copy goes and shows whenever it shows).
     /// </summary>
@@ -44,5 +44,15 @@ namespace SanthaiCoop
             }
             catch (System.Exception e) { Plugin.Log.LogWarning("Credit line: " + e.Message); }
         }
+    }
+}
+
+namespace SanthaiCoop
+{
+    /// <summary>The front page's settings window (the gear): our Mods button under the game's คุณภาพ.</summary>
+    [HarmonyLib.HarmonyPatch(typeof(GUIOptionMenu), "OnEnable")]
+    internal static class OptionMenuModsPatch
+    {
+        private static void Postfix(GUIOptionMenu __instance) => MultiplayerMenu.AddModsToOptions(__instance);
     }
 }

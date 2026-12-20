@@ -23,12 +23,24 @@ namespace SanthaiCoop
     /// </summary>
     internal static class GamePerf
     {
+        private static StackTraceLogType _gameTrace = StackTraceLogType.ScriptOnly;
+        private static LogType _gameFilter = LogType.Log;
+
         internal static void Init()
+        {
+            try { _gameTrace = Application.GetStackTraceLogType(LogType.Log); _gameFilter = Debug.unityLogger.filterLogType; } catch { }
+            QuietLogs();
+            Plugin.QuietGameLogs.SettingChanged += (s, e) => QuietLogs();
+        }
+
+        /// <summary>QuietGameLogs: on = info lines skipped (errors, warnings and exceptions still go through); off = the game's own.</summary>
+        private static void QuietLogs()
         {
             try
             {
-                Debug.unityLogger.filterLogType = LogType.Warning; // errors, warnings and exceptions still go through
-                Application.SetStackTraceLogType(LogType.Log, StackTraceLogType.None);
+                bool on = Plugin.QuietGameLogs.Value;
+                Debug.unityLogger.filterLogType = on ? LogType.Warning : _gameFilter;
+                Application.SetStackTraceLogType(LogType.Log, on ? StackTraceLogType.None : _gameTrace);
             }
             catch (Exception e) { Plugin.Log.LogWarning($"Quiet game logs: {e.Message}"); }
         }
@@ -48,6 +60,7 @@ namespace SanthaiCoop
         /// </summary>
         public static T[] Shared<T>() where T : Object
         {
+            if (!Plugin.SharedScans.Value) { Scan<T>.Items = null; return Object.FindObjectsOfType<T>(); } // (off: the game's own look-up)
             float now = Time.unscaledTime;
             int scene = SceneManager.GetActiveScene().handle;
             var c = Scan<T>.Items;
@@ -128,7 +141,7 @@ namespace SanthaiCoop
             [HarmonyPrefix, HarmonyPatch(typeof(ItemDrop), "Update")]
             private static bool BeforeUpdate(ItemDrop __instance)
             {
-                if (_failed) return true;
+                if (_failed || !Plugin.FastGroundItems.Value) return true; // (off: the game's own)
                 try
                 {
                     if (!_described) Describe(__instance);

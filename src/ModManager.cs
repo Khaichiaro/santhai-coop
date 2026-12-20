@@ -145,20 +145,23 @@ namespace SanthaiCoop
                 string oldReadme = Path.Combine(root, "README.txt");
                 if (File.Exists(oldReadme) && File.ReadAllText(oldReadme).StartsWith("Mods folder")) File.Delete(oldReadme);
                 string f = Path.Combine(root, "HowToAddMods.txt");
-                if (File.Exists(f)) return;
-                File.WriteAllText(f,
+                string text =
                     "Mods folder\r\n" +
                     "===========\r\n" +
                     "Put other BepInEx mods here instead of BepInEx\\plugins.\r\n" +
                     "\r\n" +
                     "- One mod = one folder with all of its files, or a single .dll.\r\n" +
                     "- They load after Santhai Co-op. If one of them breaks, the others still work.\r\n" +
-                    "- Mods button on the main menu: turn mods on/off and change their settings.\r\n" +
+                    "- Mods button in the game's settings (the gear on the front page, under Quality):\r\n" +
+                    "  turn mods on/off and change their settings.\r\n" +
                     "  On/off needs a game restart.\r\n" +
                     "- Folders whose name starts with a dot (.) are skipped.\r\n" +
                     "- Online: mods that change the game (items, monsters, maps) should be the same on every PC.\r\n" +
                     "  When you join a host who has mods you don't, you can download them from the host.\r\n" +
-                    "- Patchers (BepInEx\\patchers) don't work from here.\r\n");
+                    "- Patchers (BepInEx\\patchers) don't work from here.\r\n";
+                // (ours from an older version: brought up to date; a file someone else wrote there: left alone)
+                if (File.Exists(f)) { string had = File.ReadAllText(f); if (had == text || !had.StartsWith("Mods folder")) return; }
+                File.WriteAllText(f, text);
             }
             catch { }
         }
@@ -410,7 +413,7 @@ namespace SanthaiCoop
     }
 
     /// <summary>
-    /// The Mods page (main menu's Mods button): switch the Mods folder's mods on/off, change settings. Also the
+    /// The Mods page (the Mods button in the front page's settings window): switch the Mods folder's mods on/off, change settings. Also the
     /// "host's mods" window a guest gets on joining when the host has mods it doesn't (<see cref="ModSync"/>).
     /// Drawn in the game's own colours (brown frame, dark panel, khaki buttons).
     /// </summary>

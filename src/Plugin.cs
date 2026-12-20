@@ -11,7 +11,7 @@ namespace SanthaiCoop
     {
         public const string Guid = "com.santhaicoop.mod";
         public const string Name = "Santhai Co-op";
-        public const string Version = "0.25.41";
+        public const string Version = "0.25.42";
         internal static BepInEx.Configuration.ConfigFile Cfg; // (for the Mods page)
 
         /// <summary>Bumped whenever the network messages change; peers with a different value refuse to play together.</summary>
@@ -37,6 +37,9 @@ namespace SanthaiCoop
         internal static ConfigEntry<float> UiScale;
         internal static ConfigEntry<float> FriendVolume;
         internal static ConfigEntry<bool> LoadCoverOn;
+        internal static ConfigEntry<bool> QuietGameLogs;
+        internal static ConfigEntry<bool> SharedScans;
+        internal static ConfigEntry<bool> FastGroundItems;
 
         private void Awake()
         {
@@ -68,7 +71,13 @@ namespace SanthaiCoop
                 "How loud other players' sounds are (0-1), on top of the game's effects volume. Settings dialog: เสียงเพื่อน.");
             LoadCoverOn = Config.Bind("Display", "BlackScreenAfterLoad", true,
                 "true = with friends in the world, the screen stays black after a map load until everyone's villagers, monsters and things are in place (about 3.5 s). false = no black screen.");
-            // (the speed-ups are always on: faster map loads, quiet game logs, shared look-ups, still ground items)
+            QuietGameLogs = Config.Bind("Performance", "QuietGameLogs", true,
+                "true = the game's info lines (about 50 every frame) are not written to Unity's log; warnings and errors still are. false = as the game does it.");
+            SharedScans = Config.Bind("Performance", "SharedScans", true,
+                "true = game code that looks through every object of a kind every frame (sprinklers, button pop-ups, quest arrow, NPC buffs, turrets) shares one look-up, renewed 4 times a second. false = as the game does it.");
+            FastGroundItems = Config.Bind("Performance", "FastGroundItems", true,
+                "true = items on the ground do the same thing without the per-frame waste, and items in a pile settle instead of trembling forever. false = as the game does it.");
+            // (faster map loads are always on)
             CoopFlow.SetUploadBuffer();
             GamePerf.Init();
             ForgetOldSettings();
@@ -114,7 +123,7 @@ namespace SanthaiCoop
             Log.LogInfo($"{Name} {Version} loaded (protocol {ProtocolVersion}). Press {ToggleKey.Value} in game.");
         }
 
-        /// <summary>Settings that are gone (the speed-ups are always on now): take them out of the .cfg file too.</summary>
+        /// <summary>Settings that are gone (faster map loads are always on now): take them out of the .cfg file too.</summary>
         private void ForgetOldSettings()
         {
             try
@@ -122,7 +131,7 @@ namespace SanthaiCoop
                 var prop = HarmonyLib.AccessTools.Property(typeof(BepInEx.Configuration.ConfigFile), "OrphanedEntries");
                 if (!(prop?.GetValue(Config, null) is System.Collections.Generic.Dictionary<BepInEx.Configuration.ConfigDefinition, string> orphans)) return;
                 int n = 0;
-                foreach (var key in new[] { ("Display", "FastLoading"), ("Performance", "QuietGameLogs"), ("Performance", "SharedScans"), ("Performance", "FastGroundItems") })
+                foreach (var key in new[] { ("Display", "FastLoading") })
                     if (orphans.Remove(new BepInEx.Configuration.ConfigDefinition(key.Item1, key.Item2))) n++;
                 if (n > 0) Config.Save();
             }

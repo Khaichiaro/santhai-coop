@@ -695,7 +695,13 @@ namespace SanthaiCoop
             private static void OutHurt(bool __state) { if (__state) Hurt--; }
         }
 
-        /// <summary>Instantiate&lt;T&gt;(T) makes its copy itself (not through the ones above).</summary>
+        /// <summary>
+        /// Instantiate&lt;T&gt;(T) makes its copy itself (not through the ones above). Mono shares one body of it for
+        /// every class T (GameObject, a component, a ScriptableObject...): the hook is made for T = Object, so its cast
+        /// fits all of them. (Made for GameObject, every copy of a component failed with "Specified cast is not
+        /// valid": e.g. TextMeshPro drop-down lists - the screen quality window's lists stayed on screen as "Option A"
+        /// and could not be opened.)
+        /// </summary>
         [HarmonyPatch]
         private static class GenericPatch
         {
@@ -709,7 +715,7 @@ namespace SanthaiCoop
                 {
                     if (m.Name != nameof(Object.Instantiate) || !m.IsGenericMethodDefinition || m.GetParameters().Length != 1) continue;
                     System.Reflection.MethodBase g = null;
-                    try { g = m.MakeGenericMethod(typeof(GameObject)); } catch { }
+                    try { g = m.MakeGenericMethod(typeof(Object)); } catch { }
                     if (g != null) yield return g;
                 }
             }

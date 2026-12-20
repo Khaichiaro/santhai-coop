@@ -26,6 +26,8 @@ namespace SanthaiCoop
         private const string Field = "skillfield";
         private const string LobbyKeyFields = "fields";
         private const string LobbyKeyMembers = "house_members";
+        /// <summary>The host's HouseGap: everyone puts the houses where the host does, whatever their own setting.</summary>
+        private const string LobbyKeyGap = "house_gap";
         /// <summary>Room left free at a yard's edge doors (the ways out of the map).</summary>
         private const float EdgeMargin = 8f;
         private const float WarpSpacing = 4f;
@@ -55,7 +57,8 @@ namespace SanthaiCoop
         private static InteractiveTrigger _gameUpgradeSign;
         /// <summary>Every house / warp door here: whose it is and its real key.</summary>
         private static readonly Dictionary<TeleportOnPress, DoorInfo> _doors = new Dictionary<TeleportOnPress, DoorInfo>();
-        private static string _published;
+        private static string _published, _publishedGap;
+        private static ulong _publishedLobby;
         private static Transform _houseRoot;
 
         /// <summary>Whose door we come out of in the next map (0 = the game's own door).</summary>
@@ -160,12 +163,26 @@ namespace SanthaiCoop
         private static void Publish()
         {
             if (!S.Lobby.IsValid()) return;
+            if (S.Lobby.m_SteamID != _publishedLobby) { _publishedLobby = S.Lobby.m_SteamID; _published = _publishedGap = null; } // (a new lobby has none of it yet)
             var sb = new StringBuilder();
             foreach (var sl in Slots(out _)) sb.Append(sl.Owner).Append('|').Append((sl.Name ?? "").Replace(";", " ").Replace("|", " ")).Append(';');
             string v = sb.ToString();
-            if (v == _published) return;
-            _published = v;
-            SteamMatchmaking.SetLobbyData(S.Lobby, LobbyKeyMembers, v);
+            if (v != _published) { _published = v; SteamMatchmaking.SetLobbyData(S.Lobby, LobbyKeyMembers, v); }
+            string g = Mathf.Max(0f, Plugin.HouseGap.Value).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+            if (g != _publishedGap) { _publishedGap = g; SteamMatchmaking.SetLobbyData(S.Lobby, LobbyKeyGap, g); }
+        }
+
+        /// <summary>Space between houses: the host's setting (sent with the lobby), so the houses are in the same place on every screen.</summary>
+        private static float Gap
+        {
+            get
+            {
+                if (S != null && !S.IsHost && S.Lobby.IsValid() &&
+                    float.TryParse(SteamMatchmaking.GetLobbyData(S.Lobby, LobbyKeyGap), System.Globalization.NumberStyles.Float,
+                                   System.Globalization.CultureInfo.InvariantCulture, out float g))
+                    return Mathf.Max(0f, g);
+                return Mathf.Max(0f, Plugin.HouseGap.Value);
+            }
         }
 
         // ------------------------------------------------------------------ the yard
@@ -209,7 +226,7 @@ namespace SanthaiCoop
             float cx = hb.center.x, half = hb.size.x / 2f;
             float leftRoom = min < cx ? cx - min - EdgeMargin - half : 1000f;
             float rightRoom = max > cx ? max - cx - EdgeMargin - half : 1000f;
-            float want = hb.size.x + Mathf.Max(0f, Plugin.HouseGap.Value);
+            float want = hb.size.x + Gap;
             int nRight = (copies + 1) / 2, nLeft = copies / 2;
             float step = 0f;
             for (int r = 0; r <= copies; r++)

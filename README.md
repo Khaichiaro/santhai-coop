@@ -6,7 +6,7 @@ A mod for the game Santhai that lets you play in the same world with friends ove
 
 Made by **Khaichiaro**.
 
-Current version: **0.25.41** (protocol 80). Everyone must use the same version. If versions don't match, the Multiplayer page says you can't join.
+Current version: **0.25.42** (protocol 80). Everyone must use the same version. If versions don't match, the Multiplayer page says you can't join.
 
 > This mod is not made with the game's developers. The repo has no game files and no code taken from the game. Everyone needs their own copy of the game.
 > The mod doesn't touch login, Cloud Save or in-game purchases.
@@ -23,7 +23,7 @@ Do this on every PC that will play together.
 2. In Steam, right-click Santhai → Manage → Browse local files. This opens the folder with `Santhai.exe`.
 3. Extract the zip into that folder, so `winhttp.dll` and the `BepInEx` folder sit next to `Santhai.exe`.
 4. Start the game from Steam.
-5. The game's front page now has **Multiplayer** and **Mods** buttons, and a line "Co-op developed by Khaichiaro" under the game's version line.
+5. The game's front page now has a **Multiplayer** button and a line "Co-op Developed By Khaichiaro" under the game's version line. The game's settings (the gear at the top right) has a **Mods** button under Quality.
 
 **By hand**
 
@@ -212,7 +212,7 @@ Friends can use commands when the host turns on **อนุญาตคำสั
 | ขนาด UI ทั้งหมด (UI size) | 50–150%, scales the whole game UI including the mod's windows |
 | เสียงเพื่อน (Friends' sounds) | Volume of other players' sounds (default 50%) |
 
-**The Mods button** on the front page opens the settings of this mod and every other mod. Changes are saved right away.
+**The Mods button** in the game's settings (the gear at the top right of the front page, under Quality) opens the settings of this mod and every other mod. Changes are saved right away.
 
 All values are in `BepInEx/config/com.santhaicoop.mod.cfg`:
 
@@ -225,6 +225,13 @@ All values are in `BepInEx/config/com.santhaicoop.mod.cfg`:
 | Host | MaxPlayers and the settings ending in ForNewWorlds | Defaults for the create-world page (set them on that page; they don't show on the Mods page) |
 | Display | UiScale / FriendSoundVolume | UI size, friends' sounds |
 | Display | BlackScreenAfterLoad | Keep the screen black after a map loads until the map's shared things have arrived (when friends are in the world) |
+| Performance | QuietGameLogs | Don't write the game's info lines to the log (about 50 every frame). Warnings and errors are still written |
+| Performance | SharedScans | Game code that searches the whole map every frame (sprinklers, button pop-ups, quest arrow...) shares one search, 4 times a second |
+| Performance | FastGroundItems | Items on the ground cost less every frame, and items in a pile settle instead of shaking forever |
+
+The three Performance settings are on by default. Turn one off to get the game's own behaviour back (it changes right away).
+
+Players don't need the same settings. In the Host section only the host's values are used (everyone gets the host's house spacing). Everything else only changes your own game.
 
 ![Multiplayer button](docs/multiplayer-button.jpg)
 ![Multiplayer page](docs/multiplayer-panel.jpg)
@@ -236,7 +243,7 @@ All values are in `BepInEx/config/com.santhaicoop.mod.cfg`:
 
 - Put other BepInEx mods in the `Mods` folder next to `Santhai.exe` (not in `BepInEx\plugins`). One folder per mod, or a single .dll. See `Mods\HowToAddMods.txt`.
 - They load after the co-op mod, one at a time. If one breaks, the others still work.
-- The **Mods** button on the front page: tick a mod on or off (takes effect after a restart) and change each mod's settings.
+- The **Mods** button in the game's settings (gear, under Quality): tick a mod on or off (takes effect after a restart) and change each mod's settings.
 - Mods that change gameplay (items, monsters, maps) should be the same on every PC. Mods that only change looks can be on one PC only.
 - When you join a host who has mods you don't have, a **Mods ของ host** (Host's mods) window shows up. Tick the ones you want and press download to get them straight from the host. They work after a restart. Only download from hosts you trust: a mod is a program that runs inside your game.
 
